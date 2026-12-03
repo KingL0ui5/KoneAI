@@ -224,7 +224,7 @@ export default function AssetMenu({ suggestFor }: { suggestFor: string[] }) {
       )}
 
       {open && (
-        <aside ref={panel} aria-label="Asset menu" className={`${surface} pointer-events-auto absolute bottom-[136px] left-3 top-[88px] z-20 flex w-[264px] flex-col`}>
+        <aside ref={panel} aria-label="Asset menu" className={`${surface} pointer-events-auto absolute bottom-[136px] left-3 top-[136px] z-20 flex w-[264px] flex-col`}>
           <header className="flex items-center justify-between border-b border-line px-3 py-2">
             <span className="label text-[10px] text-accent">Assets</span>
             <button onClick={() => setOpen(false)} aria-label="Close asset menu" className="grid h-5 w-5 place-items-center rounded-[3px] text-[14px] leading-none text-ink/60 hover:bg-ink/[0.06] hover:text-ink">

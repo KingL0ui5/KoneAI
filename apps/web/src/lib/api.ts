@@ -43,6 +43,15 @@ export type Credits = { credits: number; pack: { name: string; price: number; cu
 export type Config = { llm: string | null; creem_mode: "off" | "test" | "live"; keenable_key: boolean };
 export type Job = { job_id: string; status: string; error?: string; scene_id: string; payment: { status: string; method?: string }; download_url: string | null; validation_report: Report | null };
 export type Checkout = { job_id?: string; mode: string; checkout_url: string; note?: string };
+/** Training is paid in two parts: the compute fee before the run, the result fee after a passed test report. Prices in cents. */
+export type TrainingPart = "compute" | "result";
+type Paid = { unlocked: boolean; method: "creem" | "dev_simulated" | "free" | null };
+export type TrainingAccess = {
+  scene_id: string;
+  creem_mode: Config["creem_mode"];
+  compute: Paid & { price: number; currency: string; est_gpu_minutes: number; cache_hit: boolean };
+  result: Paid & { status: "testing" | "not_passed" | "passed"; price: number | null; currency: string; points_above: number | null; range: [number, number] };
+};
 export type ChatMessage = { role: "user" | "assistant"; content: string; changed?: boolean };
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
@@ -71,6 +80,8 @@ export const api = {
   credits: (account: string) => call<Credits>(`/api/credits?account=${account}`),
   creditsCheckout: (account: string, scene_id: string) => call<Checkout>("/api/credits/checkout", { account, scene_id }),
   retrain: (account: string, scene_id: string) => call<{ job_id: string; credits: number }>("/api/retrain", { account, scene_id }),
+  trainingAccess: (scene_id: string, account: string) => call<TrainingAccess>(`/api/training/access?scene_id=${scene_id}&account=${account}`),
+  trainingCheckout: (scene_id: string, account: string, part: TrainingPart) => call<Checkout>("/api/training/checkout", { scene_id, account, part }),
   job: (job_id: string) => call<Job>(`/api/jobs/${job_id}`),
 };
 

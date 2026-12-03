@@ -21,6 +21,17 @@ CATALOG = {
         "description": "Three credits. Each one re-tests your robot on a changed item list or layout and issues an updated Robot Pack.",
         "credits": 3,
     },
+    # Training is sold in two parts. Both amounts are calculated per checkout in jobs/pricing.py and sent as
+    # ``custom_price``; the prices here are only what the product shows in the Creem store.
+    "training": {
+        "name": "Training run", "price": 1800, "currency": "EUR", "billing_type": "onetime",
+        "description": "Compute fee: covers the GPU time of the practice runs for one packing station.",
+    },
+    "training_result": {
+        "name": "Training result", "price": 500, "currency": "EUR", "billing_type": "onetime",
+        "description": "Result fee: charged only when your robot passes its simulation test report on your layout, "
+                       "by how far above the pass marks it scores. Unlocks watching your robot run it live.",
+    },
 }
 
 
@@ -60,9 +71,13 @@ async def ensure_products() -> dict[str, str]:
     return ids
 
 
-async def create_checkout(product_id: str, request_id: str, success_url: str, metadata: dict) -> dict:
-    return await _call("POST", "/v1/checkouts", json={"product_id": product_id, "request_id": request_id,
-                                                      "success_url": success_url, "metadata": metadata})
+async def create_checkout(product_id: str, request_id: str, success_url: str, metadata: dict,
+                          custom_price: int | None = None) -> dict:
+    """``custom_price`` (cents, one-time products only, at least 100) replaces the product's price for this checkout."""
+    body = {"product_id": product_id, "request_id": request_id, "success_url": success_url, "metadata": metadata}
+    if custom_price is not None:
+        body["custom_price"] = custom_price
+    return await _call("POST", "/v1/checkouts", json=body)
 
 
 async def get_checkout(checkout_id: str) -> dict:

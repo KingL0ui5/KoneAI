@@ -12,6 +12,7 @@ from fastapi import APIRouter, HTTPException
 
 from kone_api import config, sim_client
 from kone_api.llm.generate import finish_brief
+from kone_api.jobs import orders
 from kone_api.store import briefs, now, reports, save, scenes, store
 from kone_sim.scene import ACTUATOR, ARM_ASSET, apply_layout, brief_to_scene, max_reach, mjcf_sha256
 
@@ -84,10 +85,12 @@ async def add_feedback(scene_id: str, body: dict):
 
 @router.post("/session")
 async def make_session(body: dict):
-    """"edit": the arm is parked while the customer arranges the station. "live": the controller runs."""
-    scene = get_scene(body.get("scene_id"))
+    """"edit": the arm is parked while the customer arranges the station (free). "live": the controller runs (after the result fee)."""
+    scene, mode = get_scene(body.get("scene_id")), "edit" if body.get("mode") == "edit" else "live"
+    if mode == "live" and not orders.training_unlocked(scene["scene_id"], "result"):
+        raise HTTPException(402, "Train your robot and pay the result fee first to watch it run.")
     try:
-        return await sim_client.create_session(f"sess_{uuid.uuid4().hex[:8]}", scene, "edit" if body.get("mode") == "edit" else "live")
+        return await sim_client.create_session(f"sess_{uuid.uuid4().hex[:8]}", scene, mode)
     except httpx.HTTPError as e:
         raise HTTPException(502, f"sim server unreachable: {e}") from e
 
