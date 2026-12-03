@@ -436,8 +436,8 @@ export default function Studio({ simId, initialStage = "environment", initialPro
         createPortal(
           <>
             {simId.startsWith("p_") && (
-              <a href={`/protocol?id=${simId}`} title="Back to the protocol and the robot run" className="transition-colors hover:text-accent">
-                ← Protocol
+              <a href={`/protocol?id=${simId}`} title="Back to the protocol and the robot run" className="font-mono normal-case tracking-normal hover:text-accent">
+                ← {simId}
               </a>
             )}
             <span className="text-ink/60">{STAGES.find((x) => x.id === stage)!.label}</span>
