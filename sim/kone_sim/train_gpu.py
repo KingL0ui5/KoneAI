@@ -463,7 +463,7 @@ def train(cfg: dict, run_dir: Path, resume: Path | None = None, env_factory: Cal
         with open(run_dir / "config.yaml", "w") as f:
             yaml.safe_dump(cfg, f, sort_keys=False)
 
-    meta_base = {"obs_version": OBS_VERSION, "obs_dim": venv.num_obs, "act_dim": venv.num_actions,
+    meta_base = {"obs_version": getattr(env, "obs_version", OBS_VERSION), "obs_dim": venv.num_obs, "act_dim": venv.num_actions,
                  "trainer": "rsl_rl", "env_id": cfg.get("env_id"), "num_envs": num_envs, "gpus": world}
     progress_path = run_dir / "progress.json"
     window: deque = deque(maxlen=max(1, int(cfg.get("success_window", 5))))

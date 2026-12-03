@@ -73,6 +73,12 @@ def start(*, preset: str = "arm", config_overrides: dict | None = None, scene_id
     ``scene``: a scene/v1 (layout applied) for the scene presets; written as scene.json into the run's assets and
     named by ``env_kwargs.scene_file``.
     """
+    protocol = False
+    if preset in SCENE_PRESETS and scene is not None and not any(
+            str(o.get("asset_id", "")).startswith("item_") for o in scene.get("objects", [])):
+        # A wet-lab bench (labware, nothing to pick): train the pipetting protocol instead (protocol_gpu, the
+        # built-in SO-101 arm on the demo bench with a virtual plate and tube rack; the scene itself is not used).
+        preset, scene, protocol = "protocol_gpu", None, True
     if preset not in PRESETS:
         raise TrainingError(f"unknown preset {preset!r}; one of {', '.join(PRESETS)}")
     if preset in SCENE_PRESETS and scene is None:
@@ -83,6 +89,8 @@ def start(*, preset: str = "arm", config_overrides: dict | None = None, scene_id
     steps = overrides.get("total_timesteps")
     if steps is not None and not (1_000 <= int(steps) <= MAX_TIMESTEPS):
         raise TrainingError(f"total_timesteps must be between 1,000 and {MAX_TIMESTEPS:,}")
+    if protocol:  # the settings of the sweep run that learned it (~99% of protocols at ~85M steps, ~5 min, one GPU)
+        overrides["total_timesteps"] = 120_000_000
     run_id = f"run_{uuid.uuid4().hex[:12]}"
     if scene is not None:
         assets_dir = _scene_assets(run_id, scene, assets_dir)
