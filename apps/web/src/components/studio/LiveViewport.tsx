@@ -14,6 +14,10 @@ type Props = {
 };
 type BodyView = { group: THREE.Group; pos: THREE.Vector3 | null; quat: THREE.Quaternion };
 
+/** MuJoCo point (z up) as a three.js world point (y up). */
+const fromMujoco = (p: [number, number, number]) => new THREE.Vector3(p[0], p[2], -p[1]);
+const DEFAULT_EYE = new THREE.Vector3(0.75, 1.45, 0.75);
+
 /**
  * Draws the warehouse scenery and the packing station streamed from the sim server, and sends drags back.
  * Everything under `root` is in MuJoCo coordinates (z up); `root` is the only place that converts to three's y-up.
@@ -22,6 +26,12 @@ const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ s
   const mount = useRef<HTMLDivElement>(null);
   const world = useRef<{
     camera: THREE.PerspectiveCamera;
+    controls: OrbitControls;
+    /** Where the camera settles for the current layout, and the layout it was chosen for. */
+    home: THREE.Vector3;
+    view: string;
+    /** Height of the surface items rest on (MuJoCo z). */
+    surfaceZ: number;
     scenery: THREE.Group;
     station: THREE.Group;
     bodies: Map<string, BodyView>;
@@ -67,7 +77,7 @@ const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ s
     root.add(sceneryGroup, station);
     scene.add(root);
     const bodies = new Map<string, BodyView>();
-    const w = { camera, scenery: sceneryGroup, station, bodies, draggable: new Set<string>(), fly: null as { t: number; from: THREE.Vector3; to: THREE.Vector3 } | null };
+    const w = { camera, controls, home: DEFAULT_EYE.clone(), view: "", surfaceZ: 0.75, scenery: sceneryGroup, station, bodies, draggable: new Set<string>(), fly: null as { t: number; from: THREE.Vector3; to: THREE.Vector3 } | null };
     world.current = w;
 
     const resize = () => {
@@ -110,7 +120,7 @@ const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ s
       const m = toMujoco(p).add(drag.offset);
       lastSend = performance.now();
       const carton = drag.body.startsWith("carton");
-      send([{ type: "drag", body: drag.body, target_pos: [m.x, m.y, carton ? 0.75 : Math.max(view.pos.z, 0.81)] }]);
+      send([{ type: "drag", body: drag.body, target_pos: [m.x, m.y, carton ? w.surfaceZ : Math.max(view.pos.z, w.surfaceZ + 0.06)] }]);
     };
     const up = () => {
       drag = null;
@@ -186,7 +196,7 @@ const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ s
     w.scenery.add(shelves, cartons);
     // Approach from the open side of the floor (x < 0) so the camera never passes through shelving.
     w.camera.position.set(-Math.min(fx * 0.3, 14), 12, Math.min(fy * 0.3, 14));
-    w.fly = { t: 0, from: w.camera.position.clone(), to: new THREE.Vector3(0.75, 1.45, 0.75) };
+    w.fly = { t: 0, from: w.camera.position.clone(), to: w.home.clone() };
   }, [scenery]);
 
   // Live session: geometry once (sim_manifest/v1), then poses (sim_state/v1).
@@ -195,21 +205,47 @@ const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ s
     const ws = new WebSocket(`${session.wss_url}?token=${encodeURIComponent(session.token)}`);
     socket.current = ws;
     sessionId.current = session.session_id;
-    ws.onmessage = (ev) => {
-      const w = world.current;
+    // Robots drawn from meshes: the manifest names them, the vertex data is one binary buffer fetched once.
+    const meshUrl = `${session.wss_url.replace(/^ws/, "http").replace(/\/ws\/.*$/, "")}/sessions/${session.session_id}/meshes?token=${encodeURIComponent(session.token)}`;
+    let meshBuffer: Promise<ArrayBuffer> | null = null;
+    const meshGeometry = new Map<string, THREE.BufferGeometry>();
+    let latest = 0;
+    ws.onmessage = async (ev) => {
       const msg = JSON.parse(ev.data) as SimManifest | SimState;
-      if (!w) return;
       if (msg.schema === "sim_manifest/v1") {
+        const mine = ++latest;
+        const buffer = msg.meshes ? await (meshBuffer ??= fetch(meshUrl).then((r) => r.arrayBuffer())) : null;
+        const w = world.current;
+        if (!w || mine !== latest || socket.current !== ws) return;
         w.station.clear();
         w.bodies.clear();
         w.draggable = new Set(msg.draggable);
+        w.surfaceZ = msg.surface_z ?? 0.75;
+        if (msg.view && JSON.stringify(msg.view) !== w.view) {
+          // A different layout (for example the mobile picker's two benches): move the camera to frame it.
+          w.view = JSON.stringify(msg.view);
+          w.home = fromMujoco(msg.view.eye);
+          w.controls.target.copy(fromMujoco(msg.view.target));
+          w.fly = { t: w.fly?.t ?? 0, from: w.fly?.from ?? w.camera.position.clone(), to: w.home.clone() };
+        }
         for (const [name, geoms] of Object.entries(msg.bodies)) {
           const group = new THREE.Group();
           group.visible = name === "world";
           for (const g of geoms) {
             const [a, b, c] = g.size;
-            let geometry: THREE.BufferGeometry;
-            if (g.type === "box") geometry = new THREE.BoxGeometry(2 * a, 2 * b, 2 * c);
+            let geometry: THREE.BufferGeometry | undefined;
+            if (g.type === "mesh") {
+              const span = msg.meshes?.[g.mesh ?? ""];
+              if (!span || !buffer) continue;
+              geometry = meshGeometry.get(g.mesh!);
+              if (!geometry) {
+                geometry = new THREE.BufferGeometry();
+                geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(buffer, span.vertices[0], span.vertices[1]), 3));
+                geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(buffer, span.faces[0], span.faces[1]), 1));
+                geometry.computeVertexNormals();
+                meshGeometry.set(g.mesh!, geometry);
+              }
+            } else if (g.type === "box") geometry = new THREE.BoxGeometry(2 * a, 2 * b, 2 * c);
             else if (g.type === "sphere") geometry = new THREE.SphereGeometry(a, 24, 16);
             else {
               geometry = g.type === "cylinder" ? new THREE.CylinderGeometry(a, a, 2 * b, 32) : new THREE.CapsuleGeometry(a, 2 * b, 8, 16);
@@ -227,6 +263,8 @@ const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ s
         }
         callbacks.current.onManifest(msg);
       } else if (msg.schema === "sim_state/v1") {
+        const w = world.current;
+        if (!w) return;
         for (const [name, pose] of Object.entries(msg.bodies)) {
           const b = w.bodies.get(name);
           if (!b) continue;
@@ -248,6 +286,7 @@ const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ s
     return () => {
       socket.current = null;
       ws.close();
+      meshGeometry.forEach((g) => g.dispose());
     };
   }, [session]);
 

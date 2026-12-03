@@ -3,6 +3,9 @@
 The controller re-plans from every item's current pose at each 50 Hz control step, so it reacts to drags, pushes
 and spawned items. Grasping uses a weld constraint that switches on when the closed gripper is on the item
 ("grasp assist"): the arm carries the real payload, but finger-object friction is NOT simulated.
+
+``StationSim`` drives the SO-101-class arm. Other robots (see ``robots.py``) subclass it and replace the robot
+part only: ``HoldSim`` here for view-only robots, ``tidybot.TidyBotSim`` for the mobile picker. Use ``make_sim``.
 """
 
 from __future__ import annotations
@@ -13,7 +16,8 @@ import math
 import mujoco
 import numpy as np
 
-from kone_sim.scene import JOINT_RANGE, TABLE_Z, arm_feasible, arm_ik, check_item, item_object, scene_to_mjcf
+from kone_sim.robots import compile_mjcf, keyframe, robot_spec
+from kone_sim.scene import JOINT_RANGE, TABLE_Z, WORKSPACE, arm_feasible, arm_ik, check_item, item_object, scene_to_mjcf
 
 CONTROL_HZ = 50
 OPEN, CLOSED = 0.9, 0.0  # gripper joint targets
@@ -21,7 +25,8 @@ JOINTS = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_ro
 _CLIP_SCALES = sorted(np.linspace(0.3, 2.0, 69), key=lambda k: abs(k - 1.0))
 _Q_LO = np.array([lo for lo, _ in JOINT_RANGE.values()]) + 0.03
 _Q_HI = np.array([hi for _, hi in JOINT_RANGE.values()]) - 0.03
-_GEOM_TYPES = {0: "plane", 2: "sphere", 3: "capsule", 5: "cylinder", 6: "box"}
+_GEOM_TYPES = {0: "plane", 2: "sphere", 3: "capsule", 5: "cylinder", 6: "box", 7: "mesh"}
+_VISUAL_GROUPS = (0, 1, 2)  # Menagerie convention: collision-only geoms are in groups 3 and up
 
 
 def _yaw(q) -> float:
@@ -34,6 +39,11 @@ def _wrap(a: float, period: float = 2 * math.pi) -> float:
 
 
 class StationSim:
+    CONTROLLER = "scripted_motion_planner_v1"
+    MAX_EPISODE_S = 45.0  # validation: time allowed to pack every item
+    # Camera for the website, in the MuJoCo frame.
+    VIEW = {"eye": [0.75, -0.75, 1.45], "target": [0.1, 0.0, 0.8]}
+
     def __init__(self, scene: dict, session_id: str = "local", seed: int = 0):
         self.scene = copy.deepcopy(scene)
         self.session_id = session_id
@@ -44,16 +54,20 @@ class StationSim:
 
     # ------------------------------------------------------------------ model
     def _build(self, keep_robot: dict | None = None) -> None:
-        self.model = mujoco.MjModel.from_xml_string(scene_to_mjcf(self.scene))
+        self.model = compile_mjcf(scene_to_mjcf(self.scene))
         self.data = mujoco.MjData(self.model)
         m = self.model
         self.rn = self.scene["robot"]["instance_id"]
-        p = self.scene["robot"]["params"]
-        self.l1, self.l2 = p["upper_arm_length"], p["forearm_length"]
+        self.spec = robot_spec(self.scene["robot"].get("asset_id"))
+        ws = self.scene.get("workspace", WORKSPACE)
+        self.surface_z, self.ws_min, self.ws_max = float(ws["surface_z"]), ws["min"], ws["max"]
         self.base = np.array(self.scene["robot"]["base_pose"]["pos"], dtype=float)
-        self.site = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_SITE, f"{self.rn}/gripperframe")
-        self.grip_body = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, f"{self.rn}/gripper")
-        self.jadr = [m.jnt_qposadr[mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, f"{self.rn}/{j}")] for j in JOINTS]
+        # Every joint of the robot (its bodies are named "<instance_id>/..."), for carrying its pose across a rebuild.
+        robot_joints = [j for j in range(m.njnt) if (m.body(m.jnt_bodyid[j]).name or "").startswith(self.rn + "/")
+                        and int(m.jnt_type[j]) in (int(mujoco.mjtJoint.mjJNT_HINGE), int(mujoco.mjtJoint.mjJNT_SLIDE))]
+        self.robot_qadr = [int(m.jnt_qposadr[j]) for j in robot_joints]
+        self._mesh_blob: bytes | None = None
+        self._setup_robot()
         self.items: dict[str, dict] = {}
         for o in self.scene["objects"]:
             n = o["instance_id"]
@@ -69,40 +83,87 @@ class StationSim:
                                "size": o["params"]["size"], "wall": o["params"]["wall"]}
         self.free = {**self.items, self.carton["name"]: self.carton}
         if keep_robot:
-            for a, v in zip(self.jadr, keep_robot["q"]):
+            for a, v in zip(self.robot_qadr, keep_robot["q"]):
                 self.data.qpos[a] = v
             self.data.ctrl[:] = keep_robot["ctrl"]
         else:
-            self.data.ctrl[:] = self.ik(np.array([0.18, 0.0, TABLE_Z + 0.16]), 0.0, OPEN)
-            for a, v in zip(self.jadr, self.data.ctrl):
-                self.data.qpos[a] = v
+            self._home()
         if not keep_robot:  # let the items come to rest in the tote before the robot starts
             mujoco.mj_step(m, self.data, nstep=int(1.2 / m.opt.timestep))
             self.data.time = 0.0
         mujoco.mj_forward(m, self.data)
-        self.sp = self.data.site_xpos[self.site].copy()
         self.phase, self.target, self.held = "approach", None, None
         self.phase_t = self.data.time
-        self.roll, self.grip, self.rel_yaw = 0.0, OPEN, 0.0
         self.skip: dict[str, float] = {}
+        self._start()
         self.manifest_revision += 1
 
+    # The three hooks below are the robot-specific part of a build; subclasses replace them (and ``control``).
+    def _setup_robot(self) -> None:
+        """Look up the robot's joints, tool site and grasp body in the freshly compiled model."""
+        m = self.model
+        p = self.scene["robot"]["params"]
+        self.l1, self.l2 = p["upper_arm_length"], p["forearm_length"]
+        self.site = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_SITE, f"{self.rn}/gripperframe")
+        self.grip_body = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, f"{self.rn}/gripper")
+        self.jadr = [m.jnt_qposadr[mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, f"{self.rn}/{j}")] for j in JOINTS]
+
+    def _home(self) -> None:
+        """Put the robot in its starting pose and command it to stay there."""
+        self.data.ctrl[:] = self.ik(np.array([0.18, 0.0, TABLE_Z + 0.16]), 0.0, OPEN)
+        for a, v in zip(self.jadr, self.data.ctrl):
+            self.data.qpos[a] = v
+
+    def _start(self) -> None:
+        """Reset the controller's own state once the scene has settled."""
+        self.sp = self.data.site_xpos[self.site].copy()
+        self.roll, self.grip, self.rel_yaw = 0.0, OPEN, 0.0
+
+    def _body_name(self, b: int) -> str:
+        return mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_BODY, b) or f"body_{b}"
+
     def manifest(self) -> dict:
+        """Geometry of every body. Mesh shapes (Menagerie robots) are named here and their vertex data is served
+        separately as one binary buffer (``mesh_buffer``): float32 xyz vertices and uint32 triangle indices."""
         m = self.model
         bodies: dict[str, list] = {}
+        meshes: dict[str, dict] = {}
+        chunks: list[bytes] = []
+        offset = 0
         for g in range(m.ngeom):
             t = _GEOM_TYPES.get(int(m.geom_type[g]))
-            if t is None or t == "plane":
+            if t is None or t == "plane" or m.geom_group[g] not in _VISUAL_GROUPS:
                 continue
-            name = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, m.geom_bodyid[g]) or "world"
-            bodies.setdefault(name, []).append({"type": t, "size": [round(float(x), 5) for x in m.geom_size[g]],
-                                                "pos": [round(float(x), 5) for x in m.geom_pos[g]],
-                                                "quat": [round(float(x), 5) for x in m.geom_quat[g]],
-                                                "rgba": [round(float(x), 3) for x in m.geom_rgba[g]]})
-        return {"schema": "sim_manifest/v1", "session_id": self.session_id, "revision": self.manifest_revision,
-                "bodies": bodies, "draggable": list(self.free), "control_hz": CONTROL_HZ,
-                "controller": "scripted_motion_planner_v1", "grasp_assist": True,
-                "spawnable": [i["item_id"] for i in self.scene.get("items", []) if i.get("accepted")]}
+            rgba = m.mat_rgba[m.geom_matid[g]] if m.geom_matid[g] >= 0 else m.geom_rgba[g]
+            geom = {"type": t, "size": [round(float(x), 5) for x in m.geom_size[g]],
+                    "pos": [round(float(x), 5) for x in m.geom_pos[g]],
+                    "quat": [round(float(x), 5) for x in m.geom_quat[g]],
+                    "rgba": [round(float(x), 3) for x in rgba]}
+            if t == "mesh":
+                mid = int(m.geom_dataid[g])
+                geom["mesh"] = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_MESH, mid) or f"mesh_{mid}"
+                if geom["mesh"] not in meshes:
+                    va, vn, fa, fn = (int(x) for x in (m.mesh_vertadr[mid], m.mesh_vertnum[mid], m.mesh_faceadr[mid], m.mesh_facenum[mid]))
+                    verts, faces = m.mesh_vert[va:va + vn].astype("<f4").tobytes(), m.mesh_face[fa:fa + fn].astype("<u4").tobytes()
+                    meshes[geom["mesh"]] = {"vertices": [offset, vn * 3], "faces": [offset + len(verts), fn * 3]}  # byte offset, count
+                    chunks += [verts, faces]
+                    offset += len(verts) + len(faces)
+            bodies.setdefault(self._body_name(int(m.geom_bodyid[g])), []).append(geom)
+        self._mesh_blob = b"".join(chunks)
+        out = {"schema": "sim_manifest/v1", "session_id": self.session_id, "revision": self.manifest_revision,
+               "bodies": bodies, "draggable": list(self.free), "control_hz": CONTROL_HZ,
+               "controller": self.CONTROLLER, "grasp_assist": True,
+               "spawnable": [i["item_id"] for i in self.scene.get("items", []) if i.get("accepted")],
+               "robot": {"asset_id": self.spec.asset_id, "name": self.spec.name, "role": self.spec.role},
+               "surface_z": self.surface_z, "view": self.VIEW}
+        if meshes:
+            out["meshes"], out["mesh_bytes"] = meshes, offset
+        return out
+
+    def mesh_buffer(self) -> bytes:
+        if self._mesh_blob is None:
+            self.manifest()
+        return self._mesh_blob
 
     # ------------------------------------------------------------------ kinematics
     def ik(self, tcp_world: np.ndarray, roll: float, grip: float) -> np.ndarray:
@@ -148,8 +209,6 @@ class StationSim:
         d.eq_active[eq] = 1
         self.held = n
         self.grasp_z = float(self.tcp()[2])
-        pan = d.qpos[self.jadr[0]]
-        self.rel_yaw = _yaw(d.xquat[it["body"]]) - (pan - d.qpos[self.jadr[4]])
 
     def _detach(self) -> None:
         if self.held:
@@ -163,7 +222,7 @@ class StationSim:
     def _pick_target(self) -> str | None:
         now = self.data.time
         cands = [n for n in self.items if not self.is_packed(n) and self.skip.get(n, 0) < now
-                 and self.reachable(self.item_pos(n)) and self.item_pos(n)[2] > TABLE_Z - 0.05
+                 and self.reachable(self.item_pos(n)) and self.item_pos(n)[2] > self.surface_z - 0.05
                  and np.linalg.norm(self.data.qvel[self.items[n]["vadr"]:self.items[n]["vadr"] + 3]) < 0.08]  # at rest
         if not cands:
             return None
@@ -222,6 +281,8 @@ class StationSim:
                 elif elapsed > 0.25:
                     if np.linalg.norm(self.tcp()[:2] - ip[:2]) < 0.025 and abs(self.tcp()[2] - top) < 0.03:
                         self._attach(self.target)
+                        d = self.data  # remember how the item is turned in the gripper, to square it to the carton
+                        self.rel_yaw = _yaw(d.xquat[self.items[self.target]["body"]]) - (d.qpos[self.jadr[0]] - d.qpos[self.jadr[4]])
                         self._set_phase("lift")
                     else:
                         self._set_phase("approach")
@@ -288,14 +349,17 @@ class StationSim:
         d, m = self.data, self.model
         bodies = {}
         for b in range(1, m.nbody):
-            name = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, b)
-            bodies[name] = {"pos": [round(float(x), 4) for x in d.xpos[b]], "quat": [round(float(x), 4) for x in d.xquat[b]]}
+            bodies[self._body_name(b)] = {"pos": [round(float(x), 4) for x in d.xpos[b]], "quat": [round(float(x), 4) for x in d.xquat[b]]}
+        return self._state(self._phase_label(), bodies)
+
+    def _phase_label(self) -> str:
+        """The phase reported to the browser."""
         if self.held and self.phase == "transport" and not self.reachable(self.carton_pos()):
-            return self._state("waiting_for_carton", bodies)
+            return "waiting_for_carton"
         phase = "idle" if (self.target is None and self.held is None and self.phase == "approach") else self.phase
         if phase == "idle" and len(self.packed()) < len(self.items):
             phase = "item_out_of_reach"
-        return self._state(phase, bodies)
+        return phase
 
     def _state(self, phase: str, bodies: dict) -> dict:
         d = self.data
@@ -311,8 +375,8 @@ class StationSim:
                 if self.held == body:
                     self._detach()
                 pos = np.array(ev["target_pos"], dtype=float)
-                pos[2] = max(pos[2], TABLE_Z + (0.0 if f is self.carton else f["h"] / 2))
-                pos[:2] = np.clip(pos[:2], [-0.3, -0.42], [0.8, 0.42])
+                pos[2] = max(pos[2], self.surface_z + (0.0 if f is self.carton else f["h"] / 2))
+                pos[:2] = np.clip(pos[:2], self.ws_min, self.ws_max)
                 self.data.qpos[f["qadr"]:f["qadr"] + 3] = pos
                 if f is self.carton:
                     self.data.qpos[f["qadr"] + 3:f["qadr"] + 7] = [1, 0, 0, 0]
@@ -340,13 +404,13 @@ class StationSim:
         n = 0
         while f"part_{n}" in self.items:
             n += 1
-        obj = item_object(check_item(item), n)
         tote = next(o for o in self.scene["objects"] if o["asset_id"].startswith("tote"))
         tp = tote["pose"]["pos"]
+        obj = item_object(check_item(item), n, tp)
         obj["pose"]["pos"] = [float(x) for x in pos] if pos else [tp[0] + float(self.rng.uniform(-0.03, 0.03)),
-                                                                   tp[1] + float(self.rng.uniform(-0.02, 0.02)), TABLE_Z + 0.16]
+                                                                   tp[1] + float(self.rng.uniform(-0.02, 0.02)), tp[2] + 0.16]
         self.scene["objects"].append(obj)
-        keep = {"q": [float(self.data.qpos[a]) for a in self.jadr], "ctrl": self.data.ctrl.copy()}
+        keep = {"q": [float(self.data.qpos[a]) for a in self.robot_qadr], "ctrl": self.data.ctrl.copy()}
         t = self.data.time
         self._build(keep_robot=keep)
         self.data.time = t
@@ -372,15 +436,60 @@ def randomise(scene: dict, rng: np.random.Generator, mass_scale: float = 1.0, sh
     return s
 
 
-def run_episode(scene: dict, seed: int, test: str = "nominal", max_s: float = 45.0) -> dict:
+class HoldSim(StationSim):
+    """View-only robots: the base is pinned by the scene compiler and the joints hold the model's standing pose.
+    The station is live (items can be dragged and pushed around it) but the robot does nothing."""
+
+    CONTROLLER = "none"
+    VIEW = {"eye": [0.9, -2.6, 1.7], "target": [-0.5, 0.0, 0.7]}
+
+    def _setup_robot(self) -> None:
+        kf = keyframe(self.spec.asset_id)
+        self._pose = {int(self.model.joint(f"{self.rn}/{j}").qposadr[0]): q for j, q in kf.joints.items()}
+        self._hold = {self.model.actuator(f"{self.rn}/{a}").id: v for a, v in kf.ctrl.items()}
+
+    def _home(self) -> None:
+        for adr, q in self._pose.items():
+            self.data.qpos[adr:adr + len(q)] = q
+        self.control()
+
+    def _start(self) -> None:
+        pass
+
+    def control(self) -> None:
+        for act, value in self._hold.items():
+            self.data.ctrl[act] = value
+
+    def reachable(self, pos) -> bool:
+        return False
+
+    def _phase_label(self) -> str:
+        return "standing"
+
+
+def make_sim(scene: dict, session_id: str = "local", seed: int = 0) -> StationSim:
+    """The simulation class for the scene's robot."""
+    role = robot_spec(scene["robot"].get("asset_id")).role
+    if role == "view_only":
+        return HoldSim(scene, session_id, seed)
+    if role == "mobile_picker":
+        from kone_sim.tidybot import TidyBotSim
+        return TidyBotSim(scene, session_id, seed)
+    return StationSim(scene, session_id, seed)
+
+
+def run_episode(scene: dict, seed: int, test: str = "nominal", max_s: float | None = None) -> dict:
     rng = np.random.default_rng(seed)
-    sim = StationSim(randomise(scene, rng, mass_scale=1.2 if test == "item_mass_plus_20pct" else 1.0,
-                               shift_carton=test == "carton_shifted"), seed=seed)
+    sim = make_sim(randomise(scene, rng, mass_scale=1.2 if test == "item_mass_plus_20pct" else 1.0,
+                             shift_carton=test == "carton_shifted"), seed=seed)
+    max_s = max_s or sim.MAX_EPISODE_S
     disturb = test == "live_disturbance"
     next_d = 2.0
     limit_hits = 0
     lo, hi = sim.model.jnt_range[:, 0], sim.model.jnt_range[:, 1]
-    hinge = [mujoco.mj_name2id(sim.model, mujoco.mjtObj.mjOBJ_JOINT, f"{sim.rn}/{j}") for j in JOINTS[:5]]
+    # Joint-limit check: the SO-101's five arm joints (other robots have continuous joints and are not checked).
+    hinge = [mujoco.mj_name2id(sim.model, mujoco.mjtObj.mjOBJ_JOINT, f"{sim.rn}/{j}") for j in JOINTS[:5]] if sim.spec.role == "table_arm" else []
+    tx, ty, tz = next(o for o in sim.scene["objects"] if o["asset_id"].startswith("tote"))["pose"]["pos"]
     t_done = None
     while sim.data.time < max_s:
         if disturb and sim.data.time >= next_d and sim.data.time < 25.0:
@@ -391,14 +500,14 @@ def run_episode(scene: dict, seed: int, test: str = "nominal", max_s: float = 45
                     n = loose[int(rng.integers(len(loose)))]
                     p = sim.item_pos(n)
                     sim.apply_input({"events": [{"type": "drag", "body": n, "target_pos": [
-                        float(np.clip(p[0] + rng.uniform(-0.05, 0.05), 0.04, 0.17)),
-                        float(np.clip(p[1] + rng.uniform(-0.05, 0.05), 0.15, 0.25)), TABLE_Z + 0.08]}]})
+                        float(np.clip(p[0] + rng.uniform(-0.05, 0.05), tx - 0.06, tx + 0.07)),  # stays inside the tote
+                        float(np.clip(p[1] + rng.uniform(-0.05, 0.05), ty - 0.05, ty + 0.05)), tz + 0.08]}]})
             else:
                 sim.apply_input({"events": [{"type": "push", "body": sim.carton["name"],
                                              "force": [float(rng.uniform(-4, 4)), float(rng.uniform(-4, 4)), 0], "duration_s": 0.2}]})
         sim.step()
         q = np.array([sim.data.qpos[sim.model.jnt_qposadr[j]] for j in hinge])
-        if np.any(q < lo[hinge] - 0.02) or np.any(q > hi[hinge] + 0.02):
+        if hinge and (np.any(q < lo[hinge] - 0.02) or np.any(q > hi[hinge] + 0.02)):
             limit_hits += 1
         if len(sim.packed()) == len(sim.items) and sim.held is None:
             t_done = t_done or sim.data.time

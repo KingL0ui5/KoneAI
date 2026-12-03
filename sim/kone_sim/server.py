@@ -4,6 +4,8 @@
 
 Sends ``sim_manifest/v1`` once (geometry of every body, and again after a spawn), then ``sim_state/v1`` at ~25 Hz.
 Accepts ``sim_input/v1``. Connections need a short-lived token signed by the backend with SIM_TOKEN_SECRET.
+Robots drawn from meshes list them in the manifest; the browser fetches the vertex data once from
+``GET /sessions/{sid}/meshes?token=...`` (same token as the WebSocket).
 """
 
 from __future__ import annotations
@@ -15,14 +17,19 @@ import os
 import time
 from concurrent.futures import ProcessPoolExecutor
 
-from fastapi import FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Header, HTTPException, Response, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
 
-from kone_sim.station import CONTROL_HZ, StationSim, run_episode
+from kone_sim.robots import robot_spec
+from kone_sim.station import CONTROL_HZ, StationSim, make_sim, run_episode
+from kone_sim.tidybot import TidyBotSim
 
 SECRET = os.environ.get("SIM_TOKEN_SECRET", "dev-secret-change-me")
 MAX_SESSIONS = 4
 SESSION_TTL_S = 900
 app = FastAPI(title="Robot Policy Studio sim server")
+# The browser reads mesh data straight from this server; access is controlled by the session token, not the origin.
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET"])
 sessions: dict[str, dict] = {}
 
 
@@ -83,10 +90,20 @@ async def create_session(body: dict, x_internal_token: str | None = Header(None)
         sessions.pop(k, None)
     if len(sessions) >= MAX_SESSIONS:
         sessions.pop(min(sessions, key=lambda k: sessions[k]["expires"]))
-    sim = StationSim(body["scene"], session_id=sid)
+    try:
+        sim = make_sim(body["scene"], session_id=sid)
+    except ValueError as e:  # unknown robot, or its model is not installed on this machine
+        raise HTTPException(422, str(e)) from e
     sessions[sid] = {"sim": sim, "clients": set(), "inbox": [], "expires": now + SESSION_TTL_S, "manifest_rev": sim.manifest_revision}
     sessions[sid]["task"] = asyncio.create_task(_run(sid))
-    return {"session_id": sid, "expires": sessions[sid]["expires"], "controller": "scripted_motion_planner_v1"}
+    return {"session_id": sid, "expires": sessions[sid]["expires"], "controller": sim.CONTROLLER}
+
+
+@app.get("/sessions/{sid}/meshes")
+async def meshes(sid: str, token: str = ""):
+    if sid not in sessions or not verify(sid, token):
+        raise HTTPException(401, "bad session token")
+    return Response(sessions[sid]["sim"].mesh_buffer(), media_type="application/octet-stream")
 
 
 @app.websocket("/ws/{sid}")
@@ -115,6 +132,13 @@ _pool: ProcessPoolExecutor | None = None
 
 def validate(scene: dict, episodes: int, job_id: str = "local") -> dict:
     global _pool
+    spec = robot_spec(scene["robot"].get("asset_id"))
+    if spec.role == "view_only":
+        return {"schema": "validation_report/v1", "job_id": job_id, "suite": "pick_place_suite_v1", "episodes_per_test": 0,
+                "controller": "none", "grasp_assist": False, "tests": [], "overall_pass": False,
+                "error": f"{spec.name} is view only: it has no controller yet, so there is nothing to test."}
+    limit = (TidyBotSim if spec.role == "mobile_picker" else StationSim).MAX_EPISODE_S
+    controller = (TidyBotSim if spec.role == "mobile_picker" else StationSim).CONTROLLER
     _pool = _pool or ProcessPoolExecutor(max_workers=min(os.cpu_count() or 4, 16))
     tests, limit_hits = [], 0
     for test, threshold in TESTS:
@@ -126,8 +150,8 @@ def validate(scene: dict, episodes: int, job_id: str = "local") -> dict:
                       "items_packed_rate": round(sum(r["packed"] for r in res) / max(sum(r["total"] for r in res), 1), 3)})
     tests.append({"test_id": "joint_limit_violations", "metric": "count", "value": limit_hits, "threshold": 0, "pass": limit_hits == 0})
     return {"schema": "validation_report/v1", "job_id": job_id, "suite": "pick_place_suite_v1", "episodes_per_test": episodes,
-            "controller": "scripted_motion_planner_v1", "grasp_assist": True,
-            "success_definition": "every item inside the carton for 1.0 s within 45 s",
+            "controller": controller, "grasp_assist": True,
+            "success_definition": f"every item inside the carton for 1.0 s within {limit:.0f} s",
             "tests": tests, "overall_pass": all(t["pass"] for t in tests)}
 
 

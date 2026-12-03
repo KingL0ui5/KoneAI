@@ -13,6 +13,7 @@ from fastapi import APIRouter, HTTPException
 from kone_api import config, sim_client
 from kone_api.llm.generate import finish_brief
 from kone_api.store import briefs, now, reports, save, scenes
+from kone_sim.robots import SO101, menu, robot_spec
 from kone_sim.scene import ACTUATOR, ARM_ASSET, brief_to_scene, max_reach, mjcf_sha256
 
 router = APIRouter(prefix="/api")
@@ -27,8 +28,13 @@ def get_scene(scene_id: str) -> dict:
 
 
 def _robot_card(scene: dict) -> dict:
+    """What the website shows about the scene's robot, plus the robots the customer can switch to."""
+    spec = robot_spec(scene["robot"].get("asset_id"))
+    card = {"asset_id": spec.asset_id, "name": spec.name, "role": spec.role, "note": spec.note, "robots": menu()}
+    if spec.asset_id != SO101:
+        return card
     p = scene["robot"]["params"]
-    return {"params": p, "reason": scene["robot"]["params_reason"], "reach_m": round(max_reach(p), 3),
+    return {**card, "params": p, "reason": scene["robot"]["params_reason"], "reach_m": round(max_reach(p), 3),
             "actuator": {"id": "sts3215_v1", **ACTUATOR},
             "presets": ARM_ASSET["params"]}
 
@@ -43,7 +49,13 @@ async def make_scene(body: dict):
     if not re.fullmatch(r"[A-Za-z0-9_-]{4,40}", scene_id):
         raise HTTPException(422, "bad scene id")
     old = scenes.get(scene_id)
-    scene = brief_to_scene(brief, scene_id=scene_id, revision=old["revision"] + 1 if old else 1)
+    try:
+        # No robot named: keep the one this scene already has.
+        robot = robot_spec(body.get("robot") or (old or {}).get("robot", {}).get("asset_id"))
+        scene = brief_to_scene(brief, scene_id=scene_id, revision=old["revision"] + 1 if old else 1, robot=robot.asset_id)
+        mjcf_sha256(scene)  # compile now, so a robot whose model is not installed is refused here
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
     scenes[scene_id], briefs[scene_id] = scene, brief
     save()
     return {"scene": scene, "brief": brief, "robot_card": _robot_card(scene)}
@@ -60,6 +72,9 @@ async def make_session(body: dict):
     scene = get_scene(body.get("scene_id"))
     try:
         return await sim_client.create_session(f"sess_{uuid.uuid4().hex[:8]}", scene)
+    except httpx.HTTPStatusError as e:
+        detail = e.response.json().get("detail") if e.response.headers.get("content-type", "").startswith("application/json") else None
+        raise HTTPException(502, f"sim server refused the session: {detail or e}") from e
     except httpx.HTTPError as e:
         raise HTTPException(502, f"sim server unreachable: {e}") from e
 

@@ -10,6 +10,8 @@ import hashlib
 import math
 from typing import Any
 
+from kone_sim.robots import SO101, robot_spec
+
 TABLE_Z = 0.75
 G = 9.81
 
@@ -49,6 +51,13 @@ SERVO_MASS = 0.055
 
 TOTE = {"pos": [0.10, 0.20], "size": [0.20, 0.16], "wall": 0.03}
 CARTON = {"pos": [0.10, -0.20], "size": [0.22, 0.18], "wall": 0.08}
+
+# Where objects may be dragged to, and the height of the surface they rest on.
+WORKSPACE = {"surface_z": TABLE_Z, "min": [-0.3, -0.42], "max": [0.8, 0.42]}
+# Mobile picker layout: tote and carton on two low benches either side of the robot. A table-height top is
+# above the TidyBot arm's top-down reach, so the benches are 0.5 m high.
+BENCH_Z, BENCH_Y = 0.5, 1.2
+VIEW_ONLY_STAND_X = -1.2  # view-only robots stand this far in front of the table, facing it
 
 COLOURS = ["0.90 0.45 0.20 1", "0.25 0.60 0.90 1", "0.35 0.75 0.40 1", "0.80 0.35 0.75 1", "0.90 0.80 0.25 1"]
 
@@ -115,31 +124,56 @@ def check_item(item: dict, payload_kg: float = 0.5) -> dict:
     return item
 
 
-def brief_to_scene(brief: dict, scene_id: str = "scene_demo", revision: int = 1) -> dict:
-    items = [check_item(i) for i in brief["items"]]
-    accepted = [i for i in items if i["accepted"]]
-    points = [(TOTE["pos"][0] + a * (TOTE["size"][0] / 2 - 0.03), TOTE["pos"][1] + b * (TOTE["size"][1] / 2 - 0.03), z)
-              for a in (-1, 1) for b in (-1, 1) for z in (0.012, 0.16)]
-    points += [(*CARTON["pos"], z) for z in (0.03, 0.12)]
-    params, why = choose_params(points)
-    objects = [
-        {"instance_id": "table_0", "asset_id": "table_120x60", "pose": {"pos": [0.25, 0, 0], "quat": [1, 0, 0, 0]},
-         "params": {"size": [1.2, 0.9], "height": TABLE_Z}},
-        {"instance_id": "tote_0", "asset_id": "tote_small", "pose": {"pos": [*TOTE["pos"], TABLE_Z], "quat": [1, 0, 0, 0]},
+def _station(table: list[dict], tote: list[float], carton: list[float]) -> list[dict]:
+    q = [1, 0, 0, 0]
+    return table + [
+        {"instance_id": "tote_0", "asset_id": "tote_small", "pose": {"pos": tote, "quat": q},
          "params": {"size": TOTE["size"], "wall": TOTE["wall"], "fiducial_id": 3}},
-        {"instance_id": "carton_0", "asset_id": "shipping_carton", "pose": {"pos": [*CARTON["pos"], TABLE_Z], "quat": [1, 0, 0, 0]},
+        {"instance_id": "carton_0", "asset_id": "shipping_carton", "pose": {"pos": carton, "quat": q},
          "params": {"size": CARTON["size"], "wall": CARTON["wall"], "fiducial_id": 7, "mass": 0.25}},
     ]
+
+
+def _table(instance_id: str, pos: list[float], size: list[float], height: float) -> dict:
+    return {"instance_id": instance_id, "asset_id": "table_120x60", "pose": {"pos": pos, "quat": [1, 0, 0, 0]},
+            "params": {"size": size, "height": height}}
+
+
+def brief_to_scene(brief: dict, scene_id: str = "scene_demo", revision: int = 1, robot: str | None = None) -> dict:
+    """The station for a brief. ``robot`` is an asset id from ``robots.ROBOTS`` (default: the SO-101-class arm);
+    the layout follows the robot's role."""
+    spec = robot_spec(robot)
+    items = [check_item(i) for i in brief["items"]]
+    accepted = [i for i in items if i["accepted"]]
+    tote, carton, workspace = [*TOTE["pos"], TABLE_Z], [*CARTON["pos"], TABLE_Z], WORKSPACE
+    table = [_table("table_0", [0.25, 0, 0], [1.2, 0.9], TABLE_Z)]
+    if spec.asset_id == SO101:
+        points = [(TOTE["pos"][0] + a * (TOTE["size"][0] / 2 - 0.03), TOTE["pos"][1] + b * (TOTE["size"][1] / 2 - 0.03), z)
+                  for a in (-1, 1) for b in (-1, 1) for z in (0.012, 0.16)]
+        points += [(*CARTON["pos"], z) for z in (0.03, 0.12)]
+        params, why = choose_params(points)
+        base_pose = {"pos": [0, 0, TABLE_Z], "quat": [1, 0, 0, 0]}
+    elif spec.role == "mobile_picker":
+        params, why = {}, spec.note
+        table = [_table("table_0", [0, BENCH_Y, 0], [1.2, 0.6], BENCH_Z), _table("table_1", [0, -BENCH_Y, 0], [1.2, 0.6], BENCH_Z)]
+        tote, carton = [0, BENCH_Y, BENCH_Z], [0, -BENCH_Y, BENCH_Z]
+        # Up to the middle of each bench: further back the base would have to drive its arm into the bench edge.
+        workspace = {"surface_z": BENCH_Z, "min": [-0.5, -BENCH_Y - 0.05], "max": [0.5, BENCH_Y + 0.05]}
+        base_pose = {"pos": [0, 0, 0], "quat": [1, 0, 0, 0]}
+    else:
+        params, why = {}, spec.note
+        base_pose = {"pos": [VIEW_ONLY_STAND_X, 0, 0], "quat": [1, 0, 0, 0]}
+    objects = _station(table, tote, carton)
     for n, it in enumerate(accepted):
-        objects.append(item_object(it, n))
+        objects.append(item_object(it, n, tote))
     area = float(brief.get("floor_area_m2", 500))
     w = math.sqrt(area * 1.6)
     return {
         "schema": "scene/v1", "scene_id": scene_id, "revision": revision,
-        "robot": {"instance_id": "robot_0", "asset_id": "arm_so101_class", "params": params, "params_reason": why,
-                  "base_pose": {"pos": [0, 0, TABLE_Z], "quat": [1, 0, 0, 0]}},
+        "robot": {"instance_id": "robot_0", "asset_id": spec.asset_id, "params": params, "params_reason": why, "base_pose": base_pose},
         "objects": objects,
-        "zones": [{"zone_id": "shipping_carton", "pos": [*CARTON["pos"], TABLE_Z], "size": [*CARTON["size"], CARTON["wall"]],
+        "workspace": workspace,
+        "zones": [{"zone_id": "shipping_carton", "pos": carton, "size": [*CARTON["size"], CARTON["wall"]],
                    "fiducial_id": 7, "attached_to": "carton_0"}],
         "task": {"template_id": brief.get("task", {}).get("template_id", "pick_place_v1"),
                  "params": {"pick_objects": [o["instance_id"] for o in objects if o["asset_id"].startswith("item_")],
@@ -150,18 +184,21 @@ def brief_to_scene(brief: dict, scene_id: str = "scene_demo", revision: int = 1)
     }
 
 
-def item_object(item: dict, n: int) -> dict:
-    """One accepted brief item as a scene object, dropped into the tote."""
+def item_object(item: dict, n: int, tote: list[float] | None = None) -> dict:
+    """One accepted brief item as a scene object, dropped into the tote (``tote`` is the tote's position)."""
     h = item["size_m"][2]
+    tx, ty, tz = tote or [*TOTE["pos"], TABLE_Z]
     return {"instance_id": f"part_{n}", "asset_id": f"item_{item['item_id']}",
-            "pose": {"pos": [TOTE["pos"][0] + 0.02 * ((n % 3) - 1), TOTE["pos"][1] + 0.015 * ((n % 2) * 2 - 1),
-                             TABLE_Z + 0.02 + h / 2 + 0.07 * n], "quat": [1, 0, 0, 0]},
+            "pose": {"pos": [tx + 0.02 * ((n % 3) - 1), ty + 0.015 * ((n % 2) * 2 - 1),
+                             tz + 0.02 + h / 2 + 0.07 * n], "quat": [1, 0, 0, 0]},
             "params": {"shape": item["shape"], "size": item["size_m"], "mass": item["mass_kg"],
                        "rgba": COLOURS[n % len(COLOURS)]}}
 
 
 def config_hash(scene: dict) -> str:
     p = scene["robot"]["params"]
+    if scene["robot"].get("asset_id", SO101) != SO101:
+        return f"{scene['robot']['asset_id']}_{scene['task']['template_id']}"
     return f"so101_u{round(p['upper_arm_length'] * 1000):03d}_f{round(p['forearm_length'] * 1000):03d}_{scene['task']['template_id']}"
 
 
@@ -227,6 +264,7 @@ def scene_to_mjcf(scene: dict) -> str:
     """The one scene compiler: packing station only (scenery is never compiled)."""
     robot = scene["robot"]
     rn = robot["instance_id"]
+    spec = robot_spec(robot.get("asset_id"))
     bodies, welds = [], []
     for o in scene["objects"]:
         n, p, prm = o["instance_id"], o["pose"], o.get("params", {})
@@ -253,7 +291,13 @@ def scene_to_mjcf(scene: dict) -> str:
             bodies.append(f'<body name="{n}" {pose}><freejoint name="{n}/free"/>'
                           f'<geom name="{n}/geom" {geom} mass="{prm["mass"]}" rgba="{prm.get("rgba", COLOURS[0])}" '
                           f'friction="0.8 0.01 0.001"/></body>')
-            welds.append(f'<weld name="grasp/{n}" body1="{rn}/gripper" body2="{n}" active="false" solref="0.004 1"/>')
+            if spec.role != "view_only":
+                welds.append(f'<weld name="grasp/{n}" body1="{rn}/{spec.grasp_body}" body2="{n}" active="false" solref="0.004 1"/>')
+    world = ('<light pos="0.3 0 2.5" dir="0 0 -1" diffuse="0.9 0.9 0.9"/>\n    '
+             '<geom name="floor" type="plane" size="5 5 0.1" rgba="0.55 0.56 0.58 1"/>')
+    if spec.asset_id != SO101:
+        from kone_sim.robots import menagerie_mjcf  # needs MuJoCo and a Menagerie checkout
+        return menagerie_mjcf(scene, bodies, welds, world)
     a = ACTUATOR
     acts = "".join(f'<position name="{rn}/{jn}" joint="{rn}/{jn}" class="sts3215" ctrlrange="{lo} {hi}"/>'
                    for jn, (lo, hi) in JOINT_RANGE.items())
@@ -274,8 +318,7 @@ def scene_to_mjcf(scene: dict) -> str:
     </default>
   </default>
   <worldbody>
-    <light pos="0.3 0 2.5" dir="0 0 -1" diffuse="0.9 0.9 0.9"/>
-    <geom name="floor" type="plane" size="5 5 0.1" rgba="0.55 0.56 0.58 1"/>
+    {world}
     {nl.join(bodies)}
     {robot_mjcf(robot)}
   </worldbody>

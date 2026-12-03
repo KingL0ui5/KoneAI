@@ -13,6 +13,7 @@ from kone_api import config
 from kone_api.config import ARTIFACTS
 from kone_api.integrations import creem
 from kone_api.jobs.pack import build_pack
+from kone_api.jobs.pricing import not_for_sale
 from kone_api.store import jobs, now, reports, save, store
 from kone_sim.scene import mjcf_sha256
 
@@ -32,6 +33,8 @@ async def product_id(kind: str) -> str:
 
 def new_job(scene: dict, quote_id: str | None, account: str | None) -> dict:
     """Freeze the scene into a job. Refuses layouts that have not passed their tests: nothing to sell yet."""
+    if blocked := not_for_sale(scene):
+        raise HTTPException(409, blocked)
     sha = mjcf_sha256(scene)
     rep = reports.get(sha)
     if not rep or not rep.get("overall_pass"):

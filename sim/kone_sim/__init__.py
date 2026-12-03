@@ -11,9 +11,11 @@ Importing this package registers the Gymnasium environments below:
 """
 
 import os
+import sys
 
-# Headless machines (CI, GPU workers) need EGL for offscreen rendering. Must be set before mujoco is imported.
-if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+# Headless Linux machines (CI, GPU workers) need EGL for offscreen rendering. Must be set before mujoco is
+# imported. Linux only: on macOS "egl" is not a valid MUJOCO_GL value and importing mujoco would fail.
+if sys.platform.startswith("linux") and not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
     os.environ.setdefault("MUJOCO_GL", "egl")
 
 import gymnasium as gym  # noqa: E402

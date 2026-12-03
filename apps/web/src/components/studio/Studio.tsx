@@ -92,12 +92,13 @@ export default function Studio({ simId, initialPrompt }: { simId: string; initia
     [guard],
   );
 
+  /** Builds the warehouse for a brief. `robotId` switches the robot; without it the scene keeps the one it has. */
   const build = useCallback(
-    (from: Brief) =>
+    (from: Brief, robotId?: string) =>
       guard(async () => {
         setBusy(true);
         try {
-          const made = await api.buildScene(from, simId);
+          const made = await api.buildScene(from, simId, robotId);
           setBrief(made.brief);
           await open(made.scene, made.robot_card);
         } finally {
@@ -222,9 +223,9 @@ export default function Studio({ simId, initialPrompt }: { simId: string; initia
           {notice && <p className="rounded-[4px] bg-emerald-500/10 px-3 py-2 text-[13px] text-emerald-700">{notice}</p>}
           {job && <JobCard job={job} downloadBase={API_URL} />}
           {brief && <BriefCard brief={brief} built={!!scene} busy={busy} onBuild={() => build(brief)} />}
-          {robot && <RobotCardView card={robot} />}
+          {robot && brief && <RobotCardView card={robot} busy={busy} onChoose={(id) => build(brief, id)} />}
           {scene && <ReportCard report={report} />}
-          {spec && scene && <SpecCard spec={spec} />}
+          {spec && scene && robot?.params && <SpecCard spec={spec} />}
           {scene && <BomCard bom={bom} />}
           {quote && credits && config && <CheckoutCard quote={quote} credits={credits} config={config} bom={bom} busy={busy} onBuy={buy} onBuyCredits={buyCredits} onUseCredit={useCredit} />}
         </aside>

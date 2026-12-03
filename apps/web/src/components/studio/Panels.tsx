@@ -73,13 +73,35 @@ export function BriefCard({ brief, built, busy, onBuild }: { brief: Brief; built
   );
 }
 
-export function RobotCardView({ card }: { card: RobotCard }) {
+const ROLE_TAG = { table_arm: "", mobile_picker: " (mobile, proof of concept)", view_only: " (view only)" };
+
+/** The robot in the scene and the menu to switch it. Choosing another robot rebuilds the warehouse around it. */
+export function RobotCardView({ card, busy, onChoose }: { card: RobotCard; busy: boolean; onChoose: (assetId: string) => void }) {
   return (
-    <Card tag="02 / Your robot" title="Standard motors, custom arm lengths">
-      <p className="mt-1 text-[13px]">
-        Upper arm {Math.round(card.params.upper_arm_length * 100)} cm · forearm {Math.round(card.params.forearm_length * 100)} cm · reach {Math.round(card.reach_m * 100)} cm
-      </p>
-      <Note>Chosen from three preset lengths per link: {card.reason}. Six identical servos, one camera, one controller, the same for every customer.</Note>
+    <Card tag="02 / Your robot" title={card.params ? "Standard motors, custom arm lengths" : card.name}>
+      <select
+        value={card.asset_id}
+        disabled={busy}
+        onChange={(e) => onChoose(e.target.value)}
+        className="mt-2 block w-full rounded-[4px] border border-line bg-paper px-2 py-1.5 text-[13px] outline-none focus:border-ink/40"
+      >
+        {card.robots.map((r) => (
+          <option key={r.asset_id} value={r.asset_id} disabled={!r.available}>
+            {r.name}
+            {r.available ? ROLE_TAG[r.role] : " (model not installed)"}
+          </option>
+        ))}
+      </select>
+      {card.params ? (
+        <>
+          <p className="mt-2 text-[13px]">
+            Upper arm {Math.round(card.params.upper_arm_length * 100)} cm · forearm {Math.round(card.params.forearm_length * 100)} cm · reach {Math.round((card.reach_m ?? 0) * 100)} cm
+          </p>
+          <Note>Chosen from three preset lengths per link: {card.reason}. Six identical servos, one camera, one controller, the same for every customer.</Note>
+        </>
+      ) : (
+        <Note>{card.note} Item size and weight limits are still the SO-101 arm's.</Note>
+      )}
     </Card>
   );
 }
@@ -156,6 +178,12 @@ export function BomCard({ bom }: { bom: Bom | null }) {
         <Note>Keenable is reading supplier pages for current prices.</Note>
       </Card>
     );
+  if (!bom.lines.length)
+    return (
+      <Card tag="05 / Parts" title="No parts list for this robot">
+        <Note>{bom.notes.join(" ")}</Note>
+      </Card>
+    );
   return (
     <Card tag="05 / Parts" title="Parts list" aside={`via ${bom.search_provider}`}>
       <table className="mt-2 w-full">
@@ -204,7 +232,7 @@ export function BomCard({ bom }: { bom: Bom | null }) {
         </tbody>
       </table>
       <Note>
-        Prices as of {when(bom.prices_as_of)}, converted with the <Link href={bom.fx.source_url}>ECB reference rates</Link>. {bom.notes.join(" ")}
+        Prices as of {when(bom.prices_as_of)}, converted with the {bom.fx.source_url ? <Link href={bom.fx.source_url}>ECB reference rates</Link> : "ECB reference rates"}. {bom.notes.join(" ")}
       </Note>
     </Card>
   );
@@ -218,7 +246,7 @@ export function CheckoutCard({ quote, credits, config, bom, busy, onBuy, onBuyCr
     <Card tag="06 / Robot Pack" title={`Robot Pack · ${money(quote.price_cents, quote.currency)}`} aside={mode}>
       <Note>
         The parts list with sources, build steps, your robot's model and this test report.
-        {bom && ` With parts, about ${money(bom.total_cents + quote.price_cents)} to get started.`}
+        {bom && bom.lines.length > 0 && ` With parts, about ${money(bom.total_cents + quote.price_cents)} to get started.`}
       </Note>
       <div className="mt-3 flex flex-wrap gap-2">
         {quote.validation_pass ? (
@@ -226,7 +254,7 @@ export function CheckoutCard({ quote, credits, config, bom, busy, onBuy, onBuyCr
             Buy the Robot Pack
           </Button>
         ) : (
-          <p className="text-[13px] text-accent">Not for sale: this layout has not passed its tests.</p>
+          <p className="text-[13px] text-accent">Not for sale: {quote.not_for_sale_reason ?? "this layout has not passed its tests."}</p>
         )}
       </div>
       <div className="mt-4 border-t border-line pt-3">

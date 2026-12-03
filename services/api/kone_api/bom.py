@@ -7,6 +7,7 @@ import time
 
 from kone_api.integrations import keenable
 from kone_api.store import save, store
+from kone_sim.robots import SO101, robot_spec
 from kone_sim.scene import ACTUATOR
 
 BOM_PARTS = [  # part, qty, search query, highest plausible unit price, text the product name must contain
@@ -37,6 +38,12 @@ async def cached(name: str, make, refresh: bool = False) -> dict:
 
 async def build_bom(scene: dict, refresh: bool = False) -> dict:
     """``bom/v1`` for a scene: bought parts priced from the web, printed links sized from the robot's presets."""
+    spec = robot_spec(scene["robot"].get("asset_id"))
+    if spec.asset_id != SO101:  # the parts list below is the SO-101's; nothing is searched for other robots
+        return {"schema": "bom/v1", "scene_id": scene["scene_id"], "scene_revision": scene["revision"], "currency": "EUR", "lines": [],
+                "total_cents": 0, "total_is_complete": False, "fx": {"rates_per_eur": {"EUR": 1.0}, "source_url": None, "retrieved_at": None},
+                "prices_as_of": None, "notes": [f"There is no parts list for the {spec.name} yet; we only have one for the SO-101 arm."],
+                "search_provider": "none"}
     found = await asyncio.gather(cached("fx", keenable.eur_rates, refresh),
                                  *[cached(f"price:{q}", lambda q=q, cap=cap, must=must: keenable.find_price(q, cap, must), refresh)
                                    for _, _, q, cap, must in BOM_PARTS])

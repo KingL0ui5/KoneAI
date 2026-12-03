@@ -14,7 +14,9 @@ export type Item = {
 export type Brief = { schema: string; floor_area_m2: number; aisles: number; shelf_rows_per_aisle: number; items: Item[]; assumptions: string[]; source: string };
 export type Scenery = { floor_size_m: [number, number]; aisles: number; shelf_rows_per_aisle: number };
 export type Scene = { scene_id: string; revision: number; scenery: Scenery };
-export type RobotCard = { params: { upper_arm_length: number; forearm_length: number }; reason: string; reach_m: number };
+export type RobotOption = { asset_id: string; name: string; role: "table_arm" | "mobile_picker" | "view_only"; note: string; available: boolean };
+/** `params`, `reason` and `reach_m` exist only for the SO-101 arm, the one robot with preset link lengths. */
+export type RobotCard = RobotOption & { robots: RobotOption[]; params?: { upper_arm_length: number; forearm_length: number }; reason?: string; reach_m?: number };
 export type SceneBundle = { scene: Scene; brief: Brief | null; robot_card: RobotCard };
 export type Session = { session_id: string; wss_url: string; token: string; policy: string };
 export type Test = { test_id: string; metric: "success_rate" | "count"; value: number; threshold: number; pass: boolean };
@@ -30,13 +32,13 @@ export type BomLine = {
   listed_price?: { amount: number; currency: string } | null;
   other_prices?: { supplier: string; unit_price: number; currency: string; source_url: string }[];
 };
-export type Bom = { lines: BomLine[]; total_cents: number; total_is_complete: boolean; prices_as_of: string | null; fx: { source_url: string }; notes: string[]; search_provider: string };
+export type Bom = { lines: BomLine[]; total_cents: number; total_is_complete: boolean; prices_as_of: string | null; fx: { source_url: string | null }; notes: string[]; search_provider: string };
 export type ServoSpec = {
   model_stall_torque_nm: number;
   note: string;
   readings: { stall_torque_kg_cm: number; stall_torque_nm: number; stall_torque_voltage_v: number | null; source_url: string; retrieved_at: string }[];
 };
-export type Quote = { quote_id: string; price_cents: number; currency: string; validation_pass: boolean };
+export type Quote = { quote_id: string; price_cents: number; currency: string; validation_pass: boolean; not_for_sale_reason?: string };
 export type Credits = { credits: number; pack: { name: string; price: number; currency: string; credits: number } };
 export type Config = { llm: string | null; creem_mode: "off" | "test" | "live"; keenable_key: boolean };
 export type Job = { job_id: string; status: string; error?: string; scene_id: string; payment: { status: string; method?: string }; download_url: string | null; validation_report: Report | null };
@@ -56,7 +58,8 @@ export const api = {
   config: () => call<Config>("/api/config"),
   brief: (prompt: string) => call<Brief>("/api/brief", { prompt }),
   briefChat: (brief: Brief, messages: ChatMessage[]) => call<{ reply: string; changed: boolean; brief: Brief }>("/api/brief/chat", { brief, messages }),
-  buildScene: (brief: Brief, scene_id: string) => call<SceneBundle>("/api/scene", { brief, scene_id }),
+  /** `robot` is an asset id from the robot card's menu; left out, the scene keeps the robot it has. */
+  buildScene: (brief: Brief, scene_id: string, robot?: string) => call<SceneBundle>("/api/scene", { brief, scene_id, robot }),
   scene: (scene_id: string) => call<SceneBundle>(`/api/scene/${scene_id}`),
   session: (scene_id: string) => call<Session>("/api/session", { scene_id }),
   validate: (scene_id: string) => call<{ status: "running" | "done"; report: Report | null }>("/api/validate", { scene_id }),

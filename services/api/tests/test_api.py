@@ -11,6 +11,7 @@ from kone_api import config, store
 from kone_api.integrations import creem
 from kone_api.llm.generate import finish_brief, rule_brief
 from kone_api.main import app
+from kone_sim.robots import menu
 from kone_sim.scene import brief_to_scene, mjcf_sha256
 
 PROMPT = ("I run a 2,000 m² warehouse. We pack phone cases (15×8×2 cm), cable reels (10 cm across) and small boxes "
@@ -56,6 +57,37 @@ def test_nothing_is_sold_before_the_tests_pass(client, scene):
     quote = client.post("/api/quote", json={"scene_id": scene["scene_id"]}).json()
     assert quote["price_cents"] == 4900 and quote["currency"] == "EUR" and not quote["validation_pass"]
     assert client.post("/api/checkout", json={"quote_id": quote["quote_id"]}).status_code == 409
+
+
+def test_scene_keeps_or_switches_its_robot(client):
+    brief = finish_brief(rule_brief(PROMPT), "rule_parser")
+    made = client.post("/api/scene", json={"brief": brief, "scene_id": "scene_robot_test"}).json()
+    card = made["robot_card"]
+    assert card["asset_id"] == "arm_so101_class" and card["params"] and {r["asset_id"] for r in card["robots"]} >= {"arm_so101_class", "tidybot"}
+    assert client.post("/api/scene", json={"brief": brief, "scene_id": "scene_robot_test", "robot": "r2d2"}).status_code == 422
+    if not next(r for r in card["robots"] if r["asset_id"] == "tidybot")["available"]:
+        return  # no MuJoCo Menagerie checkout on this machine
+    switched = client.post("/api/scene", json={"brief": brief, "scene_id": "scene_robot_test", "robot": "tidybot"}).json()
+    assert switched["scene"]["robot"]["asset_id"] == "tidybot" and "params" not in switched["robot_card"]
+    kept = client.post("/api/scene", json={"brief": brief, "scene_id": "scene_robot_test"}).json()  # e.g. a chat edit
+    assert kept["scene"]["robot"]["asset_id"] == "tidybot" and kept["scene"]["revision"] == 3
+    store.scenes.pop("scene_robot_test", None)
+
+
+def test_robot_pack_is_only_sold_for_the_so101(client, scene):
+    other = {**scene, "scene_id": "scene_other", "robot": {**scene["robot"], "asset_id": "tidybot", "params": {}}}
+    store.scenes["scene_other"] = other
+    try:
+        if next(r for r in menu() if r["asset_id"] == "tidybot")["available"]:
+            _pass(other)
+            quote = client.post("/api/quote", json={"scene_id": "scene_other"}).json()
+            assert not quote["validation_pass"] and "SO-101" in quote["not_for_sale_reason"]
+            assert client.post("/api/checkout", json={"quote_id": quote["quote_id"]}).status_code == 409
+            store.reports.pop(mjcf_sha256(other), None)
+        bom = client.get("/api/bom?scene_id=scene_other").json()
+        assert bom["lines"] == [] and "no parts list" in bom["notes"][0]
+    finally:
+        store.scenes.pop("scene_other", None)
 
 
 def test_download_only_after_payment(client, scene, monkeypatch):

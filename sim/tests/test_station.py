@@ -69,8 +69,10 @@ def test_inputs_drag_spawn_reset(scene):
     sim.apply_input({"events": [{"type": "drag", "body": "part_0", "target_pos": [0.3, 0.0, 0.9]}]})
     adr = sim.items["part_0"]["qadr"]
     assert np.allclose(sim.data.qpos[adr:adr + 3], [0.3, 0.0, 0.9])
+    arm = [float(sim.data.qpos[a]) for a in sim.jadr]
     sim.apply_input({"events": [{"type": "spawn", "item_id": "cable_reel"}, {"type": "spawn", "item_id": "large_box"}]})
     assert len(sim.items) == 4  # the rejected item cannot be spawned
+    assert np.allclose([sim.data.qpos[a] for a in sim.jadr], arm)  # the arm keeps its pose across the rebuild
     sim.apply_input({"events": [{"type": "reset"}]})
     assert sim.data.time == 0.0
 
