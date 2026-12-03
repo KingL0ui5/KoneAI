@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
-ARTIFACTS = ROOT / "artifacts"
-ARTIFACTS.mkdir(exist_ok=True)
+ARTIFACTS = Path(os.environ.get("KONE_ARTIFACTS", ROOT / "artifacts"))  # tests point this at a temp dir
+ARTIFACTS.mkdir(parents=True, exist_ok=True)
 STORE_FILE = ARTIFACTS / "store.json"
 
 # Team key file (git-ignored): {creem: ..., keenable: ..., claude: ...}. Real environment variables win.
@@ -22,7 +23,8 @@ def _load_env() -> None:
     env_file = ROOT / ".env"
     for line in env_file.read_text().splitlines() if env_file.is_file() else []:
         if "=" in line and not line.strip().startswith("#"):
-            k, v = (part.strip() for part in line.split("=", 1))
+            k, v = line.split("=", 1)
+            k, v = k.strip(), re.split(r"\s+#", v, maxsplit=1)[0].strip()  # "KEY=value   # comment", as in .env.example
             if len(v) > 1 and v[0] == v[-1] and v[0] in "\"'":  # KEY = "value" is accepted as well as KEY=value
                 v = v[1:-1]
             os.environ.setdefault({"CLAUDE_API_KEY": "ANTHROPIC_API_KEY"}.get(k, k), v)
@@ -45,3 +47,23 @@ ANTHROPIC_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 ANTHROPIC_WORKSPACE = os.environ.get("ANTHROPIC_WORKSPACE_ID", "")
 LLM_MODEL = os.environ.get("LLM_MODEL", "claude-haiku-5-5")
 VALIDATION_EPISODES = int(os.environ.get("VALIDATION_EPISODES", "100"))
+
+# GPU worker for training runs and policy playback. "local": the worker agent runs on this machine (development);
+# "verda": a Verda instance, created on demand and deleted when idle (costs money: see kone_api/gpu/workers.py).
+GPU_PROVIDER = os.environ.get("GPU_PROVIDER", "local").lower()
+GPU_AGENT_PORT = int(os.environ.get("GPU_AGENT_PORT", "8200"))  # agent port on the worker (localhost there)
+GPU_IDLE_MINUTES = float(os.environ.get("GPU_IDLE_MINUTES", "30"))  # delete an idle Verda worker after this long
+GPU_MAX_ACTIVE_RUNS = int(os.environ.get("GPU_MAX_ACTIVE_RUNS", "8"))  # queued + running, across all customers
+GPU_MAX_PARALLEL = int(os.environ.get("GPU_MAX_PARALLEL", "4"))  # runs training at once on the worker (share the cores)
+VERDA_CLIENT_ID = os.environ.get("VERDA_CLIENT_ID", "")
+VERDA_CLIENT_SECRET = os.environ.get("VERDA_CLIENT_SECRET", "")
+VERDA_SSH_KEY = Path(os.environ.get("VERDA_SSH_KEY", "~/.ssh/id_ed25519_verda")).expanduser()  # private key path
+VERDA_SSH_USER = os.environ.get("VERDA_SSH_USER", "root")
+VERDA_INSTANCE_TYPE = os.environ.get("VERDA_INSTANCE_TYPE", "")  # empty: cheapest available that meets the limits
+VERDA_MIN_VCPUS = int(os.environ.get("VERDA_MIN_VCPUS", "16"))
+VERDA_MAX_PRICE_PER_HOUR = float(os.environ.get("VERDA_MAX_PRICE_PER_HOUR", "3.0"))  # EUR
+VERDA_REQUIRE_GPU = os.environ.get("VERDA_REQUIRE_GPU", "true").lower() not in ("0", "false", "no")
+VERDA_LOCATION = os.environ.get("VERDA_LOCATION", "")  # empty: any location where the type is available
+VERDA_IMAGE = os.environ.get("VERDA_IMAGE", "24.04.cuda13.4")  # missing for the chosen type: newest plain Ubuntu+CUDA
+VERDA_OS_VOLUME_GB = int(os.environ.get("VERDA_OS_VOLUME_GB", "100"))
+VERDA_SPOT = os.environ.get("VERDA_SPOT", "false").lower() in ("1", "true", "yes")

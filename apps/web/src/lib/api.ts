@@ -41,7 +41,7 @@ export type ServoSpec = {
 };
 export type Quote = { quote_id: string; price_cents: number; currency: string; validation_pass: boolean };
 export type Credits = { credits: number; pack: { name: string; price: number; currency: string; credits: number } };
-export type Config = { llm: string | null; creem_mode: "off" | "test" | "live"; keenable_key: boolean };
+export type Config = { llm: string | null; creem_mode: "off" | "test" | "live"; keenable_key: boolean; gpu_provider: "local" | "verda" };
 export type Job = { job_id: string; status: string; error?: string; scene_id: string; payment: { status: string; method?: string }; download_url: string | null; validation_report: Report | null };
 export type Checkout = { job_id?: string; mode: string; checkout_url: string; note?: string };
 /** Training is paid in two parts: the compute fee before the run, the result fee after a passed test report. Prices in cents. */
@@ -53,6 +53,30 @@ export type TrainingAccess = {
   compute: Paid & { price: number; currency: string; est_gpu_minutes: number; cache_hit: boolean };
   result: Paid & { status: "testing" | "not_passed" | "passed"; price: number | null; currency: string; points_above: number | null; range: [number, number] };
 };
+export type TrainingStatus = "starting" | "queued" | "running" | "done" | "failed" | "stopped";
+export type TrainingProgress = { timesteps: number; total_timesteps: number; steps_per_s: number; elapsed_s: number; finished: boolean; eval_mean_reward: number | null; best_mean_reward: number | null };
+export type TrainingRun = {
+  run_id: string;
+  scene_id: string | null;
+  preset: string;
+  status: TrainingStatus;
+  created_at: string;
+  provider: "local" | "verda";
+  env_id?: string;
+  n_envs?: number;
+  progress: TrainingProgress | null;
+  models: { best: boolean; final: boolean };
+  log_tail: string[];
+  error: string | null;
+  worker_note?: string;
+  local_dir: string | null;
+  decision: { accept: boolean; note: string; at: string } | null;
+};
+export type GpuWorker = { provider: string; status: "starting" | "ready" | "error" | "deleted"; instance_type: string | null; price_per_hour: number | null; currency: string | null; location: string | null; error: string | null; log: string[] };
+export type TrainingInfo = { provider: "local" | "verda"; worker: GpuWorker | null; presets: string[]; active_runs: number; idle_minutes: number };
+/** Training curves: tag (e.g. "rollout/ep_rew_mean") -> [practice step, value] points, oldest first. */
+export type TrainingScalars = { run_id: string; series: Record<string, [number, number][]>; updated_at: number | string | null };
+export type Evaluation = { env_id: string; model: string; episodes: number; mean_return: number; std_return: number; mean_length: number; success_rate: number | null };
 export type ChatMessage = { role: "user" | "assistant"; content: string; changed?: boolean };
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
@@ -86,7 +110,21 @@ export const api = {
   trainingAccess: (scene_id: string, account: string) => call<TrainingAccess>(`/api/training/access?scene_id=${scene_id}&account=${account}`),
   trainingCheckout: (scene_id: string, account: string, part: TrainingPart) => call<Checkout>("/api/training/checkout", { scene_id, account, part }),
   job: (job_id: string) => call<Job>(`/api/jobs/${job_id}`),
+  trainingInfo: () => call<TrainingInfo>("/api/training/status"),
+  trainings: (scene_id: string) => call<TrainingRun[]>(`/api/training?scene_id=${scene_id}`),
+  startTraining: (scene_id: string, preset = "arm", total_timesteps?: number) => call<TrainingRun>("/api/training", { scene_id, preset, total_timesteps }),
+  training: (run_id: string) => call<TrainingRun>(`/api/training/${run_id}`),
+  stopTraining: (run_id: string) => call<TrainingRun>(`/api/training/${run_id}/stop`, {}),
+  decideTraining: (run_id: string, accept: boolean, note = "") => call<TrainingRun>(`/api/training/${run_id}/decision`, { accept, note }),
+  trainingScalars: (run_id: string, since?: number) => call<TrainingScalars>(`/api/training/${run_id}/scalars${since !== undefined ? `?since=${since}` : ""}`),
+  evaluateTraining: (run_id: string, episodes = 5) => call<Evaluation>(`/api/training/${run_id}/evaluate?episodes=${episodes}`),
 };
+
+/** Graphs and the live view of a practice run are served (proxied from the GPU machine) by the backend. */
+export const trainingUrls = (run_id: string) => ({
+  tensorboard: `${API_URL}/api/training/${run_id}/tb/`,
+  play: (model: "auto" | "best" | "final" = "auto") => `${API_URL}/api/training/${run_id}/play.mjpg?model=${model}&t=${Date.now()}`,
+});
 
 /** Anonymous account id kept in this browser; credits are attached to it. */
 export function accountId(): string {

@@ -6,6 +6,8 @@ import { STAGES, type Stage } from "@/lib/stages";
 import { DEFAULT_ROBOT_ID, type Robot } from "@/lib/robots";
 import AssetMenu from "./AssetMenu";
 import ChatPanel from "./ChatPanel";
+import PolicyPanel from "./PolicyPanel";
+import TrainingPanel from "./TrainingPanel";
 import LiveViewport, { type ViewportHandle } from "./LiveViewport";
 import { Button } from "./Panels";
 import PracticeStage from "./PracticeStage";
@@ -17,7 +19,7 @@ type Live = SimStatus & { t: number };
 
 /**
  * The customer flow in four stages. Environment: the environment is built from the prompt and arranged while the
- * robot is parked. Training: placeholder metrics, training is not built. Test: watch the robot work on that layout,
+ * robot is parked. Training: RL practice runs on the GPU worker (TrainingPanel), above main's placeholder metrics. Test: watch the robot work on that layout,
  * add test cases and feedback. Summary: test report, Robot Pack and pricing.
  */
 export default function Studio({ simId, initialStage = "environment", initialPrompt }: { simId: string; initialStage?: Stage; initialPrompt?: string }) {
@@ -432,12 +434,22 @@ export default function Studio({ simId, initialStage = "environment", initialPro
         </div>
       )}
 
-      {stage === "practice" && <PracticeStage sceneId={simId} revision={scene?.revision ?? 0} itemNames={itemNames} autoStart={autoTrain} access={access} accessFailed={accessFailed} onUnlock={unlock} onRetry={() => setAccessTry((n) => n + 1)} onBack={() => go("environment")} onNext={() => go("live")} alerts={alerts} />}
+      {stage === "practice" && (
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <div className="mx-auto w-full max-w-[900px] p-6 pb-0">
+            <TrainingPanel sceneId={simId} onError={setError} onLive={() => go("live")} />
+          </div>
+          <PracticeStage sceneId={simId} revision={scene?.revision ?? 0} itemNames={itemNames} autoStart={autoTrain} access={access} accessFailed={accessFailed} onUnlock={unlock} onRetry={() => setAccessTry((n) => n + 1)} onBack={() => go("environment")} onNext={() => go("live")} alerts={alerts} />
+        </div>
+      )}
 
       {stage === "live" && (
         <div className="relative grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]">
           {window3d}
           <div className="pointer-events-none absolute left-1/2 top-3 w-full max-w-[420px] -translate-x-1/2 space-y-1.5 px-3">{alerts}</div>
+          <div className="absolute left-3 top-3 z-30 max-h-[calc(100%-24px)] w-[380px] space-y-3 overflow-y-auto">
+            <PolicyPanel sceneId={simId} onError={setError} onPractice={() => go("practice")} />
+          </div>
           <TestPanel sceneId={simId} brief={brief} report={report} live={live} llm={config?.llm ?? null} onRetrain={() => {
               setAutoTrain(true);
               go("practice");

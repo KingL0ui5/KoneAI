@@ -9,8 +9,9 @@ from kone_api.config import STORE_FILE
 
 # scenes and briefs (by scene id), quotes, jobs, reports (by MJCF hash), credits (by account),
 # checkouts (by Creem checkout id), products (Creem ids), web (cached Keenable results), feedback (by scene id),
+# users, auth, training (paid training access by scene), trainings (practice runs by run id), workers (GPU machines)
 store: dict[str, dict] = {k: {} for k in ("scenes", "briefs", "quotes", "jobs", "reports", "credits", "checkouts", "products", "web",
-                                          "feedback", "users", "auth", "training")}
+                                          "feedback", "users", "auth", "training", "trainings", "workers")}
 if STORE_FILE.is_file():
     store.update(json.loads(STORE_FILE.read_text()))
 scenes, briefs, quotes, jobs, reports = (store[k] for k in ("scenes", "briefs", "quotes", "jobs", "reports"))

@@ -1,0 +1,151 @@
+"""Run a trained policy headless and render it: an MJPEG stream for the browser, or a quick evaluation.
+
+The GPU worker renders frames (MuJoCo offscreen, EGL) and the browser only shows JPEGs in an ``<img>`` tag, so a
+weak laptop can watch any robot, meshes included. Used by ``kone_sim.agent``.
+"""
+
+from __future__ import annotations
+
+import io
+import time
+from collections.abc import Iterator
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+from stable_baselines3.common.vec_env import VecNormalize
+
+from kone_sim.evaluate import load_run
+
+BOUNDARY = "frame"
+
+
+def pick_model(run_dir: Path, which: str = "auto") -> str | None:
+    """``auto``: the final policy once training has finished, else the best one evaluated so far."""
+    have = {"final": (run_dir / "final_model.zip").is_file(), "best": (run_dir / "best" / "best_model.zip").is_file()}
+    if which in have:
+        return which if have[which] else None
+    return "final" if have["final"] else ("best" if have["best"] else None)
+
+
+def _base_env(env):
+    """The MujocoTemplateEnv inside VecNormalize -> DummyVecEnv -> Monitor/TimeLimit."""
+    return (env.unwrapped.envs[0] if isinstance(env, VecNormalize) else env.envs[0]).unwrapped
+
+
+def jpeg(frame: np.ndarray, quality: int = 80) -> bytes:
+    buf = io.BytesIO()
+    Image.fromarray(frame).save(buf, format="JPEG", quality=quality)
+    return buf.getvalue()
+
+
+def mjpeg_frames(run_dir: Path, which: str = "auto", fps: float = 25.0, max_seconds: float = 600.0,
+                 width: int = 640, height: int = 480) -> Iterator[bytes]:
+    """Yield multipart/x-mixed-replace parts of the policy acting in real time, episode after episode."""
+    model_name = pick_model(run_dir, which)
+    if model_name is None:
+        raise FileNotFoundError(f"no trained policy in {run_dir} yet")
+    _, env, model = load_run(run_dir, model_name, "rgb_array")
+    base = _base_env(env)
+    base.width, base.height = width, height
+    every = max(1, round(base.metadata.get("render_fps", 50) / fps))  # render every n-th control step
+    dt = base.dt * every
+    obs = env.reset()
+    t_end = time.monotonic() + max_seconds
+    nxt, step = time.monotonic(), 0
+    try:
+        while time.monotonic() < t_end:
+            action, _ = model.predict(obs, deterministic=True)
+            obs, _, _, _ = env.step(action)  # the vec env resets itself at the end of an episode
+            step += 1
+            if step % every:
+                continue
+            data = jpeg(base.render())
+            yield (f"--{BOUNDARY}\r\nContent-Type: image/jpeg\r\nContent-Length: {len(data)}\r\n\r\n").encode() + data + b"\r\n"
+            nxt += dt
+            time.sleep(max(0.0, nxt - time.monotonic()))
+            if nxt < time.monotonic() - 1.0:  # fell behind (slow client): stop trying to catch up
+                nxt = time.monotonic()
+    finally:
+        env.close()
+
+
+class FrameStream:
+    """Runs ``mjpeg_frames`` on one dedicated thread and hands the parts over through a small queue.
+
+    An OpenGL context (EGL on a GPU server, GLX on a desktop) belongs to the thread that created it. A plain
+    generator driven by a thread pool hops between threads and crashes the whole process (X BadAccess), so every
+    stream gets its own render thread, which also closes the renderer when the viewer goes away.
+    """
+
+    def __init__(self, run_dir: Path, which: str = "auto", **kwargs):
+        import queue
+        import threading
+
+        self._queue: queue.Queue = queue.Queue(maxsize=2)
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._produce, args=(run_dir, which, kwargs), daemon=True)
+        self._thread.start()
+
+    def _put(self, item) -> bool:
+        import queue
+
+        while not self._stop.is_set():
+            try:
+                self._queue.put(item, timeout=0.5)
+                return True
+            except queue.Full:
+                continue
+        return False
+
+    def _produce(self, run_dir: Path, which: str, kwargs: dict) -> None:
+        frames = mjpeg_frames(run_dir, which, **kwargs)
+        try:
+            for part in frames:
+                if not self._put(part):
+                    break
+        except Exception as e:  # surfaced to the reader, which ends the response
+            self._put(e)
+        finally:
+            frames.close()  # closes the env and its GL context on this same thread
+            self._put(None)
+
+    def get(self, timeout: float = 30.0):
+        """The next part, ``None`` at the end; re-raises a render error."""
+        item = self._queue.get(timeout=timeout)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+    def close(self) -> None:
+        self._stop.set()
+
+
+def evaluate(run_dir: Path, which: str = "auto", episodes: int = 5, seed: int = 0) -> dict:
+    """Deterministic rollouts: mean return, episode length and success rate (if the env reports ``is_success``)."""
+    model_name = pick_model(run_dir, which)
+    if model_name is None:
+        raise FileNotFoundError(f"no trained policy in {run_dir} yet")
+    cfg, env, model = load_run(run_dir, model_name, None)
+    env.seed(seed)
+    obs = env.reset()
+    returns, lengths, successes = [], [], []
+    ep_ret, ep_len = 0.0, 0
+    try:
+        while len(returns) < episodes:
+            action, _ = model.predict(obs, deterministic=True)
+            obs, reward, done, infos = env.step(action)
+            ep_ret += float(reward[0])
+            ep_len += 1
+            if done[0]:
+                returns.append(ep_ret)
+                lengths.append(ep_len)
+                if "is_success" in infos[0]:
+                    successes.append(bool(infos[0]["is_success"]))
+                ep_ret, ep_len = 0.0, 0
+    finally:
+        env.close()
+    return {"env_id": cfg["env_id"], "model": model_name, "episodes": episodes,
+            "mean_return": round(float(np.mean(returns)), 3), "std_return": round(float(np.std(returns)), 3),
+            "mean_length": round(float(np.mean(lengths)), 1),
+            "success_rate": round(sum(successes) / len(successes), 3) if successes else None}

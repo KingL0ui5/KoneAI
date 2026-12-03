@@ -87,6 +87,22 @@ uv run kone-eval runs/KoneHopper-v0/<run> --model best --render human
 uv run kone-eval runs/KoneHopper-v0/<run> --video videos/hopper.mp4
 ```
 
+## GPU worker agent
+
+`kone_sim/agent.py` runs on the training machine (a Verda instance, or this machine with `GPU_PROVIDER=local`). The
+backend starts it, reaches it only through an SSH tunnel and authenticates with a per-worker token:
+
+```bash
+KONE_WORKDIR=~/kone_work KONE_AGENT_TOKEN=... uv run uvicorn kone_sim.agent:app --host 127.0.0.1 --port 8200
+```
+
+It queues runs (`POST /runs` with a preset from `configs/` plus overrides; `n_envs: auto` is sized at start: all
+cores minus 4, split across up to `KONE_MAX_PARALLEL` concurrent runs, with PPO rescaled by `size_for_machine`), runs
+`kone-train` for each, serves one TensorBoard per run (`/runs/<id>/tb/`), streams the policy rendered offscreen as
+MJPEG (`/runs/<id>/play.mjpg`, see `play.py`), scores it (`/runs/<id>/evaluate`) and packs results
+(`/runs/<id>/archive`). `kone-train` writes `progress.json` so the agent can report progress. `/ping` is the cheap
+liveness check; trainers run at `nice 10` and exit with the agent (Linux `PR_SET_PDEATHSIG`).
+
 ## Adding your own robot
 
 1. Put `my_robot.xml` in `sim/assets/` (preview it with `uv run python -m mujoco.viewer --mjcf=assets/my_robot.xml`).

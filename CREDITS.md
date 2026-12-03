@@ -15,6 +15,9 @@
 | Gymnasium, Stable-Baselines3, PyTorch | https://github.com/DLR-RM/stable-baselines3 | MIT / BSD | RL training template in `sim/` |
 | Keenable API | https://docs.keenable.ai | service | Supplier search, price and datasheet extraction for the BOM and motor check |
 | Creem API | https://docs.creem.io | service | Checkout and payment webhook |
+| Verda Cloud API | https://docs.verda.com | service | GPU instances for practice runs (`integrations/verda.py`, endpoints as in the Apache-2.0 `verda` Python SDK) |
+| TensorBoard | https://github.com/tensorflow/tensorboard | Apache-2.0 | Training curves shown in the Practice stage |
+| Pillow | https://python-pillow.org | MIT-CMU | JPEG encoding of the policy playback stream |
 
 ## Robot models and images
 

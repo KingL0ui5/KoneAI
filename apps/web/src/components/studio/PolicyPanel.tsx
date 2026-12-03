@@ -1,0 +1,108 @@
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { api, trainingUrls, type Evaluation, type TrainingRun } from "@/lib/api";
+import { Button, Card } from "./Panels";
+
+const Note = ({ children }: { children: ReactNode }) => <p className="mt-2 text-[12px] leading-relaxed text-neutral-500">{children}</p>;
+
+/**
+ * Live stage: the trained brain from the latest practice run of this scene, acting in simulation. It is rendered on
+ * the GPU machine and streamed as MJPEG (an <img>), scored on fresh attempts, and kept or rejected by the customer.
+ */
+export default function PolicyPanel({ sceneId, onError, onPractice }: { sceneId: string; onError: (message: string) => void; onPractice: () => void }) {
+  const [run, setRun] = useState<TrainingRun | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [playUrl, setPlayUrl] = useState("");
+  const [score, setScore] = useState<Evaluation | null>(null);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const guard = useCallback(
+    async (work: () => Promise<void>) => {
+      setBusy(true);
+      try {
+        await work();
+      } catch (e) {
+        onError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [onError],
+  );
+
+  useEffect(() => {
+    api
+      .trainings(sceneId)
+      .then((runs) => {
+        const trained = runs.find((r) => r.models.final || r.models.best) ?? null;
+        setRun(trained);
+        if (trained) setPlayUrl(trainingUrls(trained.run_id).play());
+      })
+      .catch(() => undefined)
+      .finally(() => setLoaded(true));
+  }, [sceneId]);
+
+  if (!loaded) return null;
+  if (!run) {
+    return (
+      <Card tag="Your robot's brain" title="No trained brain yet">
+        <Note>Train one in Practice first; it appears here when the practice run has finished.</Note>
+        <div className="mt-3">
+          <Button quiet onClick={onPractice}>
+            Go to Practice
+          </Button>
+        </div>
+      </Card>
+    );
+  }
+
+  const finished = run.status === "done" || run.status === "stopped";
+  const evaluate = () => guard(async () => setScore(await api.evaluateTraining(run.run_id, 5)));
+  const decide = (accept: boolean) => guard(async () => setRun(await api.decideTraining(run.run_id, accept, note)));
+
+  return (
+    <Card tag="Your robot's brain" title={run.decision ? (run.decision.accept ? "You kept this brain" : "You asked for another try") : "Is it good enough?"} aside={run.models.final ? "final brain" : "best so far"}>
+      {playUrl ? (
+        <img src={playUrl} alt="The trained brain acting in simulation" className="mt-3 w-full rounded-[3px] bg-ink/[0.04]" />
+      ) : null}
+      <Note>Rendered on the GPU machine and streamed as video, so your computer does no simulation.</Note>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Button quiet onClick={() => setPlayUrl(trainingUrls(run.run_id).play())}>
+          Restart the video
+        </Button>
+        <Button quiet onClick={evaluate} disabled={busy}>
+          Score it on 5 new attempts
+        </Button>
+      </div>
+      {score && (
+        <div className="mt-3">
+          {score.success_rate !== null && <div className="text-[28px] leading-none tracking-tight">{Math.round(score.success_rate * 100)}% successful</div>}
+          <div className="mt-1 text-[12px] text-neutral-500">
+            average score {score.mean_return.toFixed(1)} ± {score.std_return.toFixed(1)} (closer to 0 is better)
+          </div>
+        </div>
+      )}
+      {finished && run.models.final && !run.decision && (
+        <>
+          <textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            rows={2}
+            placeholder="Optional: what should be better?"
+            className="mt-3 w-full rounded-[3px] border border-line p-2 text-[13px] outline-none focus:border-accent"
+          />
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button onClick={() => decide(true)} disabled={busy}>
+              Keep this brain
+            </Button>
+            <Button quiet onClick={() => decide(false)} disabled={busy}>
+              Not good enough
+            </Button>
+          </div>
+        </>
+      )}
+      {!finished && <Note>Still practising: this is the best brain so far. You can decide once the practice run has finished.</Note>}
+      {run.decision?.note && <Note>Your note: {run.decision.note}</Note>}
+    </Card>
+  );
+}
