@@ -19,6 +19,14 @@ from kone_sim.scene import (ARMS, DEFAULT_ROBOT, JOINT_RANGE, LAYOUT_HI, LAYOUT_
                             check_item, item_object, robot_model, scene_model)
 
 CONTROL_HZ = 50
+# Learned pipetting protocol (KoneProtocol-v0 policies): the same rules as kone_sim.warp_env.protocol.
+PROTO_HOVER, PROTO_TOL_WELL, PROTO_TOL_TUBE, PROTO_TOL_Z, PROTO_HOLD, PROTO_STUCK_S = 0.025, 0.0022, 0.0045, 0.004, 3, 6.0
+PROTO_MAX_SPEED, PROTO_LEASH = 0.5, 0.05
+PROTO_KI = float(__import__("os").environ.get("KONE_PROTO_KI", "0.3"))  # tracking integrator gain per control step
+# The policy practised on the SO-101 bench: its "tool relative to base" input is given as seen from a virtual base
+# at this offset from the current target (where the SO-101 base sits relative to its deck), so any arm and layout
+# look like the practice bench. Every other input is relative to the tool, target or setpoint.
+PROTO_OBS_BASE_OFFSET = np.array([0.20, 0.0, 0.065])
 SCRIPTED, LEARNED = "scripted_motion_planner_v1", "learned_policy_v1"
 NO_POLICY = "no practice run accepted yet"
 POLICY_TARGET_S = 20.0  # a policy gets this long per item before it is set aside for a while
@@ -445,6 +453,128 @@ class StationSim:
         except Exception as e:  # noqa: BLE001  (a broken policy must not stop the session)
             self._fallback(f"practice run {self.policy.run_id} stopped working ({type(e).__name__}: {e})")
 
+    # ------------------------------------------------------------------ learned pipetting protocol
+    def _protocol_setup(self) -> None:
+        """Sources (tube rack slots / tube openings) and destinations (plate wells) from the scene's labware sites."""
+        m = self.model
+        self._protocol_bring_in_reach()
+        src, dst = [], []
+        for o in self.scene["objects"]:
+            if o["asset_id"] != "labware":
+                continue
+            n, kind = o["instance_id"], o["params"]["spec"]["kind"]
+            sites = [(i, mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_SITE, i)) for i in range(m.nsite)]
+            sites = [(i, nm) for i, nm in sites if nm and nm.startswith(n + "/")]
+            if kind == "well_plate" and not dst:
+                dst = [(i, n, nm.split("slot_")[-1]) for i, nm in sites if "/slot_" in nm]
+            elif kind == "tube_rack":
+                src = [(i, n, nm.split("slot_")[-1]) for i, nm in sites if "/slot_" in nm] + src
+            elif kind == "tube":
+                src += [(i, n, nm.split("/")[-1]) for i, nm in sites]  # loose tubes only after the rack's slots
+        # The policy practised with the SO-101 base at the scene's robot base_pose: observe from there for any arm.
+        self._proto_obs_base = np.array(self.scene["robot"].get("base_pose", {}).get("pos", self.base), dtype=float)
+        if not src and dst:
+            src = dst[-4:]  # no tubes: the last wells stand in as sources
+        self._proto = {"src": src[:4], "dst": dst, "i": 0, "hold": 0, "t0": float(self.data.time),
+                       "reached": 0, "missed": 0, "err": 0.0, "prev_tcp": self.tcp().copy(), "push": np.zeros(3)}
+
+    def _protocol_bring_in_reach(self) -> None:
+        """Labware the arm cannot reach is moved toward it as one group (the layout between pieces is kept)."""
+        if not self.labware:
+            return
+        lo, hi = ARMS[self.arm]["reach"] if self.menagerie else (0.12, self.l1 + self.l2 - 0.05)
+        pos = {n: self.data.qpos[v["qadr"]:v["qadr"] + 3].copy() for n, v in self.labware.items()}
+        r = [float(np.hypot(*(p[:2] - self.base[:2]))) for p in pos.values()]
+        if max(r) <= hi - 0.06:
+            return
+        cx, cy = np.mean([p[0] for p in pos.values()]), np.mean([p[1] for p in pos.values()])
+        span_y = max(abs(p[1] - cy) for p in pos.values()) + 0.07
+        tx = self.base[0] + max(lo + 0.08, math.sqrt(max((hi - 0.1) ** 2 - span_y ** 2, 0.0)) - 0.07)
+        dx, dy = tx - cx, self.base[1] - cy
+        for n, v in self.labware.items():
+            self.data.qpos[v["qadr"]] += dx
+            self.data.qpos[v["qadr"] + 1] += dy
+            self.data.qvel[v["vadr"]:v["vadr"] + 6] = 0
+        mujoco.mj_forward(self.model, self.data)
+
+    def _protocol_target(self, j: int):
+        """Target ``j`` of the endless run: even = source (tube), odd = destination (well); (site, labware, slot, well?)."""
+        P = self._proto
+        t = j // 2
+        if j % 2 == 0 and P["src"]:
+            return (*P["src"][t % len(P["src"])], False)
+        return (*P["dst"][t % len(P["dst"])], True)
+
+    def _protocol_point(self, site: int) -> np.ndarray:
+        return self.data.site_xpos[site] + np.array([0.0, 0.0, PROTO_HOVER])
+
+    def protocol_control(self) -> None:
+        """One step of a trained pipetting policy (``KoneProtocol-v0``): tip to a tube, hold (aspirate), tip to a
+        well, hold (dispense), round and round over the plate. Observation = ``ProtocolWarpEnv._observe``."""
+        try:
+            if getattr(self, "_proto", None) is None:
+                self._protocol_setup()
+            P = self._proto
+            if not P["dst"]:
+                self.phase = "idle"
+                return
+            tcp = self.tcp().copy()
+            vel = (tcp - P["prev_tcp"]) * CONTROL_HZ
+            P["prev_tcp"] = tcp
+            site, lab, slot, well = self._protocol_target(P["i"])
+            tgt = self._protocol_point(site)
+            nxt = self._protocol_point(self._protocol_target(P["i"] + 1)[0])
+            err = tcp - tgt
+            P["err"] = float(np.linalg.norm(err))
+            tol = PROTO_TOL_WELL if well else PROTO_TOL_TUBE
+            if np.linalg.norm(err[:2]) < tol and abs(err[2]) < PROTO_TOL_Z and np.linalg.norm(vel) < 0.05:
+                P["hold"] += 1
+            else:
+                P["hold"] = 0
+            stuck = self.data.time - P["t0"] > PROTO_STUCK_S
+            if P["hold"] >= PROTO_HOLD or stuck:
+                P["reached" if not stuck else "missed"] += 1
+                P["i"] += 1
+                P["hold"], P["t0"] = 0, float(self.data.time)
+                site, lab, slot, well = self._protocol_target(P["i"])
+                tgt = self._protocol_point(site)
+                nxt = self._protocol_point(self._protocol_target(P["i"] + 1)[0])
+            q = self.data.xquat[self.labware[lab]["body"]] if lab in self.labware else np.array([1.0, 0, 0, 0])
+            yaw = _yaw(q)
+            k = P["i"] % 8
+            last = 1.0 if k == 7 else 0.0
+            obs = np.concatenate([
+                tcp - self.base, vel, self.sp - tcp, (tgt - tcp) * 10, (tgt - self.sp) * 10, (nxt - tcp) * (1 - last),
+                P["push"], [1.0 if well else 0.0, P["hold"] / PROTO_HOLD, k / 8, last, math.sin(yaw), math.cos(yaw)],
+            ]).astype(np.float32)
+            a = self.policy.act(obs)
+            sp = self.sp + np.clip(a[:3], -1, 1) * (PROTO_MAX_SPEED / CONTROL_HZ)
+            lead = sp - tcp
+            n = float(np.linalg.norm(lead))
+            if n > PROTO_LEASH:
+                sp = tcp + lead * (PROTO_LEASH / n)
+            sp = np.clip(sp, [LAYOUT_LO[0], LAYOUT_LO[1], TABLE_Z + 0.005], [LAYOUT_HI[0], LAYOUT_HI[1], TABLE_Z + 0.40])
+            self.sp = self._reach_clip(sp)
+            self.grip = OPEN
+            # Low-level Cartesian tracking (protocol mode): integrate the setpoint error so the arm's own steady-state
+            # error (IK / actuator sag) is removed; the policy still observes the plain setpoint.
+            P["eint"] = np.clip(P.get("eint", np.zeros(3)) + PROTO_KI * (self.sp - tcp), -0.05, 0.05)
+            self.data.ctrl[:] = self.ik(self.sp + P["eint"], self.roll, OPEN)
+            self.target = f"{lab}:{slot}"
+            moving = P["hold"] == 0
+            self.phase = ("to_well" if moving else "dispense") if well else ("to_tube" if moving else "aspirate")
+        except Exception as e:  # noqa: BLE001  (a broken policy must not stop the session)
+            self._proto = None
+            self._fallback(f"practice run {self.policy.run_id} stopped working ({type(e).__name__}: {e})")
+
+    def protocol_status(self) -> dict | None:
+        P = getattr(self, "_proto", None)
+        if P is None or self.policy is None or not self.policy.protocol:
+            return None
+        site, lab, slot, well = self._protocol_target(P["i"])
+        return {"k": P["i"] // 2, "n": P["i"] // 2 + 1, "kind": "well" if well else "tube", "slot": slot, "labware": lab,
+                "tip_error_mm": round(P["err"] * 1000, 1), "reached": P["reached"], "missed": P["missed"]}
+
     def _fallback(self, note: str) -> None:
         self.policy, self.policy_note = None, note
         self._detach()
@@ -455,7 +585,9 @@ class StationSim:
 
     def step(self) -> None:
         """One 50 Hz control step."""
-        if self.policy is not None:
+        if self.policy is not None and self.policy.protocol:
+            self.protocol_control()
+        elif self.policy is not None:
             self.policy_control()
         elif self.controller:
             self.control()
@@ -474,6 +606,8 @@ class StationSim:
             bodies[name] = {"pos": [round(float(x), 4) for x in d.xpos[b]], "quat": [round(float(x), 4) for x in d.xquat[b]]}
         if not self.controller:
             return self._state("parked", bodies)
+        if self.policy is not None and self.policy.protocol:
+            return self._state(self.phase, bodies)
         if self.policy is not None:
             phase = self.phase if self.phase in ("approach", "carry") else "idle"
             if phase == "idle" and len(self.packed()) < len(self.items):
@@ -490,7 +624,8 @@ class StationSim:
         d = self.data
         return {"schema": "sim_state/v1", "session_id": self.session_id, "t": round(float(d.time), 3), "bodies": bodies,
                 "status": {"phase": phase, "items_packed": len(self.packed()), "items_total": len(self.items),
-                           "target": self.target, "held": self.held, "manifest_revision": self.manifest_revision, **self.brain()}}
+                           "target": self.target, "held": self.held, "manifest_revision": self.manifest_revision, **self.brain(),
+                           **({"protocol": ps} if (ps := self.protocol_status()) else {})}}
 
     def apply_input(self, msg: dict) -> None:
         for ev in msg.get("events", []):

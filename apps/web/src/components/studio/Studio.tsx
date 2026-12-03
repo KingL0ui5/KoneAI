@@ -406,13 +406,27 @@ export default function Studio({ simId, initialStage = "environment", initialPro
             </>
           ) : (
             <>
-              <div className="text-[19px] tracking-tight">
-                {live.items_packed} / {live.items_total} packed
-              </div>
-              <div className="label mt-0.5 text-[10px] text-neutral-500">
-                robot: {words(live.phase)}
-                {live.target ? ` · ${words(live.target)}` : ""}
-              </div>
+              {live.protocol ? (
+                <>
+                  <div className="text-[19px] tracking-tight">
+                    transfer {Math.min(live.protocol.k + 1, live.protocol.n)} of {live.protocol.n} · {live.phase === "aspirate" || live.phase === "to_tube" ? "aspirate from tube" : "dispense into well"} {live.protocol.slot ?? ""}
+                  </div>
+                  <div className="label mt-0.5 text-[10px] text-neutral-500">
+                    learned policy (RL) · tip error {live.protocol.tip_error_mm != null ? live.protocol.tip_error_mm.toFixed(1) : "–"} mm · {live.protocol.reached} reached
+                    {live.protocol.missed ? ` · ${live.protocol.missed} missed` : ""}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="text-[19px] tracking-tight">
+                    {live.items_packed} / {live.items_total} packed
+                  </div>
+                  <div className="label mt-0.5 text-[10px] text-neutral-500">
+                    robot: {words(live.phase)}
+                    {live.target ? ` · ${words(live.target)}` : ""}
+                  </div>
+                </>
+              )}
             </>
           )}
         </div>

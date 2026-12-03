@@ -24,6 +24,7 @@ from pathlib import Path
 import numpy as np
 
 ENV_ID = "KonePickPlace-v0"
+PROTOCOL_ENV_ID, PROTOCOL_OBS_VERSION, PROTOCOL_OBS_DIM = "KoneProtocol-v0", "protocol_obs/v1", 27  # pipetting runs
 OBS_VERSION = "pick_place_obs/v1"  # = kone_sim.envs.pick_place.OBS_VERSION (not imported: that pulls in gymnasium)
 OBS_DIM, ACT_DIM = 34, 4
 TORCH_FILES = ("best/policy.pt", "policy.pt")  # GPU runs: best by success rate first
@@ -48,6 +49,11 @@ class Policy:
     env_id: str = ENV_ID
     kind: str = "sb3"  # "sb3" | "torchscript"
     meta: dict | None = None  # policy.json of a TorchScript policy
+
+    @property
+    def protocol(self) -> bool:
+        """A pipetting-protocol policy (``KoneProtocol-v0``): drives ``StationSim.protocol_control``."""
+        return self.env_id == PROTOCOL_ENV_ID or (self.meta or {}).get("obs_version") == PROTOCOL_OBS_VERSION
 
     @property
     def obs_size(self) -> int | None:
@@ -127,7 +133,7 @@ def policy_meta(folder: Path, model_file: str) -> dict | None:
     return None
 
 
-def load_torchscript(path: Path) -> object:
+def load_torchscript(path: Path, obs_dim: int = OBS_DIM) -> object:
     """``torch.jit.load`` on the CPU, with a small thread pool, checked on one zero observation."""
     try:
         import torch
@@ -141,7 +147,7 @@ def load_torchscript(path: Path) -> object:
             model = torch.jit.load(str(path), map_location="cpu")
         model.eval()
         with torch.inference_mode():
-            out = model(torch.zeros(1, OBS_DIM))
+            out = model(torch.zeros(1, obs_dim))
     except Exception as e:
         raise PolicyLoadError(f"could not load {path.name}: {type(e).__name__}: {e}") from e
     if tuple(getattr(out, "shape", ())) != (1, ACT_DIM):
@@ -153,6 +159,11 @@ def load_torchscript(path: Path) -> object:
 def _load_torchscript_policy(folder: Path, model_file: str, run_id: str, env_id: str | None) -> Policy:
     meta = policy_meta(folder, model_file) or {}
     version = meta.get("obs_version")
+    if version == PROTOCOL_OBS_VERSION or (env_id or meta.get("env_id")) == PROTOCOL_ENV_ID:
+        dim = int(meta.get("obs_dim") or PROTOCOL_OBS_DIM)
+        model = load_torchscript(folder / model_file, dim)
+        return Policy(model=model, run_id=run_id, path=folder, model_file=model_file, env_id=PROTOCOL_ENV_ID,
+                      kind="torchscript", meta=meta)
     if version is not None and version != OBS_VERSION:
         raise PolicyLoadError(f"policy observes {version}, the packing station gives {OBS_VERSION}")
     if meta.get("env_id") not in (None, ENV_ID):
@@ -169,7 +180,7 @@ def load_policy(run_dir: str | Path, run_id: str | None = None, device: str = "c
     Raises ``PolicyLoadError`` on any problem."""
     folder = run_folder(run_dir)
     env_id = run_env_id(folder)
-    if env_id is not None and env_id != ENV_ID:
+    if env_id is not None and env_id not in (ENV_ID, PROTOCOL_ENV_ID):
         raise PolicyLoadError(f"run trained {env_id}, not {ENV_ID}")
     run_id = run_id or (folder.parent.name if folder.name == "out" else folder.name)
     for model_file in TORCH_FILES:

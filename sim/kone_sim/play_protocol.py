@@ -10,6 +10,7 @@ wells, tubes) and the targets are drawn as extra geoms. 50 Hz control, every 2nd
 from __future__ import annotations
 
 import argparse
+import json
 import math
 
 import mujoco
@@ -82,6 +83,70 @@ def _overlay(frame: np.ndarray, text: str) -> np.ndarray:
     return np.asarray(im)
 
 
+def protocol_frames(policy_path: str = "oracle", episodes: int = 3, seed: int = 0, width: int = 1280, height: int = 720,
+                    env_kwargs: dict | None = None, max_steps: int = 400, device: str | None = None,
+                    show_packing: bool = False, stats: dict | None = None):
+    """Yield RGB frames (25 fps: every 2nd 50 Hz step) of ``episodes`` protocol episodes driven by ``policy_path``
+    (TorchScript policy.pt) or the scripted oracle. ``stats`` (if given) gets ``frames`` and ``completed``."""
+    import torch
+
+    env_kwargs = {"hold_steps": 3} if env_kwargs is None else env_kwargs
+    dev = device or ("cuda:0" if torch.cuda.is_available() else "cpu")
+    env = ProtocolWarpEnv(num_envs=1, device=dev, max_steps=max_steps, seed=seed, bank_size=64, **env_kwargs)
+    pol = None if policy_path == "oracle" else torch.jit.load(policy_path, map_location=dev).eval()
+
+    m = env.cpu.sim.model
+    m.vis.global_.offwidth, m.vis.global_.offheight = max(m.vis.global_.offwidth, width), max(m.vis.global_.offheight, height)
+    if not show_packing:  # hide the packing-station fixtures (tote, carton, items) so the deck reads clearly
+        items = {int(v["body"]) for v in env.cpu.sim.items.values()}
+        for gi in range(m.ngeom):
+            rn = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, int(m.body_rootid[m.geom_bodyid[gi]])) or ""
+            if any(k in rn for k in ("tote", "carton", "item")) or int(m.geom_bodyid[gi]) in items:
+                m.geom_rgba[gi, 3] = 0.0
+    r = mujoco.Renderer(m, height=height, width=width)
+    cam = mujoco.MjvCamera()
+    cam.type = mujoco.mjtCamera.mjCAMERA_FREE
+    cam.distance, cam.elevation = 0.85, -35.0
+    stats = stats if stats is not None else {}
+    stats.update(frames=0, completed=0)
+    obs = env.reset()
+    ep, step = 0, 0
+    try:
+        while ep < episodes:
+            tgt, kind, _ = env._cur()
+            if pol is None:
+                act = torch.zeros(1, 4, device=dev)
+                act[:, :3] = ((tgt - env.sp.float()) / 0.01).clamp(-1, 1)
+            else:
+                with torch.no_grad():
+                    act = pol(obs.float())
+            if step % 2 == 0:
+                env.to_cpu(0)
+                dx, dy = float(env.deck[0, 0]), float(env.deck[0, 1])
+                base = env._base32.cpu().numpy()
+                cam.lookat[:] = [(dx + base[0]) / 2, (dy + base[1]) / 2, TABLE_Z + 0.06]
+                cam.azimuth = math.degrees(math.atan2(dy - base[1], dx - base[0])) + 180 + 35
+                r.update_scene(env.cpu.sim.data, camera=cam)
+                _draw(r.scene, env)
+                tcp = env.t_site[0, env._site]
+                err = float(torch.linalg.norm(tcp[:2] - tgt[0, :2])) * 1000
+                k, n = int(env.k[0]), int(env.n_targets[0])
+                what = "dispense into well" if bool(kind[0]) else "aspirate from tube"
+                who = "scripted oracle" if pol is None else "learned policy"
+                txt = f"{who} | transfer {min(k // 2 + 1, n // 2)}/{n // 2} | {what} | tip error {err:.1f} mm | episode {ep + 1}"
+                stats["frames"] += 1
+                yield _overlay(r.render(), txt)
+            obs, _, term, trunc, info = env.step(act)
+            step += 1
+            if bool(term[0] | trunc[0]):
+                stats["completed"] += int(info["is_success"][0])
+                ep += 1
+                step = 0
+    finally:
+        r.close()
+        env.close()
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--policy", default="oracle", help="policy.pt (TorchScript) or 'oracle'")
@@ -93,62 +158,17 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--max-steps", type=int, default=400)
     ap.add_argument("--device", default=None)
     ap.add_argument("--show-packing", action="store_true", help="also draw the tote, carton and items")
-    ap.add_argument("--env-kwargs", default="{}", help="JSON env kwargs, e.g. '{\"hold_steps\": 3}'")
+    ap.add_argument("--env-kwargs", default='{"hold_steps": 3}', help="JSON env kwargs, e.g. '{\"hold_steps\": 3}'")
     a = ap.parse_args(argv)
 
     import imageio.v2 as imageio
-    import torch
-
-    dev = a.device or ("cuda:0" if torch.cuda.is_available() else "cpu")
-    env = ProtocolWarpEnv(num_envs=1, device=dev, max_steps=a.max_steps, seed=a.seed, bank_size=64, **__import__("json").loads(a.env_kwargs))
-    pol = None if a.policy == "oracle" else torch.jit.load(a.policy, map_location=dev).eval()
-
-    m = env.cpu.sim.model
-    m.vis.global_.offwidth, m.vis.global_.offheight = max(m.vis.global_.offwidth, a.width), max(m.vis.global_.offheight, a.height)
-    if not a.show_packing:  # hide the packing-station fixtures (tote, carton, items) so the deck reads clearly
-        for gi in range(m.ngeom):
-            rn = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, int(m.body_rootid[m.geom_bodyid[gi]])) or ""
-            items = {int(v["body"]) for v in env.cpu.sim.items.values()}
-            if any(k in rn for k in ("tote", "carton", "item")) or int(m.geom_bodyid[gi]) in items:
-                m.geom_rgba[gi, 3] = 0.0
-    r = mujoco.Renderer(m, height=a.height, width=a.width)
-    cam = mujoco.MjvCamera()
-    cam.type = mujoco.mjtCamera.mjCAMERA_FREE
-    cam.distance, cam.elevation = 0.85, -35.0
 
     out = imageio.get_writer(a.out, fps=25, codec="libx264", quality=8, macro_block_size=8)
-    obs = env.reset()
-    ep, step, n_frames, succ = 0, 0, 0, 0
-    while ep < a.episodes:
-        tgt, kind, _ = env._cur()
-        if pol is None:
-            act = torch.zeros(1, 4, device=dev)
-            act[:, :3] = ((tgt - env.sp.float()) / 0.01).clamp(-1, 1)
-        else:
-            with torch.no_grad():
-                act = pol(obs.float())
-        if step % 2 == 0:
-            env.to_cpu(0)
-            dx, dy = float(env.deck[0, 0]), float(env.deck[0, 1])
-            base = env._base32.cpu().numpy()
-            cam.lookat[:] = [(dx + base[0]) / 2, (dy + base[1]) / 2, TABLE_Z + 0.06]
-            cam.azimuth = math.degrees(math.atan2(dy - base[1], dx - base[0])) + 180 + 35
-            r.update_scene(env.cpu.sim.data, camera=cam)
-            _draw(r.scene, env)
-            tcp = env.t_site[0, env._site]
-            err = float(torch.linalg.norm(tcp[:2] - tgt[0, :2])) * 1000
-            k, n = int(env.k[0]), int(env.n_targets[0])
-            what = "dispense into well" if bool(kind[0]) else "aspirate from tube"
-            who = "scripted oracle" if pol is None else "learned policy"
-            txt = f"{who} | transfer {min(k // 2 + 1, n // 2)}/{n // 2} | {what} | tip error {err:.1f} mm | episode {ep + 1}"
-            out.append_data(_overlay(r.render(), txt))
-            n_frames += 1
-        obs, _, term, trunc, info = env.step(act)
-        step += 1
-        if bool(term[0] | trunc[0]):
-            succ += int(info["is_success"][0])
-            ep += 1
-            step = 0
+    st: dict = {}
+    for frame in protocol_frames(a.policy, a.episodes, a.seed, a.width, a.height, json.loads(a.env_kwargs), a.max_steps,
+                                 a.device, a.show_packing, st):
+        out.append_data(frame)
+    n_frames, succ = st["frames"], st["completed"]
     out.close()
     print(f"wrote {a.out}: {n_frames} frames, {a.episodes} episodes, {succ} completed protocols")
 

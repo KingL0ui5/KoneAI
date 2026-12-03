@@ -40,7 +40,14 @@ class ProtocolWarpEnv(PickPlaceWarpEnv):
 
     def __init__(self, *args: Any, hold_steps: int = 5, push_prob: float = 0.02, push_force: float = 3.0,
                  bump_prob: float = 0.002, bump_mm: float = 4.0, obs_noise_mm: float = 0.3, act_noise: float = 0.05,
-                 drop_prob: float = 0.02, deck_jitter: float = 0.04, **kw: Any) -> None:
+                 drop_prob: float = 0.02, deck_jitter: float = 0.04, hover: bool = False,
+                 riser_range: tuple | list | None = None, tube_extra: tuple | list = (0.0, 0.05), yaw_range: float = 0.35,
+                 **kw: Any) -> None:
+        # hover: targets are just above the opening (top + 4 mm) instead of below it (the live scene's labware is solid)
+        # riser_range: per-episode plate top height above the table [lo, hi] (tube top = plate top + tube_extra)
+        self.hover, self.yaw_range = bool(hover), float(yaw_range)
+        self.riser_range = tuple(riser_range) if riser_range is not None else None
+        self.tube_extra = tuple(tube_extra)
         self.hold_steps, self.push_prob, self.push_force = int(hold_steps), push_prob, push_force
         self.bump_prob, self.bump_m, self.obs_noise = bump_prob, bump_mm / 1000, obs_noise_mm / 1000
         self.act_noise, self.drop_prob, self.deck_jitter = act_noise, drop_prob, deck_jitter
@@ -62,17 +69,40 @@ class ProtocolWarpEnv(PickPlaceWarpEnv):
                                 indexing="ij")
         cand = torch.stack([gx.flatten(), gy.flatten()], -1) + b[:2]
         pts = torch.cat([wells, tubes], 0)
-        ok = torch.ones(len(cand), device=dev, dtype=torch.bool)
-        for yaw in (-0.35, 0.0, 0.35):
-            cs, sn = math.cos(yaw), math.sin(yaw)
-            rot = torch.tensor([[cs, -sn], [sn, cs]], device=dev, dtype=f32)
-            p = cand[:, None, :] + (pts @ rot.T)[None] - b[:2]
-            for z in (TABLE_Z + PLATE_TOP - DEPTH["well"], TABLE_Z + 0.10):
-                zz = torch.full(p.shape[:2], z - float(b[2]), device=dev)
-                ok &= self._feasible(p[..., 0].double(), p[..., 1].double(), zz.double(), margin=0.08).all(1)
-        if not ok.any():
-            raise ValueError("no reachable deck position on this table")
-        self._deck_cands = cand[ok]
+        if self.riser_range is None:
+            ok = torch.ones(len(cand), device=dev, dtype=torch.bool)
+            for yaw in (-0.35, 0.0, 0.35):
+                cs, sn = math.cos(yaw), math.sin(yaw)
+                rot = torch.tensor([[cs, -sn], [sn, cs]], device=dev, dtype=f32)
+                p = cand[:, None, :] + (pts @ rot.T)[None] - b[:2]
+                for z in (TABLE_Z + PLATE_TOP - DEPTH["well"], TABLE_Z + 0.10):
+                    zz = torch.full(p.shape[:2], z - float(b[2]), device=dev)
+                    ok &= self._feasible(p[..., 0].double(), p[..., 1].double(), zz.double(), margin=0.08).all(1)
+            if not ok.any():
+                raise ValueError("no reachable deck position on this table")
+            self._deck_cands = cand[ok]
+            self._deck_trip = None
+        else:
+            # (x, y, yaw) triples, each reachable at the lowest and highest working height
+            lo, hi = self.riser_range
+            zs = (TABLE_Z + lo + (0.004 if self.hover else -DEPTH["well"]), TABLE_Z + hi + self.tube_extra[1] + 0.01)
+            trips = []
+            for k in range(-8, 9):
+                yaw = self.yaw_range * k / 8
+                cs, sn = math.cos(yaw), math.sin(yaw)
+                rot = torch.tensor([[cs, -sn], [sn, cs]], device=dev, dtype=f32)
+                p = cand[:, None, :] + (pts @ rot.T)[None] - b[:2]
+                okk = torch.ones(len(cand), device=dev, dtype=torch.bool)
+                for z in zs:
+                    zz = torch.full(p.shape[:2], z - float(b[2]), device=dev)
+                    okk &= self._feasible(p[..., 0].double(), p[..., 1].double(), zz.double(), margin=0.03).all(1)
+                c = cand[okk]
+                trips.append(torch.cat([c, torch.full((len(c), 1), yaw, device=dev)], -1))
+            trip = torch.cat(trips, 0)
+            if len(trip) == 0:
+                raise ValueError("no reachable deck position on this table")
+            self._deck_trip = trip
+            self._deck_cands = trip[:, :2]
         N = self.num_envs
         self.deck = torch.zeros(N, 3, device=dev)            # x, y, yaw
         self.seq = torch.zeros(N, S, 3, device=dev)          # target positions (world)
@@ -83,6 +113,8 @@ class ProtocolWarpEnv(PickPlaceWarpEnv):
         self.hold = torch.zeros(N, device=dev, dtype=torch.long)
         self.push = torch.zeros(N, 3, device=dev)
         self.done_count = torch.zeros(N, device=dev)
+        self.plate_top = torch.full((N,), PLATE_TOP, device=dev)
+        self.tube_top = torch.full((N,), TUBE_TOP, device=dev)
         self._ready = True
 
     def _place(self, m) -> None:
@@ -94,8 +126,11 @@ class ProtocolWarpEnv(PickPlaceWarpEnv):
         loc = torch.where(is_w[..., None], self._wells[idx.clamp(max=95)], self._tubes[idx.clamp(max=N_TUBES - 1)])
         wx = x[:, None] + cs[:, None] * loc[..., 0] - sn[:, None] * loc[..., 1]
         wy = y[:, None] + sn[:, None] * loc[..., 0] + cs[:, None] * loc[..., 1]
-        wz = torch.where(is_w, torch.full_like(wx, TABLE_Z + PLATE_TOP - DEPTH["well"]),
-                         torch.full_like(wx, TABLE_Z + TUBE_TOP - DEPTH["tube"]))
+        if self.hover:
+            zw, zt = TABLE_Z + self.plate_top + 0.004, TABLE_Z + self.tube_top + 0.004
+        else:
+            zw, zt = TABLE_Z + self.plate_top - DEPTH["well"], TABLE_Z + self.tube_top - DEPTH["tube"]
+        wz = torch.where(is_w, zw[:, None].expand_as(wx), zt[:, None].expand_as(wx))
         new = torch.stack([wx, wy, wz], -1)
         self.seq = torch.where(m[:, None, None], new, self.seq)
         self.seq_kind = torch.where(m[:, None], is_w, self.seq_kind)
@@ -104,7 +139,17 @@ class ProtocolWarpEnv(PickPlaceWarpEnv):
         torch, g, dev, N = self._torch, self._gen, self.device, self.num_envs
         c = self._deck_cands[torch.randint(0, len(self._deck_cands), (N,), device=dev, generator=g)]
         j = (torch.rand(N, 2, device=dev, generator=g) - 0.5) * 2 * self.deck_jitter * 0.1
-        yaw = (torch.rand(N, device=dev, generator=g) - 0.5) * 0.7
+        yaw = (torch.rand(N, device=dev, generator=g) - 0.5) * 2 * self.yaw_range
+        if self._deck_trip is not None:
+            t = self._deck_trip[torch.randint(0, len(self._deck_trip), (N,), device=dev, generator=g)]
+            c = t[:, :2]
+            yaw = t[:, 2] + (torch.rand(N, device=dev, generator=g) - 0.5) * (self.yaw_range / 8)
+        if self.riser_range is not None:
+            lo, hi = self.riser_range
+            pt = lo + (hi - lo) * torch.rand(N, device=dev, generator=g)
+            tt = pt + self.tube_extra[0] + (self.tube_extra[1] - self.tube_extra[0]) * torch.rand(N, device=dev, generator=g)
+            self.plate_top = torch.where(m, pt, self.plate_top)
+            self.tube_top = torch.where(m, tt, self.tube_top)
         self.deck = torch.where(m[:, None], torch.cat([c + j, yaw[:, None]], -1), self.deck)
         tube = torch.randint(0, N_TUBES, (N, MAX_TRANSFERS), device=dev, generator=g)
         well = torch.randint(0, 96, (N, MAX_TRANSFERS), device=dev, generator=g)

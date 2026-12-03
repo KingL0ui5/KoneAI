@@ -42,12 +42,54 @@ def jpeg(frame: np.ndarray, quality: int = 80) -> bytes:
     return buf.getvalue()
 
 
+def _protocol_cfg(run_dir: Path) -> dict | None:
+    """The run's config if it is a pipetting-protocol run (KoneProtocol-v0, GPU env only), else None."""
+    import yaml
+
+    f = run_dir / "config.yaml"
+    try:
+        cfg = yaml.safe_load(f.read_text()) or {}
+    except (OSError, ValueError):
+        return None
+    return cfg if cfg.get("env_id") == "KoneProtocol-v0" else None
+
+
+def _protocol_mjpeg(run_dir: Path, model_name: str, fps: float, max_seconds: float, width: int, height: int) -> Iterator[bytes]:
+    """Protocol runs have no CPU env: render the GPU env (one world) driven by the TorchScript policy, at 25 fps."""
+    from kone_sim.evaluate import model_files
+    from kone_sim.play_protocol import protocol_frames
+
+    cfg = _protocol_cfg(run_dir) or {}
+    policy = run_dir / model_files(run_dir)[model_name]
+    kw = {k: v for k, v in (cfg.get("env_kwargs") or {}).items() if k not in ("scene_file", "render_mode")}
+    frames = protocol_frames(str(policy), episodes=10**6, seed=0, width=width, height=height, env_kwargs=kw,
+                             max_steps=int(cfg.get("max_steps", 400)))
+    dt = 1.0 / 25.0  # protocol_frames renders every 2nd 50 Hz step
+    t_end = time.monotonic() + max_seconds
+    nxt = time.monotonic()
+    try:
+        for frame in frames:
+            if time.monotonic() > t_end:
+                break
+            data = jpeg(frame)
+            yield (f"--{BOUNDARY}\r\nContent-Type: image/jpeg\r\nContent-Length: {len(data)}\r\n\r\n").encode() + data + b"\r\n"
+            nxt += dt
+            time.sleep(max(0.0, nxt - time.monotonic()))
+            if nxt < time.monotonic() - 1.0:
+                nxt = time.monotonic()
+    finally:
+        frames.close()
+
+
 def mjpeg_frames(run_dir: Path, which: str = "auto", fps: float = 25.0, max_seconds: float = 600.0,
                  width: int = 640, height: int = 480) -> Iterator[bytes]:
     """Yield multipart/x-mixed-replace parts of the policy acting in real time, episode after episode."""
     model_name = pick_model(run_dir, which)
     if model_name is None:
         raise FileNotFoundError(f"no trained policy in {run_dir} yet")
+    if _protocol_cfg(run_dir) is not None:
+        yield from _protocol_mjpeg(run_dir, model_name, fps, max_seconds, width, height)
+        return
     _, env, model = load_run(run_dir, model_name, "rgb_array")
     base = _base_env(env)
     if hasattr(base, "width") and hasattr(base, "height"):  # envs that build their renderer lazily take the size

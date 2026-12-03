@@ -65,6 +65,40 @@ def accepted_policy(scene_id: str) -> dict | None:
         key = (decision.get("at") or "", rec.get("created_at") or "")
         if best is None or key > best[0]:
             best = (key, {"run_id": rec["run_id"], "path": str(folder)})
+    if best:
+        return best[1]
+    return protocol_policy(scene_id)
+
+
+PROTOCOL_ENV = "KoneProtocol-v0"
+
+
+def protocol_policy(scene_id: str) -> dict | None:
+    """A wet-lab bench (no items to pick): the pipetting protocol policy. ``PROTOCOL_POLICY_DIR`` if set, else the
+    newest protocol_gpu run of this scene whose files are here (no accept decision needed)."""
+    scene = (store.get("scenes") or {}).get(scene_id) or {}
+    scene = scene.get("scene", scene) if isinstance(scene, dict) else {}
+    if any(str(o.get("asset_id", "")).startswith("item_") for o in scene.get("objects", [])):
+        return None
+    import os
+    env_dir = os.environ.get("PROTOCOL_POLICY_DIR")
+    if env_dir:
+        p = Path(env_dir)
+        p = p if p.is_absolute() else config.ROOT / p
+        if any((p / f).is_file() for f in ("best/policy.pt", "policy.pt")):
+            return {"run_id": p.parent.name if p.name == "out" else p.name, "path": str(p.resolve())}
+    best = None
+    for rec in store.get("trainings", {}).values():
+        if rec.get("scene_id") != scene_id or rec.get("preset") != "protocol_gpu":
+            continue
+        if rec.get("status") not in ("done", "running", "stopped"):
+            continue
+        folder = _run_folder(rec)
+        if folder is None:
+            continue
+        key = rec.get("created_at") or ""
+        if best is None or key > best[0]:
+            best = (key, {"run_id": rec["run_id"], "path": str(folder)})
     return best[1] if best else None
 
 
