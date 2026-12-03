@@ -81,7 +81,7 @@ def protocol_policy(scene_id: str) -> dict | None:
     if any(str(o.get("asset_id", "")).startswith("item_") for o in scene.get("objects", [])):
         return None
     import os
-    env_dir = os.environ.get("PROTOCOL_POLICY_DIR")
+    env_dir = os.environ.get("PROTOCOL_POLICY_DIR") or "artifacts/runs/protocol_live/out"  # the demo policy, if present
     if env_dir:
         p = Path(env_dir)
         p = p if p.is_absolute() else config.ROOT / p

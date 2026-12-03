@@ -143,7 +143,7 @@ export default function TestPanel({ sceneId, brief, report, live, onRetrain, onN
         {!collapsed && live && brainLabel(live) && (
           <p className={`mt-1 font-mono text-[10px] ${live.controller === "learned_policy_v1" ? "text-accent" : "text-neutral-500"}`}>{brainLabel(live)}</p>
         )}
-        {!collapsed && <p className={`mt-1 ${muted}`}>Drag an item away or drop new ones in to see how the robot copes.</p>}
+        {!collapsed && <p className={`mt-1 ${muted}`}>{live?.protocol ? "Drag the plate or the tube rack to a new spot to see the robot follow it." : "Drag an item away or drop new ones in to see how the robot copes."}</p>}
       </header>
       {!collapsed && <LoopBar round={round} />}
       <div className={collapsed ? "hidden" : "flex-1 overflow-y-auto"}>
