@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { accountId, api, API_URL, money, when, type Config } from "@/lib/api";
+import SimCard from "@/components/wetlab/SimCard";
 import {
   CATEGORY_IDS,
   isProtocolText,
@@ -425,7 +426,7 @@ export default function ProtocolFlow() {
           <a href="/" className="text-[17px] font-medium tracking-tight">
             KoneAI
           </a>
-          <span className="label text-[10px] text-neutral-500">Protocol → plan → hardware → pack</span>
+          <span className="label text-[10px] text-neutral-500">Protocol → plan → hardware → robot → pack</span>
         </div>
       </header>
       <main className="mx-auto flex max-w-[1180px] flex-col gap-6 px-5 py-8 md:px-8">
@@ -508,8 +509,10 @@ export default function ProtocolFlow() {
           </Card>
         )}
 
+        {bundle && <SimCard protocol={bundle.protocol} cats={ready} />}
+
         {bundle && (ready.length > 0 || order) && (
-          <Card step="Step 4 · Creem takes the payment" title="Protocol Pack">
+          <Card step="Step 5 · Creem takes the payment" title="Protocol Pack">
             <div className="grid gap-6 md:grid-cols-[1fr_320px]">
               <div className="text-[14px] text-ink/80">
                 <p>The pipetting plan (every transfer and well), the plate map, this hardware comparison and the page and quote behind every number, as one download.</p>

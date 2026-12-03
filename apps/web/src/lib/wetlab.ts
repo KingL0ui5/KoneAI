@@ -40,6 +40,26 @@ export type Product = { name: string; maker: string; why: string; url: string; p
 export type Category = { id: string; label: string; need: string; fields: { id: string; label: string; unit: string }[]; queries: string[]; results_seen: number; products: Product[]; evidence: { numbers_found: number; verified: number }; retrieved_at: string; search_provider: string };
 export type Shortlist = { categories: Category[]; retrieved_at: string | null; evidence: { numbers_found: number; verified: number; products: number } };
 export type Bundle = { protocol: Protocol; shortlist: Shortlist; saved_example?: boolean };
+export type PipettingRun = {
+  controller: string;
+  params: { speed_mm_s: number; labware_offset_mm: [number, number]; repeatability_mm: number; systematic_pct: number; random_pct: number };
+  duration_s: number;
+  steps_run: number;
+  tips_used: number;
+  metrics: { transfer_points: number; missed: number; mean_xy_error_mm: number; max_xy_error_mm: number };
+  standards: { standard: string; nominal: number; simulated: number; error_pct: number; cq_shift_cycles: number | null }[];
+  events: { t: number; step: number; kind: "pick_tip" | "drop_tip" | "aspirate" | "dispense"; at: string; xy_error_mm: number; ok: boolean }[];
+  trajectory: [number, number, number, number, number][];
+  layout: {
+    deck_mm: [number, number];
+    tips: [number, number][];
+    tubes: { name: string; xy: [number, number] }[];
+    strip: { name: string; xy: [number, number] }[];
+    plate: { corner: [number, number]; size: [number, number]; wells: { name: string; role: string; xy: [number, number] }[] };
+    trash: [number, number];
+  };
+  notes: string[];
+};
 export type PackQuote = { quote_id: string; price_cents: number; currency: string; evidence_sha256: string; evidence: { numbers_found: number; verified: number; products: number; protocol_numbers_verified: number }; expires_at: string };
 export type PackCheckout = { order_id: string; mode: string; checkout_url: string; note?: string };
 export type PackOrder = { order_id: string; status: string; evidence_sha256: string; payment: { status: string; proof?: string; paid_at?: string }; download_url: string | null };
@@ -61,6 +81,8 @@ export const wetlab = {
   demo: () => call<Bundle>("/api/protocol/demo"),
   get: (id: string) => call<Bundle>(`/api/protocol/${id}`),
   hardware: (id: string, category: string, refresh = false) => call<Category>(`/api/protocol/${id}/hardware`, { category, refresh }),
+  simulate: (id: string, params: { labware_offset_mm?: [number, number]; systematic_pct?: number; random_pct?: number; repeatability_mm?: number; speed_mm_s?: number }) =>
+    call<PipettingRun>(`/api/protocol/${id}/simulate`, params),
   quote: (id: string) => call<PackQuote>(`/api/protocol/${id}/quote`, {}),
   checkout: (quote_id: string, account: string) => call<PackCheckout>("/api/protocol/checkout", { quote_id, account }),
   order: (order_id: string) => call<PackOrder>(`/api/protocol/orders/${order_id}`),

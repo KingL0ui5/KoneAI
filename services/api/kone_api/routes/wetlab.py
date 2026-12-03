@@ -3,6 +3,7 @@ the Protocol Pack (Creem)."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 
 import httpx
@@ -16,6 +17,7 @@ from kone_api.integrations import anthropic, creem
 from kone_api.store import save
 from kone_api.wetlab import hardware, orders, sources
 from kone_api.wetlab.protocol import read_protocol
+from kone_sim.pipette_cell import run_plan as simulate_plan
 
 router = APIRouter(prefix="/api")
 EXAMPLES = ROOT / "contracts"
@@ -119,6 +121,28 @@ async def shortlist(protocol_id: str, body: dict):
     orders.bucket("shortlists").setdefault(protocol_id, {})[category] = result
     save()
     return result
+
+
+@router.post("/protocol/{protocol_id}/simulate")
+async def simulate(protocol_id: str, body: dict):
+    """Run the plan's dilution series in the MuJoCo pipetting cell with the scripted controller (``pipetting_run/v1``)."""
+    plan = orders.get_protocol(protocol_id)["plan"]
+
+    def number(name: str, default: float, lo: float, hi: float) -> float:
+        try:
+            return min(max(float(body.get(name, default)), lo), hi)
+        except (TypeError, ValueError):
+            return default
+
+    try:
+        offset = tuple(min(max(float(v), -5.0), 5.0) for v in (body.get("labware_offset_mm") or [0, 0])[:2])
+    except (TypeError, ValueError):
+        offset = (0.0, 0.0)
+    if len(offset) != 2:
+        offset = (0.0, 0.0)
+    return await asyncio.to_thread(simulate_plan, plan, speed_mm_s=number("speed_mm_s", 150, 20, 800), labware_offset_mm=offset,
+                                   repeatability_mm=number("repeatability_mm", 0, 0, 5), systematic_pct=number("systematic_pct", 0, 0, 30),
+                                   random_pct=number("random_pct", 0, 0, 30), seed=int(number("seed", 0, 0, 1e6)))
 
 
 @router.post("/protocol/{protocol_id}/quote")

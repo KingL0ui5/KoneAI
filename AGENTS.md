@@ -22,6 +22,7 @@ services/api/kone_api/  FastAPI backend, the only holder of keys
                          (plate map and transfers, plain code), hardware.py (sourced shortlist), orders.py (Protocol Pack)
 sim/kone_sim/        scene.py (brief -> scene/v1 -> MJCF, the one scene compiler), station.py (live sim, scripted
                      controller, validation), server.py (WebSocket sim server), plus RL training templates
+                     pipette_cell.py (protocol flow: a three-axis pipetting head runs the plan's transfers, scripted)
 contracts/           one example JSON per contract; scripts/make_contract_examples.py regenerates the offline ones
 ```
 
@@ -94,7 +95,12 @@ One page, `components/wetlab/ProtocolFlow.tsx`, client in `src/lib/wetlab.ts`. I
 3. Shortlist: `POST /api/protocol/{id}/hardware` per category (pipette, pipetting robot, qPCR machine, bench arm).
    Keenable searches, Claude picks products named in the results and reads their specs with quotes, code checks each
    quote on its page, and `hardware.fit` compares only confirmed numbers with what the plan needs. Cached for six hours.
-4. Pack: `POST /api/protocol/{id}/quote` fingerprints (sha256) the protocol and shortlist exactly as shown. The
+4. Robot demo: `POST /api/protocol/{id}/simulate` runs the plan's dilution series in `kone_sim/pipette_cell.py`
+   (MuJoCo, built from simple shapes, scripted controller) and returns `pipetting_run/v1`: the head's path, where the
+   tip end really was at every aspirate and dispense, and the concentration each standard ends up with. The page
+   (`components/wetlab/SimCard.tsx`) replays it from above. Inputs: a rack misplaced by some millimetres, a pipette's
+   volume error and a robot's repeatability (the page offers only figures confirmed in the shortlist).
+5. Pack: `POST /api/protocol/{id}/quote` fingerprints (sha256) the protocol and shortlist exactly as shown. The
    fingerprint is in the Creem checkout metadata, the order id is the Creem `request_id`, and the paid download is only
    built if the stored documents still match the fingerprint. Figures older than a day must be searched again first.
 
@@ -106,8 +112,10 @@ not a measurement. The robot arm rule (repeatability within 1 mm) is our own mar
 
 ## Known gaps (do not present these as done)
 
-- The protocol flow is not connected to the simulation: the studio still shows the packing station, and the run plan
-  (`plan["steps"]`, well positions in mm) is not executed by any robot model yet.
+- The pipetting simulation is a three-axis head, not the SO-101 arm, and it is separate from the studio: the studio
+  still shows the packing station. MuJoCo simulates the head's motion only; liquid is bookkeeping, nothing collides, and
+  volume errors are applied in the worst direction. The controller is scripted; no policy is trained on this cell yet.
+  The head settles before it pipettes, so its speed does not change the result; a misplaced rack and volume error do.
 - The Protocol Pack has only been bought with the simulated payment; no Creem test or live checkout was made for it.
 - The protocol reader only understands qPCR set-ups, and the plan always lays out one 96-well plate with a standard curve.
 

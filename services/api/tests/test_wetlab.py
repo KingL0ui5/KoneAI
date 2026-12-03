@@ -196,3 +196,12 @@ def test_a_comment_after_an_empty_key_is_not_a_key(monkeypatch, tmp_path):
     config._load_env()
     assert creem.mode() == "off" and config.os.environ["LLM_MODEL"] == "claude-haiku-5-5"
     assert config.os.environ["SIM_TOKEN_SECRET"] == "a #1 secret"
+
+
+def test_the_dilution_series_runs_in_the_pipetting_cell(client, protocol):
+    run = client.post("/api/protocol/p_test/simulate", json={}).json()
+    assert run["schema"] == "pipetting_run/v1" and run["metrics"]["missed"] == 0
+    assert all(abs(s["error_pct"]) < 0.01 for s in run["standards"])  # exact volumes, tip on target: the standards are right
+    bad = client.post("/api/protocol/p_test/simulate", json={"labware_offset_mm": [3, 0], "systematic_pct": "nonsense"}).json()
+    assert bad["metrics"]["missed"] > 0 and bad["params"]["systematic_pct"] == 0  # a rack 3 mm off is missed; bad input is ignored
+    assert client.post("/api/protocol/p_none/simulate", json={}).status_code == 404

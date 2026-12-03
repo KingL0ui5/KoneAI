@@ -16,4 +16,5 @@
 | Keenable API | https://docs.keenable.ai | service | Supplier search, price and datasheet extraction for the BOM and motor check; protocol search, page reads and hardware specification search for the protocol flow |
 | ANSI/SLAS microplate standards 1-2004 and 4-2004 | https://slas.org/SLAS/assets/File/public/standards/ANSI_SLAS_1-2004_FootprintDimensions.pdf | published standard | 96-well plate footprint and well positions used by the pipetting plan |
 | Sigma-Aldrich qPCR Efficiency Determination Protocol | https://sigmaaldrich.com/US/en/technical-documents/protocol/genomics/qpcr/qpcr-efficiency-determination | cited, short quotes only | Source of the saved qPCR example in `contracts/protocol.example.json` |
+| Opentrons labware definitions | https://github.com/Opentrons/opentrons/tree/edge/shared-data/labware/definitions | Apache-2.0 | Well, tube and tip sizes behind the miss tolerances in `sim/kone_sim/pipette_cell.py` (numbers only, no files copied) |
 | Creem API | https://docs.creem.io | service | Checkout and payment webhook, for the Robot Pack, credits and the Protocol Pack |
