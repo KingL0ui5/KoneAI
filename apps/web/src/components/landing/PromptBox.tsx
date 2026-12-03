@@ -146,8 +146,14 @@ export default function PromptBox({ showExamples = true }: { showExamples?: bool
       )}
       {error && <p className="mt-4 rounded-[3px] bg-[#f7d4cf] px-3 py-2 text-[13px] text-[#7a1f14]">{error}</p>}
       {showExamples && !busy && (
-        <div className="mt-5 flex flex-wrap justify-center gap-1.5">
-          <p className="label mb-1 w-full text-center text-[10px] text-ink/55">Give it a try with a template</p>
+        <div className="mt-10 flex flex-wrap justify-center gap-1.5">
+          <p className="mb-2.5 flex w-full items-center gap-4 text-[17px] font-medium tracking-tight text-ink">
+            <span className="h-px flex-1 bg-ink/15" />
+            <span>
+              Give it a try <span className="text-accent">↓</span>
+            </span>
+            <span className="h-px flex-1 bg-ink/15" />
+          </p>
           {EXAMPLES.map((ex) => (
             <button
               key={ex}
