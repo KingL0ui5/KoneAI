@@ -97,7 +97,7 @@ export type LabwareSpec = {
   schema: string;
   id: string;
   name: string;
-  kind: "well_plate" | "tube_rack" | "tube" | "tip_box" | "dish" | "beaker" | "bottle" | "box";
+  kind: "well_plate" | "tube_rack" | "tube" | "tip_box" | "dish" | "beaker" | "bottle" | "box" | "pipette" | "instrument";
   size_m: [number, number, number];
   grid: { rows: number; cols: number; pitch_m: number; hole_diameter_m: number | null; depth_m: number | null } | null;
   source: { url: string | null; title: string | null; retrieved_at: string | null; method: "structured" | "text" | "default" };
@@ -108,7 +108,7 @@ export type LabwareAsset = {
   kind: "labware";
   name: string;
   note: string;
-  glyph: "arm" | "arm_long" | "gantry" | "mobile" | "plate" | "rack" | "dish" | "tips" | "beaker" | "bottle" | "box";
+  glyph: "arm" | "arm_long" | "gantry" | "mobile" | "plate" | "rack" | "dish" | "tips" | "beaker" | "bottle" | "box" | "pipette" | "instrument";
   placeholder: true;
   source_url: string | null;
   spec: LabwareSpec;

@@ -93,7 +93,23 @@ const GLYPHS: Record<Asset["glyph"], ReactNode> = {
       <path d="M20 18h8" className="stroke-accent" />
     </>
   ),
+  pipette: (
+    <>
+      <path d="M21 6h6v12h-6zM22.5 18h3l-1 9h-1z" />
+      <path d="M24 27v4M24 3v3" className="stroke-accent" />
+      <path d="M14 31h20" />
+    </>
+  ),
+  instrument: (
+    <>
+      <path d="M8 9h32v20H8zM8 14h32" />
+      <path d="M12 19h10v6H12z" />
+      <path d="M30 22h4" className="stroke-accent" />
+    </>
+  ),
 };
+/** The tile drawing for an asset: the kind decides for pipettes and instruments, whatever glyph was sent. */
+const glyphOf = (asset: Asset): Asset["glyph"] => (asset.spec?.kind === "pipette" || asset.spec?.kind === "instrument" ? asset.spec.kind : asset.glyph in GLYPHS ? asset.glyph : "box");
 
 const Glyph = ({ glyph, className = "h-14 w-full" }: { glyph: Asset["glyph"]; className?: string }) => (
   <svg viewBox="0 0 48 32" aria-hidden="true" className={`rounded-[3px] bg-ice fill-none stroke-ink ${className}`} strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">
@@ -108,7 +124,7 @@ const Tile = ({ asset, tag, onDown, onAdd, busy }: { asset: Asset; tag?: string;
     onPointerDown={onDown && ((e) => onDown(e, asset))}
     className="group relative cursor-grab touch-none select-none rounded-[3px] bg-white p-1 shadow-[0_0_0_1px_rgb(12_33_38/0.08)] hover:shadow-[0_0_0_1px_#0c9c8c] active:cursor-grabbing"
   >
-    <Glyph glyph={asset.glyph} />
+    <Glyph glyph={glyphOf(asset)} />
     {tag && <span className="label absolute left-2 top-2 rounded-[2px] bg-accent px-1 text-[8px] text-white">{tag}</span>}
     {busy && <span className="label absolute inset-x-1 top-1 grid h-14 place-items-center rounded-[3px] bg-white/80 text-[9px] text-accent">adding…</span>}
     {onAdd && asset.spec && !busy && (
@@ -134,7 +150,7 @@ const Token = ({ token, onDown, onRemove }: { token: Placed; onDown: Down; onRem
     style={{ left: token.x, top: token.y }}
     className="group pointer-events-auto absolute z-10 flex -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none select-none items-center gap-2 rounded-[3px] bg-white/90 p-1 pr-2 outline-dashed outline-1 outline-accent active:cursor-grabbing"
   >
-    <Glyph glyph={token.asset.glyph} className="h-11 w-[66px] shrink-0" />
+    <Glyph glyph={glyphOf(token.asset)} className="h-11 w-[66px] shrink-0" />
     <div className="min-w-0">
       <p className="max-w-[120px] truncate text-[12px] leading-tight">{token.asset.name}</p>
       {token.asset.spec && <p className="label text-[8px] normal-case text-ink/50">{dims(token.asset)}</p>}

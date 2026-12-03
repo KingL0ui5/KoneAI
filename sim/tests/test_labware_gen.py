@@ -4,7 +4,7 @@ import mujoco
 import numpy as np
 import pytest
 
-from kone_sim.labware_gen import GRID_KINDS, MAX_DIVIDERS, ROUND_KINDS, labware_mjcf, slot_names, standalone_mjcf
+from kone_sim.labware_gen import GRID_KINDS, MAX_DIVIDERS, OTHER_KINDS, ROUND_KINDS, labware_mjcf, slot_names, standalone_mjcf
 
 BOX, CYLINDER = int(mujoco.mjtGeom.mjGEOM_BOX), int(mujoco.mjtGeom.mjGEOM_CYLINDER)
 
@@ -29,6 +29,8 @@ SPECS = {
     "beaker": _spec("beaker", (0.07, 0.07, 0.095)),
     "bottle": _spec("bottle", (0.086, 0.086, 0.18)),
     "tube": _spec("tube", (0.017, 0.017, 0.12)),
+    "pipette": _spec("pipette", (0.06, 0.06, 0.26)),
+    "instrument": _spec("instrument", (0.3, 0.25, 0.2)),
 }
 POS = (0.3, -0.2, 0.0)
 
@@ -71,7 +73,7 @@ def test_kind_compiles_steps_and_matches_size(kind):
     assert len(names) == (grid["rows"] * grid["cols"] if grid else 0)
     assert model.nsite == (len(names) if grid else 1)
     if not grid:
-        assert np.allclose(_site(model, data, "lw/opening"), [POS[0], POS[1], h], atol=1e-6)
+        assert np.allclose(_site(model, data, "lw/top" if kind in OTHER_KINDS else "lw/opening"), [POS[0], POS[1], h], atol=1e-6)
     for g in range(model.ngeom):
         name = model.geom(g).name
         if name == "floor":
@@ -186,16 +188,18 @@ def _up(data, body):
 
 
 def test_specs_cover_every_kind():
-    assert set(SPECS) == set(GRID_KINDS + ROUND_KINDS)
+    assert set(SPECS) == set(GRID_KINDS + ROUND_KINDS + OTHER_KINDS)
 
 
 @pytest.mark.parametrize("kind", list(SPECS))
 @pytest.mark.parametrize("with_grid", [True, False])
 def test_dropped_piece_settles_upright_on_its_base(kind, with_grid):
-    spec = SPECS[kind] if with_grid else {**SPECS[kind], "grid": None}
+    spec = {**SPECS[kind], "grid": (SPECS[kind]["grid"] or PLATE["grid"]) if with_grid else None}
     model, data = _load([(spec, "lw", (0, 0, 0.02))], movable=True)
     assert model.njnt == 1 and model.joint("lw/free").type[0] == mujoco.mjtJoint.mjJNT_FREE
-    assert model.body("lw").name == "lw" and 0.002 <= model.body("lw").mass[0] <= 0.5
+    assert model.body("lw").name == "lw" and 0.002 <= model.body("lw").mass[0] <= (2.0 if kind in OTHER_KINDS else 0.5)
+    if kind in OTHER_KINDS:
+        assert slot_names(spec) == [] and model.nsite == 1 and model.site("lw/top").group[0] == 4
     assert set(model.geom_group[1:]) == {1, 3} and set(model.site_group) <= {4}
     _settle(model, data)
     assert abs(data.qpos[2]) < 0.001 and np.allclose(data.qpos[:2], 0, atol=0.002)
@@ -210,6 +214,35 @@ def test_masses_are_plausible():
     assert 0.05 <= mass(SPECS["beaker"]) <= 0.2
     assert 0.1 <= mass(SPECS["bottle"]) <= 0.5
     assert mass(_spec("box", (1.0, 1.0, 1.0))) == 2.0
+    assert 1.8 <= mass(SPECS["pipette"]) <= 2.0  # a weighted stand: lighter ones fall to a 2 N push at the top
+    assert 0.5 <= mass(SPECS["instrument"]) <= 2.0
+    assert mass(_spec("instrument", (0.05, 0.05, 0.05))) == 0.5 and mass(_spec("instrument", (0.6, 0.5, 0.5))) == 2.0
+
+
+@pytest.mark.parametrize("push", [(1, 0), (-1, 0), (0, 1), (0, -1), (0.7071, 0.7071)])
+def test_pipette_stand_survives_a_push_at_its_top(push):
+    h = SPECS["pipette"]["size_m"][2]
+    model, data = _load([(SPECS["pipette"], "lw", (0, 0, 0))], movable=True)
+    _settle(model, data, 0.5)
+    lowest = 1.0
+    for i in range(int(2.2 / model.opt.timestep)):
+        data.qfrc_applied[:] = 0
+        if i * model.opt.timestep < 0.2:  # 2 N sideways at the top of the pipette for 0.2 s
+            top = data.body("lw").xpos + data.body("lw").xmat.reshape(3, 3) @ [0, 0, h]
+            mujoco.mj_applyFT(model, data, np.array([2.0 * push[0], 2.0 * push[1], 0]), np.zeros(3), top, model.body("lw").id, data.qfrc_applied)
+        mujoco.mj_step(model, data)
+        lowest = min(lowest, _up(data, "lw"))
+    assert lowest > 0.99 and _up(data, "lw") > 0.999 and abs(data.qpos[2]) < 0.001
+    assert np.abs(data.qvel).max() < 0.01
+
+
+def test_pipette_and_instrument_colliders():
+    for kind, colliders in (("pipette", {"lw/col", "lw/col_column"}), ("instrument", {"lw/col"})):
+        model, _ = _load([(SPECS[kind], "lw", (0, 0, 0))])
+        assert {model.geom(g).name for g in range(model.ngeom) if model.geom_group[g] == 3} == colliders
+        assert all(int(model.geom_type[model.geom(n).id]) == BOX for n in colliders)
+    model, _ = _load([(SPECS["instrument"], "lw", (0, 0, 0))])
+    assert np.allclose(model.geom("lw/col").size * 2, SPECS["instrument"]["size_m"])
 
 
 CUBE = '<body name="cube" pos="{} {} {}"><freejoint/><geom type="box" size="0.01 0.01 0.01" mass="0.02"/></body>'
@@ -266,6 +299,8 @@ def test_looks():
     assert {"lw/tip", "lw/body", "lw/cap"} <= set(_names(SPECS["tube"]))
     assert sum(n.startswith("lw/tip_") for n in _names(SPECS["tip_box"])) == 96
     assert sum(n.startswith("lw/hole_") for n in _names(RACK)) == 18
+    assert {"lw/base", "lw/post", "lw/handle", "lw/button", "lw/display", "lw/tip"} <= set(_names(SPECS["pipette"]))
+    assert {"lw/body", "lw/lid", "lw/display", "lw/button_0", "lw/foot_3"} <= set(_names(SPECS["instrument"]))
     stack = _names(_spec("dish", (0.09, 0.09, 0.075)))
     assert sum(n.startswith("lw/lid_") for n in stack) == 5 and sum(n.startswith("lw/lid_") for n in _names(SPECS["dish"])) == 1
     model, _ = _load([({**SPECS["bottle"], "size_m": [0.11, 0.07, 0.18]}, "lw", (0, 0, 0))])
@@ -276,7 +311,7 @@ def test_geom_counts_stay_modest():
     visible = lambda spec: int((_load([(spec, "lw", (0, 0, 0))])[0].geom_group == 1).sum())  # noqa: E731
     assert visible(PLATE) == 96 + 2 and visible(SPECS["tip_box"]) == 96 + 2
     assert all(visible(spec) <= 150 for spec in SPECS.values())
-    assert all(visible({**spec, "grid": None}) <= 10 for spec in SPECS.values())
+    assert all(visible({**spec, "grid": None}) <= 13 for spec in SPECS.values())
 
 
 @pytest.mark.parametrize("kind", GRID_KINDS)
@@ -290,7 +325,7 @@ def test_plain_body_without_a_grid(kind):
 
 def test_size_limits():
     for size in ([0.1, 0.1, 0.0005], [1.2, 0.3, 0.3], [0.0009, 0.05, 0.05]):
-        for kind in ("box", "dish"):
+        for kind in ("box", "dish", "pipette", "instrument"):
             with pytest.raises(ValueError, match="between 0.001 m and 1 m"):
                 labware_mjcf(_spec(kind, size), "x")
     for size in ([0.1, -0.1, 0.1], [0.1, 0.1], [float("nan"), 0.1, 0.1], ["a", 0.1, 0.1], None):

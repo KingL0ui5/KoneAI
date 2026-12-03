@@ -6,7 +6,7 @@ export type Asset = {
   kind: AssetKind;
   name: string;
   note: string;
-  glyph: "arm" | "arm_long" | "gantry" | "mobile" | "plate" | "rack" | "dish" | "tips" | "beaker" | "bottle" | "box";
+  glyph: "arm" | "arm_long" | "gantry" | "mobile" | "plate" | "rack" | "dish" | "tips" | "beaker" | "bottle" | "box" | "pipette" | "instrument";
   placeholder: true;
   source_url?: string | null;
   spec?: LabwareSpec;

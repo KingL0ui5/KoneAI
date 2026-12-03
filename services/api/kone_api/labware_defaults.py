@@ -81,6 +81,39 @@ DEFAULTS: dict[str, dict] = {
         "source_url": "https://ecatalog.corning.com/life-sciences/b2c/US/en/Liquid-Handling/Tubes,-Liquid-Handling/Centrifuge-Tubes/Falcon%C2%AE-Conical-Centrifuge-Tubes/p/352097",
         "source_title": "Falcon 15 mL High Clarity PP Centrifuge Tube, Conical Bottom (352097) - Corning",
     },
+    "pipette": {
+        "name": "Single-channel pipette",
+        "kind": "pipette",
+        # the page gives only the 242 mm length (1-channel, 1,000 uL); the 60 x 60 mm stand footprint is our own typical figure
+        "size_mm": [60.0, 60.0, 242.0],
+        "grid": None,
+        "source_url": "https://www.eppendorf.com/product-media/doc/en/672922/Liquid-Handling_Technical-data_Research-plus_Eppendorf-Research-plus-Performance-Data-Sheet.pdf",
+        "source_title": "Eppendorf Research plus Pipette Performance Data Sheet - Eppendorf",
+    },
+    "centrifuge_mini": {
+        "name": "Benchtop microcentrifuge",
+        "kind": "instrument",
+        "size_mm": [230.0, 225.0, 130.0],
+        "grid": None,
+        "source_url": "https://www.carlroth.com/com/en/microlitre-centrifuges/small-centrifuges-minispin-basic/p/1k1y.1",
+        "source_title": "Small centrifuges MiniSpin Basic (W x D x H 225 x 230 x 130 mm) - Carl ROTH",
+    },
+    "thermocycler": {
+        "name": "Thermocycler (PCR machine)",
+        "kind": "instrument",
+        "size_mm": [470.0, 260.0, 230.0],
+        "grid": None,
+        "source_url": "https://www.bio-rad.com/en-us/product/t100-thermal-cycler?ID=LGTWGIE8Z",
+        "source_title": "T100 Thermal Cycler (W x D x H 26 x 47 x 23 cm) - Bio-Rad",
+    },
+    "vortex": {
+        "name": "Vortex mixer",
+        "kind": "instrument",
+        "size_mm": [165.0, 122.0, 165.0],
+        "grid": None,
+        "source_url": "https://labsup.net/products/vortex-genie-2",
+        "source_title": "Vortex-Genie 2 (base D x W x H 165 x 122 x 165 mm) - Laboratory Supply Network",
+    },
 }
 
 KIND_DEFAULT: dict[str, str] = {
@@ -92,4 +125,6 @@ KIND_DEFAULT: dict[str, str] = {
     "beaker": "beaker",
     "bottle": "reagent_bottle",
     "box": "transport_box",
+    "pipette": "pipette",
+    "instrument": "centrifuge_mini",
 }

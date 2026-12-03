@@ -12,7 +12,7 @@ TITLE = "96-Well Standard Microplate"
 WELLPLATE = ("The length of the 96-well standard microplate is 127.71 mm x the width 85.43 mm and the height is 14.10 mm. "
              "The 96-well standard format microplate has 12 columns (1-12) and 8 rows (A-H).\n\n| L | 127.71 mm |\n| W | 85.43 mm |\n"
              "| H | 14.10 mm |\n| P | 9.00 mm |\n| D | 6.94 mm |\n| Columns (1-12) | 12 |\n| Rows (A-H) | 8 |")
-KINDS = {"well_plate", "tube_rack", "tube", "tip_box", "dish", "beaker", "bottle", "box"}
+KINDS = {"well_plate", "tube_rack", "tube", "tip_box", "dish", "beaker", "bottle", "box", "pipette", "instrument"}
 SOURCE = {"url": URL, "title": TITLE, "retrieved_at": "2026-12-03T15:30:00Z", "method": "text"}
 
 
@@ -63,7 +63,8 @@ def test_keyless_page_is_read_from_its_text(client, monkeypatch):
     assert calls == ["96 well plate dimensions mm technical data"]
     assert out["query"] == "96 well plate" and out["search_provider"] == "Keenable (keyless public endpoint)" and "error" not in out
     assert out["searched"] == [URL, "https://example.com/gone"]
-    [asset] = out["assets"]
+    asset, standard = out["assets"]  # one sized page, topped up with the kind's standard size
+    assert standard["id"] == "plate_96" and standard["spec"]["confidence"] == "default"
     spec = asset["spec"]
     check_spec(spec)
     assert spec["id"] == asset["id"] == "labware_96_well_standard_microplate" and spec["kind"] == "well_plate"
@@ -83,7 +84,8 @@ def test_keyed_page_uses_the_structured_read(client, monkeypatch):
                   "diameter_mm": None, "rows": 12, "columns": 2, "pitch_mm": 20, "well_diameter_mm": 17.5, "well_depth_mm": None,
                   "volume_ml": 15}
     fake_web(monkeypatch, [{"url": "https://acme.example/rack", "title": "Rack | Acme", "structured": structured}])
-    [asset] = client.get("/api/labware/search", params={"q": "15 mL rack"}).json()["assets"]
+    asset, *standard = client.get("/api/labware/search", params={"q": "15 mL rack"}).json()["assets"]
+    assert [a["id"] for a in standard] == ["rack_15ml", "rack_50ml"]
     spec = asset["spec"]
     check_spec(spec)
     assert spec["source"]["method"] == "structured" and spec["confidence"] == "read" and spec["kind"] == "tube_rack"
@@ -119,6 +121,11 @@ def test_empty_query_is_rejected(client):
 @pytest.mark.parametrize("text, kind", [
     ("15 mL tube rack", "tube_rack"), ("pipette tip box", "tip_box"), ("falcon tube", "tube"), ("petri dish", "dish"),
     ("96-well microplate", "well_plate"), ("250 mL beaker", "beaker"), ("Erlenmeyer flask", "bottle"), ("multiple track units", "box"),
+    ("pipette", "pipette"), ("single channel pipette 100-1000 uL", "pipette"), ("micropipette", "pipette"), ("pipettor", "pipette"),
+    ("pipette tips", "tip_box"), ("200 uL pipette tip", "tip_box"), ("centrifuge", "instrument"), ("benchtop microcentrifuge", "instrument"),
+    ("centrifuge tube", "tube"), ("microcentrifuge tube rack", "tube_rack"), ("thermocycler", "instrument"), ("thermal cycler", "instrument"),
+    ("qPCR machine", "instrument"), ("96-well PCR plate", "well_plate"), ("vortex mixer", "instrument"), ("plate reader", "instrument"),
+    ("heat block", "instrument"), ("analytical balance", "instrument"), ("plate shaker", "instrument"), ("CO2 incubator", "instrument"),
 ])
 def test_classify(text, kind):
     assert labware.classify(text) == kind
@@ -145,9 +152,63 @@ def test_spec_from_fields_fills_gaps_from_the_default():
 
 def test_catalog_lists_the_standard_sizes(client):
     assets = client.get("/api/labware/catalog").json()["assets"]
-    assert len(assets) == 9 and {a["id"] for a in assets} >= {"plate_96", "rack_15ml", "tip_box", "tube_15ml"}
+    assert len(assets) == 13 and {a["id"] for a in assets} >= {"plate_96", "rack_15ml", "tip_box", "tube_15ml"}
     for asset in assets:
         check_spec(asset["spec"])
         assert asset["spec"]["confidence"] == "default" and asset["id"] == asset["spec"]["id"] and asset["kind"] == "labware"
-        assert asset["glyph"] in ("plate", "rack", "dish", "tips", "beaker", "bottle", "box") and asset["note"].endswith("standard size")
+        assert asset["glyph"] in ("plate", "rack", "dish", "tips", "beaker", "bottle", "box", "pipette", "instrument") and asset["note"].endswith("standard size")
     assert labware.default_spec("well_plate")["id"] == "plate_96"
+
+
+def test_pipette_stands_upright_in_its_stand():
+    full = labware.spec_from_fields("P1000", "pipette", {"length_mm": 242, "width_mm": 35, "height_mm": 70}, SOURCE)
+    check_spec(full)
+    assert full["kind"] == "pipette" and full["size_m"] == [0.07, 0.05, 0.242] and full["grid"] is None and full["confidence"] == "read"
+    assert labware.to_asset(full)["glyph"] == "pipette" and labware.to_asset(full)["note"] == "70 × 50 × 242 mm · wellplate.com"
+    only_length = labware.spec_from_fields("P200", "pipette", {"length_mm": 238, "rows": 8, "columns": 12, "pitch_mm": 9}, SOURCE)
+    assert only_length["size_m"] == [0.06, 0.06, 0.238] and only_length["grid"] is None and only_length["confidence"] == "partial"
+    assert labware.to_asset(only_length)["note"].endswith("stand footprint not stated · wellplate.com")
+    assert labware.spec_from_fields("Tip", "pipette", {"length_mm": 53}, SOURCE) is None
+    assert labware.spec_from_fields("No size", "pipette", {"volume_ml": 1}, SOURCE) is None
+
+
+def test_instrument_is_a_box_without_a_grid():
+    fields = {"length_mm": 225, "width_mm": 230, "height_mm": 130, "rows": 2, "columns": 6, "pitch_mm": 20}
+    spec = labware.spec_from_fields("MiniSpin", "instrument", fields, SOURCE)
+    check_spec(spec)
+    assert spec["kind"] == "instrument" and spec["size_m"] == [0.23, 0.225, 0.13] and spec["grid"] is None and spec["confidence"] == "read"
+    assert labware.to_asset(spec)["glyph"] == "instrument"
+    assert labware.spec_from_fields("Rotor", "instrument", {"length_mm": 120, "width_mm": 30, "height_mm": 90}, SOURCE) is None
+
+
+def _sized(i, **fields):
+    return {"url": f"https://shop{i}.example/p", "title": f"Page {i}", "structured": {"product_name": f"Acme item {i}", **fields}}
+
+
+def test_search_for_a_pipette_gives_pipettes(client, monkeypatch):
+    fake_web(monkeypatch, [_sized(i, length_mm=240 + i, width_mm=30, height_mm=60) for i in range(8)]
+             + [{"url": "https://shop9.example/p", "title": "Pipette tips", "structured": {"product_name": "Tips for this pipette", "length_mm": 250}}])
+    assets = client.get("/api/labware/search", params={"q": "single channel pipette"}).json()["assets"]
+    assert len(assets) == labware.MAX_ASSETS == 8 and len({a["id"] for a in assets}) == 8
+    for i, asset in enumerate(assets):
+        check_spec(asset["spec"])
+        assert asset["spec"]["kind"] == "pipette" and asset["glyph"] == "pipette" and asset["spec"]["size_m"] == [0.06, 0.05, (240 + i) / 1000]
+    assert all(a["spec"]["confidence"] == "read" for a in assets)  # enough sized pages: no standard sizes added
+
+
+def test_search_tops_up_with_the_standard_sizes(client, monkeypatch):
+    fake_web(monkeypatch, [_sized(0, length_mm=242), {"url": "https://example.com/blog", "title": "Blog", "content": "We like pipettes."}])
+    assets = client.get("/api/labware/search", params={"q": "pipette"}).json()["assets"]
+    assert [a["id"] for a in assets] == ["labware_acme_item_0", "pipette"] and assets[1]["note"].endswith("standard size")
+    assert [a["spec"]["kind"] for a in assets] == ["pipette", "pipette"]
+    fake_web(monkeypatch, [_sized(1, length_mm=260, width_mm=470, height_mm=230)])
+    assets = client.get("/api/labware/search", params={"q": "PCR thermal cycler"}).json()["assets"]
+    assert [a["id"] for a in assets] == ["labware_acme_item_1", "thermocycler"] and assets[0]["spec"]["size_m"] == [0.47, 0.26, 0.23]
+    fake_web(monkeypatch, [])
+    assert [a["id"] for a in client.get("/api/labware/search", params={"q": "plate reader"}).json()["assets"]] == ["centrifuge_mini"]
+    assert [a["id"] for a in client.get("/api/labware/search", params={"q": "vortex mixer"}).json()["assets"]] == ["vortex"]
+
+
+def test_bench_planner_may_place_the_new_entries():
+    assert {"pipette", "centrifuge_mini", "thermocycler", "vortex"} <= set(labware.PLAN_TOOL["input_schema"]["properties"]["pieces"]["items"]["properties"]["key"]["enum"])
+    assert labware.plan_key("single channel pipette") == "pipette" and labware.plan_key("pipette tip box 200 uL") == "tip_box"

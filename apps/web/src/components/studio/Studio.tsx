@@ -429,7 +429,6 @@ export default function Studio({ simId, initialStage = "environment", initialPro
           <Button quiet onClick={reset}>
             Start again
           </Button>
-          <span className="ml-auto text-[11px] text-neutral-500">drag an item or the carton · drag empty space to orbit · scroll to zoom</span>
         </div>
       )}
     </div>
