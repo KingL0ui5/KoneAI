@@ -1,0 +1,23 @@
+# Humanoid running is the hardest template: plan for 10M+ steps.
+env_id: KoneHumanoid-v0
+env_kwargs: {}
+seed: 0
+n_envs: 16
+total_timesteps: 10000000
+device: cpu
+normalize: {obs: true, reward: true, clip_obs: 10.0}
+eval: {freq: 250000, episodes: 5}
+checkpoint_freq: 1000000
+ppo:
+  learning_rate: 0.0001
+  n_steps: 1024
+  batch_size: 1024
+  n_epochs: 10
+  gamma: 0.995
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.0
+  policy_kwargs:
+    net_arch: {pi: [512, 256, 128], vf: [512, 256, 128]}
+    activation_fn: elu
+    log_std_init: -1.0

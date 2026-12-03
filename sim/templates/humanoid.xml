@@ -1,0 +1,133 @@
+<!--
+  Bipedal humanoid: 3-DoF abdomen, 3-DoF hips, knees, ankles, 2-DoF shoulders, elbows (19 actuators).
+  Contract with kone_sim.envs.LocomotionEnv:
+    - root body named "torso" with a free joint
+    - every actuator is normalized to ctrlrange [-1, 1]
+  Limbs only collide with the floor (no self-collision) to keep the template simple and fast.
+-->
+<mujoco model="humanoid">
+  <compiler angle="degree" autolimits="true"/>
+  <option timestep="0.003" integrator="implicitfast"/>
+
+  <visual>
+    <global offwidth="1280" offheight="720"/>
+    <quality shadowsize="4096"/>
+    <headlight ambient="0.3 0.3 0.3" diffuse="0.6 0.6 0.6" specular="0 0 0"/>
+    <map znear="0.01"/>
+  </visual>
+
+  <asset>
+    <texture name="skybox" type="skybox" builtin="gradient" rgb1="0.4 0.6 0.8" rgb2="0 0 0" width="512" height="512"/>
+    <texture name="grid" type="2d" builtin="checker" rgb1="0.15 0.2 0.25" rgb2="0.25 0.3 0.35" width="512" height="512" mark="edge" markrgb="0.4 0.45 0.5"/>
+    <material name="grid" texture="grid" texrepeat="1 1" texuniform="true" reflectance="0.15"/>
+    <material name="body" rgba="0.8 0.6 0.45 1"/>
+  </asset>
+
+  <default>
+    <joint type="hinge" armature="0.05" damping="2" limited="true"/>
+    <geom contype="1" conaffinity="0" condim="3" friction="1 0.1 0.1" material="body" density="1000"/>
+    <motor ctrlrange="-1 1"/>
+  </default>
+
+  <worldbody>
+    <light name="sun" pos="0 0 6" dir="0 0 -1" directional="true" castshadow="true"/>
+    <geom name="floor" type="plane" size="0 0 0.05" material="grid" contype="1" conaffinity="1"/>
+
+    <body name="torso" pos="0 0 1.4">
+      <camera name="track" mode="trackcom" pos="0 -4 0" xyaxes="1 0 0 0 0 1"/>
+      <freejoint name="root"/>
+      <geom name="chest" type="capsule" fromto="0 -0.08 0 0 0.08 0" size="0.08"/>
+      <geom name="upper_waist" type="capsule" fromto="-0.01 -0.06 -0.12 -0.01 0.06 -0.12" size="0.06"/>
+      <geom name="head" type="sphere" pos="0 0 0.19" size="0.09"/>
+
+      <body name="abdomen" pos="-0.01 0 -0.26">
+        <joint name="abdomen_z" pos="0 0 0.065" axis="0 0 1" range="-45 45"/>
+        <joint name="abdomen_y" pos="0 0 0.065" axis="0 1 0" range="-75 30"/>
+        <geom name="abdomen" type="capsule" fromto="0 -0.06 0 0 0.06 0" size="0.06"/>
+
+        <body name="pelvis" pos="0 0 -0.165">
+          <joint name="abdomen_x" pos="0 0 0.1" axis="1 0 0" range="-35 35"/>
+          <geom name="pelvis" type="capsule" fromto="-0.02 -0.07 0 -0.02 0.07 0" size="0.09"/>
+
+          <!-- Right leg -->
+          <body name="right_thigh" pos="0 -0.1 -0.04">
+            <joint name="right_hip_x" axis="1 0 0" range="-25 5"/>
+            <joint name="right_hip_z" axis="0 0 1" range="-60 35"/>
+            <joint name="right_hip_y" axis="0 1 0" range="-110 20"/>
+            <geom name="right_thigh" type="capsule" fromto="0 0 0 0 0.01 -0.34" size="0.06"/>
+            <body name="right_shin" pos="0 0.01 -0.403">
+              <joint name="right_knee" pos="0 0 0.02" axis="0 -1 0" range="-160 2"/>
+              <geom name="right_shin" type="capsule" fromto="0 0 0 0 0 -0.37" size="0.049"/>
+              <body name="right_foot" pos="0 0 -0.39">
+                <joint name="right_ankle" axis="0 1 0" range="-50 50"/>
+                <geom name="right_foot" type="capsule" fromto="-0.07 0 -0.1 0.14 0 -0.1" size="0.04"/>
+              </body>
+            </body>
+          </body>
+
+          <!-- Left leg (mirrored axes) -->
+          <body name="left_thigh" pos="0 0.1 -0.04">
+            <joint name="left_hip_x" axis="-1 0 0" range="-25 5"/>
+            <joint name="left_hip_z" axis="0 0 -1" range="-60 35"/>
+            <joint name="left_hip_y" axis="0 1 0" range="-110 20"/>
+            <geom name="left_thigh" type="capsule" fromto="0 0 0 0 -0.01 -0.34" size="0.06"/>
+            <body name="left_shin" pos="0 -0.01 -0.403">
+              <joint name="left_knee" pos="0 0 0.02" axis="0 -1 0" range="-160 2"/>
+              <geom name="left_shin" type="capsule" fromto="0 0 0 0 0 -0.37" size="0.049"/>
+              <body name="left_foot" pos="0 0 -0.39">
+                <joint name="left_ankle" axis="0 1 0" range="-50 50"/>
+                <geom name="left_foot" type="capsule" fromto="-0.07 0 -0.1 0.14 0 -0.1" size="0.04"/>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+
+      <!-- Right arm -->
+      <body name="right_upper_arm" pos="0 -0.17 0.06">
+        <joint name="right_shoulder_x" axis="1 0 0" range="-90 10"/>
+        <joint name="right_shoulder_y" axis="0 1 0" range="-90 90"/>
+        <geom name="right_upper_arm" type="capsule" fromto="0 0 0 0 0 -0.26" size="0.04"/>
+        <body name="right_lower_arm" pos="0 0 -0.28">
+          <joint name="right_elbow" axis="0 -1 0" range="0 150"/>
+          <geom name="right_lower_arm" type="capsule" fromto="0 0 0 0 0 -0.22" size="0.031"/>
+          <geom name="right_hand" type="sphere" pos="0 0 -0.25" size="0.04"/>
+        </body>
+      </body>
+
+      <!-- Left arm (mirrored abduction axis) -->
+      <body name="left_upper_arm" pos="0 0.17 0.06">
+        <joint name="left_shoulder_x" axis="-1 0 0" range="-90 10"/>
+        <joint name="left_shoulder_y" axis="0 1 0" range="-90 90"/>
+        <geom name="left_upper_arm" type="capsule" fromto="0 0 0 0 0 -0.26" size="0.04"/>
+        <body name="left_lower_arm" pos="0 0 -0.28">
+          <joint name="left_elbow" axis="0 -1 0" range="0 150"/>
+          <geom name="left_lower_arm" type="capsule" fromto="0 0 0 0 0 -0.22" size="0.031"/>
+          <geom name="left_hand" type="sphere" pos="0 0 -0.25" size="0.04"/>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+
+  <actuator>
+    <motor name="abdomen_z" joint="abdomen_z" gear="40"/>
+    <motor name="abdomen_y" joint="abdomen_y" gear="40"/>
+    <motor name="abdomen_x" joint="abdomen_x" gear="40"/>
+    <motor name="right_hip_x" joint="right_hip_x" gear="40"/>
+    <motor name="right_hip_z" joint="right_hip_z" gear="40"/>
+    <motor name="right_hip_y" joint="right_hip_y" gear="120"/>
+    <motor name="right_knee" joint="right_knee" gear="80"/>
+    <motor name="right_ankle" joint="right_ankle" gear="25"/>
+    <motor name="left_hip_x" joint="left_hip_x" gear="40"/>
+    <motor name="left_hip_z" joint="left_hip_z" gear="40"/>
+    <motor name="left_hip_y" joint="left_hip_y" gear="120"/>
+    <motor name="left_knee" joint="left_knee" gear="80"/>
+    <motor name="left_ankle" joint="left_ankle" gear="25"/>
+    <motor name="right_shoulder_x" joint="right_shoulder_x" gear="10"/>
+    <motor name="right_shoulder_y" joint="right_shoulder_y" gear="10"/>
+    <motor name="right_elbow" joint="right_elbow" gear="10"/>
+    <motor name="left_shoulder_x" joint="left_shoulder_x" gear="10"/>
+    <motor name="left_shoulder_y" joint="left_shoulder_y" gear="10"/>
+    <motor name="left_elbow" joint="left_elbow" gear="10"/>
+  </actuator>
+</mujoco>

@@ -1,0 +1,23 @@
+# 4-legged walker. Expect forward locomotion after ~3M steps.
+env_id: KoneQuadruped-v0
+env_kwargs: {}
+seed: 0
+n_envs: 16
+total_timesteps: 3000000
+device: cpu
+normalize: {obs: true, reward: true, clip_obs: 10.0}
+eval: {freq: 100000, episodes: 5}
+checkpoint_freq: 500000
+ppo:
+  learning_rate: 0.0003
+  n_steps: 512
+  batch_size: 512
+  n_epochs: 10
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.0
+  policy_kwargs:
+    net_arch: {pi: [256, 256], vf: [256, 256]}
+    activation_fn: tanh
+    log_std_init: -0.5

@@ -1,0 +1,41 @@
+[project]
+name = "kone-sim"
+version = "0.1.0"
+description = "MuJoCo RL training templates (hopper, arm, quadruped, humanoid) with Gymnasium + PPO."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "mujoco>=4.1.0",
+    "gymnasium>=1.4.0",
+    "stable-baselines3>=2.9.2",
+    "torch>=2.15.0",
+    "numpy>=2.0",
+    "pyyaml>=6.0",
+    "tensorboard>=2.18",
+    "imageio[ffmpeg]>=2.36",
+    "tqdm>=4.66",
+    "rich>=13.0",
+]
+
+[project.scripts]
+kone-train = "kone_sim.train:main"
+kone-eval = "kone_sim.evaluate:main"
+
+[dependency-groups]
+dev = ["pytest>=8.3"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["kone_sim"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# A sourced ROS 2 install puts its pytest plugins on PYTHONPATH; they are unrelated and fail to import here.
+addopts = [
+    "-p", "no:launch_testing", "-p", "no:launch_ros", "-p", "no:ament_lint", "-p", "no:ament_flake8",
+    "-p", "no:ament_pep257", "-p", "no:ament_copyright", "-p", "no:ament_xmllint",
+]
+filterwarnings = ["ignore:.*Box observation space (minimum|maximum) value is:UserWarning"]

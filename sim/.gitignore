@@ -1,0 +1,4 @@
+runs/
+videos/
+*.mp4
+.pytest_cache/

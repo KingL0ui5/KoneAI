@@ -1,0 +1,22 @@
+# 4-DoF arm reaching a random 3D target. Converges in ~500k steps.
+env_id: KoneArmReach-v0
+env_kwargs: {}
+seed: 0
+n_envs: 8
+total_timesteps: 500000
+device: cpu
+normalize: {obs: true, reward: true, clip_obs: 10.0}
+eval: {freq: 25000, episodes: 10}
+checkpoint_freq: 100000
+ppo:
+  learning_rate: 0.0003
+  n_steps: 512
+  batch_size: 256
+  n_epochs: 10
+  gamma: 0.98
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.0
+  policy_kwargs:
+    net_arch: {pi: [128, 128], vf: [128, 128]}
+    activation_fn: tanh

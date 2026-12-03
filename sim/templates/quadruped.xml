@@ -1,0 +1,95 @@
+<!--
+  Four-legged walker with 2 DoF per leg (hip yaw + knee pitch).
+  Contract with kone_sim.envs.LocomotionEnv:
+    - root body named "torso" with a free joint
+    - every actuator is normalized to ctrlrange [-1, 1]
+-->
+<mujoco model="quadruped">
+  <compiler angle="degree" autolimits="true"/>
+  <option timestep="0.005" integrator="implicitfast"/>
+
+  <visual>
+    <global offwidth="1280" offheight="720"/>
+    <quality shadowsize="4096"/>
+    <headlight ambient="0.3 0.3 0.3" diffuse="0.6 0.6 0.6" specular="0 0 0"/>
+  </visual>
+
+  <asset>
+    <texture name="skybox" type="skybox" builtin="gradient" rgb1="0.4 0.6 0.8" rgb2="0 0 0" width="512" height="512"/>
+    <texture name="grid" type="2d" builtin="checker" rgb1="0.15 0.2 0.25" rgb2="0.25 0.3 0.35" width="512" height="512" mark="edge" markrgb="0.4 0.45 0.5"/>
+    <material name="grid" texture="grid" texrepeat="1 1" texuniform="true" reflectance="0.15"/>
+    <material name="body" rgba="0.3 0.6 0.85 1"/>
+    <material name="limb" rgba="0.85 0.7 0.3 1"/>
+  </asset>
+
+  <default>
+    <joint armature="1" damping="1"/>
+    <geom contype="1" conaffinity="0" condim="3" friction="1 0.5 0.5" material="limb" density="300"/>
+    <motor ctrlrange="-1 1" gear="100"/>
+    <default class="hip">
+      <joint type="hinge" axis="0 0 1" range="-40 40"/>
+    </default>
+    <default class="knee">
+      <joint type="hinge" range="-40 40"/>
+    </default>
+  </default>
+
+  <worldbody>
+    <light name="sun" pos="0 0 6" dir="0 0 -1" directional="true" castshadow="true"/>
+    <geom name="floor" type="plane" size="0 0 0.05" material="grid" contype="1" conaffinity="1"/>
+
+    <body name="torso" pos="0 0 0.5">
+      <camera name="track" mode="trackcom" pos="0 -3 1.2" xyaxes="1 0 0 0 0.45 0.9"/>
+      <freejoint name="root"/>
+      <geom name="torso_geom" type="sphere" size="0.25" material="body"/>
+
+      <!-- Knee axis is chosen so that a positive angle bends the shin downward. -->
+      <body name="fl_hip" pos="0.18 0.18 0">
+        <joint name="fl_hip" class="hip"/>
+        <geom name="fl_thigh" type="capsule" fromto="0 0 0 0.2 0.2 0" size="0.06"/>
+        <body name="fl_shin" pos="0.2 0.2 0">
+          <joint name="fl_knee" class="knee" axis="-1 1 0"/>
+          <geom name="fl_shin" type="capsule" fromto="0 0 0 0.15 0.15 -0.4" size="0.06"/>
+        </body>
+      </body>
+
+      <body name="fr_hip" pos="0.18 -0.18 0">
+        <joint name="fr_hip" class="hip"/>
+        <geom name="fr_thigh" type="capsule" fromto="0 0 0 0.2 -0.2 0" size="0.06"/>
+        <body name="fr_shin" pos="0.2 -0.2 0">
+          <joint name="fr_knee" class="knee" axis="1 1 0"/>
+          <geom name="fr_shin" type="capsule" fromto="0 0 0 0.15 -0.15 -0.4" size="0.06"/>
+        </body>
+      </body>
+
+      <body name="bl_hip" pos="-0.18 0.18 0">
+        <joint name="bl_hip" class="hip"/>
+        <geom name="bl_thigh" type="capsule" fromto="0 0 0 -0.2 0.2 0" size="0.06"/>
+        <body name="bl_shin" pos="-0.2 0.2 0">
+          <joint name="bl_knee" class="knee" axis="-1 -1 0"/>
+          <geom name="bl_shin" type="capsule" fromto="0 0 0 -0.15 0.15 -0.4" size="0.06"/>
+        </body>
+      </body>
+
+      <body name="br_hip" pos="-0.18 -0.18 0">
+        <joint name="br_hip" class="hip"/>
+        <geom name="br_thigh" type="capsule" fromto="0 0 0 -0.2 -0.2 0" size="0.06"/>
+        <body name="br_shin" pos="-0.2 -0.2 0">
+          <joint name="br_knee" class="knee" axis="1 -1 0"/>
+          <geom name="br_shin" type="capsule" fromto="0 0 0 -0.15 -0.15 -0.4" size="0.06"/>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+
+  <actuator>
+    <motor name="fl_hip" joint="fl_hip"/>
+    <motor name="fl_knee" joint="fl_knee"/>
+    <motor name="fr_hip" joint="fr_hip"/>
+    <motor name="fr_knee" joint="fr_knee"/>
+    <motor name="bl_hip" joint="bl_hip"/>
+    <motor name="bl_knee" joint="bl_knee"/>
+    <motor name="br_hip" joint="br_hip"/>
+    <motor name="br_knee" joint="br_knee"/>
+  </actuator>
+</mujoco>

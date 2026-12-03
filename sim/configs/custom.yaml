@@ -1,0 +1,11 @@
+# Train any legged MJCF dropped into sim/assets/. Contract: a root body named "torso"
+# (or set env_kwargs.root_body) and at least one actuator with ctrlrange [-1, 1].
+env_id: KoneLocomotion-v0
+env_kwargs:
+  xml_file: my_robot.xml          # resolved against CWD, templates/, then assets/
+  root_body: torso
+  healthy_z_range: [0.2, 2.0]
+  frame_skip: 5
+seed: 0
+n_envs: 8
+total_timesteps: 2000000

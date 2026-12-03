@@ -1,0 +1,73 @@
+<!--
+  4-DoF arm on a pedestal that reaches a randomly placed target.
+  Contract with kone_sim.envs.ReachEnv:
+    - site "fingertip" at the end effector
+    - mocap body "target" (moved by the env on reset)
+    - body "shoulder" marks the centre of the reachable workspace
+    - every actuator is normalized to ctrlrange [-1, 1]
+  Links use gravcomp="1" so the policy does not have to fight gravity.
+-->
+<mujoco model="arm">
+  <compiler angle="degree" autolimits="true"/>
+  <option timestep="0.005" integrator="implicitfast"/>
+
+  <visual>
+    <global offwidth="1280" offheight="720"/>
+    <quality shadowsize="4096"/>
+    <headlight ambient="0.3 0.3 0.3" diffuse="0.6 0.6 0.6" specular="0 0 0"/>
+  </visual>
+
+  <asset>
+    <texture name="skybox" type="skybox" builtin="gradient" rgb1="0.4 0.6 0.8" rgb2="0 0 0" width="512" height="512"/>
+    <texture name="grid" type="2d" builtin="checker" rgb1="0.15 0.2 0.25" rgb2="0.25 0.3 0.35" width="512" height="512" mark="edge" markrgb="0.4 0.45 0.5"/>
+    <material name="grid" texture="grid" texrepeat="1 1" texuniform="true" reflectance="0.15"/>
+    <material name="link" rgba="0.8 0.8 0.85 1"/>
+    <material name="joint" rgba="0.25 0.25 0.3 1"/>
+  </asset>
+
+  <default>
+    <joint type="hinge" armature="0.05" damping="0.5"/>
+    <geom contype="1" conaffinity="0" condim="3" material="link" density="1000"/>
+    <motor ctrlrange="-1 1" gear="10"/>
+  </default>
+
+  <worldbody>
+    <light name="sun" pos="0 0 4" dir="0 0 -1" directional="true" castshadow="true"/>
+    <geom name="floor" type="plane" size="0 0 0.05" material="grid" contype="1" conaffinity="1"/>
+    <camera name="overview" pos="1.4 -1.4 1.2" xyaxes="0.707 0.707 0 -0.35 0.35 0.87"/>
+
+    <geom name="pedestal" type="cylinder" pos="0 0 0.05" size="0.08 0.05" material="joint" contype="0"/>
+
+    <body name="base" pos="0 0 0.1" gravcomp="1">
+      <joint name="shoulder_yaw" axis="0 0 1" limited="false"/>
+      <geom name="base_link" type="capsule" fromto="0 0 0 0 0 0.2" size="0.04" material="joint"/>
+
+      <body name="shoulder" pos="0 0 0.2" gravcomp="1">
+        <joint name="shoulder_pitch" axis="0 1 0" range="-100 100"/>
+        <geom name="upper_arm" type="capsule" fromto="0 0 0 0 0 0.3" size="0.03"/>
+
+        <body name="forearm" pos="0 0 0.3" gravcomp="1">
+          <joint name="elbow" axis="0 1 0" range="-150 150"/>
+          <geom name="forearm" type="capsule" fromto="0 0 0 0 0 0.25" size="0.025"/>
+
+          <body name="hand" pos="0 0 0.25" gravcomp="1">
+            <joint name="wrist" axis="0 1 0" range="-120 120"/>
+            <geom name="hand" type="capsule" fromto="0 0 0 0 0 0.08" size="0.02" material="joint"/>
+            <site name="fingertip" pos="0 0 0.1" size="0.015" rgba="0.2 0.9 0.3 1"/>
+          </body>
+        </body>
+      </body>
+    </body>
+
+    <body name="target" mocap="true" pos="0.4 0 0.4">
+      <geom name="target" type="sphere" size="0.03" rgba="0.9 0.2 0.2 0.8" contype="0" conaffinity="0"/>
+    </body>
+  </worldbody>
+
+  <actuator>
+    <motor name="shoulder_yaw" joint="shoulder_yaw"/>
+    <motor name="shoulder_pitch" joint="shoulder_pitch"/>
+    <motor name="elbow" joint="elbow"/>
+    <motor name="wrist" joint="wrist" gear="4"/>
+  </actuator>
+</mujoco>
