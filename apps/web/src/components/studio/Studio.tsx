@@ -325,11 +325,15 @@ export default function Studio({ simId, initialStage = "environment", initialPro
       setMessages(history);
       setChatBusy(true);
       try {
-        const out = await api.briefChat(brief, history);
+        const out = await api.briefChat(brief, history, scene?.scene_id);
         setMessages([...history, { role: "assistant", content: out.reply, changed: out.changed }]);
         if (out.changed) {
           setBrief(out.brief);
           if (out.brief.items.some((i) => i.accepted)) await build(out.brief);
+        } else if (out.scene) {
+          // The chat put labware on the bench: keep what was dragged, as changeLabware does.
+          const poses = moved.current ? viewport.current?.layout() : undefined;
+          open(poses && Object.keys(poses).length ? await api.saveLayout(out.scene.scene.scene_id, poses) : out.scene);
         }
       } catch (e) {
         setMessages([...history, { role: "assistant", content: `Something went wrong: ${e instanceof Error ? e.message : e}` }]);

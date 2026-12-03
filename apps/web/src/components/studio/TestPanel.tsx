@@ -82,6 +82,7 @@ export default function TestPanel({ sceneId, brief, report, live, onRetrain, onN
   const [feedback, setFeedback] = useState("");
   const [busy, setBusy] = useState<"suggest" | "retrain" | null>(null);
   const [error, setError] = useState("");
+  const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
     setCases(loadCases(sceneId));
@@ -121,19 +122,24 @@ export default function TestPanel({ sceneId, brief, report, live, onRetrain, onN
   const passed = !!report && !report.error && report.overall_pass;
 
   return (
-    <aside className="absolute bottom-3 right-3 top-3 flex w-[340px] flex-col overflow-hidden rounded-[6px] bg-white/95 shadow-[0_0_0_1px_rgb(12_33_38/0.08)] backdrop-blur">
+    <aside className={`absolute right-3 top-3 flex w-[340px] flex-col overflow-hidden rounded-[6px] bg-white/95 shadow-[0_0_0_1px_rgb(12_33_38/0.08)] backdrop-blur ${collapsed ? "" : "bottom-3"}`}>
       <header className="px-4 pb-3 pt-3.5">
-        <span className="label text-[10px] text-accent">Inference</span>
+        <div className="flex items-center justify-between">
+          <span className="label text-[10px] text-accent">Inference</span>
+          <button type="button" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed} className="label text-[9px] text-neutral-400 hover:text-ink">
+            {collapsed ? "Show" : "Hide"}
+          </button>
+        </div>
         <p className="mt-1 text-[15px] tracking-tight text-ink" aria-live="polite">
           {live ? `${live.items_packed} of ${live.items_total} moved · ${words(live.phase)}` : "Connecting…"}
         </p>
-        {live && brainLabel(live) && (
+        {!collapsed && live && brainLabel(live) && (
           <p className={`mt-1 font-mono text-[10px] ${live.controller === "learned_policy_v1" ? "text-accent" : "text-neutral-500"}`}>{brainLabel(live)}</p>
         )}
-        <p className={`mt-1 ${muted}`}>Drag an item away or drop new ones in to see how the robot copes.</p>
+        {!collapsed && <p className={`mt-1 ${muted}`}>Drag an item away or drop new ones in to see how the robot copes.</p>}
       </header>
-      <LoopBar round={round} />
-      <div className="flex-1 overflow-y-auto">
+      {!collapsed && <LoopBar round={round} />}
+      <div className={collapsed ? "hidden" : "flex-1 overflow-y-auto"}>
         {brief && (
           <>
             <Section title="Your scenarios">
@@ -205,7 +211,7 @@ export default function TestPanel({ sceneId, brief, report, live, onRetrain, onN
           </>
         )}
       </div>
-      <footer className="flex justify-end border-t border-line px-4 py-3">
+      <footer className={collapsed ? "hidden" : "flex justify-end border-t border-line px-4 py-3"}>
         <Button onClick={onNext}>Summary</Button>
       </footer>
     </aside>

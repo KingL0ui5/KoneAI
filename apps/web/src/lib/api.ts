@@ -127,7 +127,8 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 export const api = {
   config: () => call<Config>("/api/config"),
   brief: (prompt: string) => call<Brief>("/api/brief", { prompt }),
-  briefChat: (brief: Brief, messages: ChatMessage[]) => call<{ reply: string; changed: boolean; brief: Brief }>("/api/brief/chat", { brief, messages }),
+  briefChat: (brief: Brief, messages: ChatMessage[], scene_id?: string) =>
+    call<{ reply: string; changed: boolean; brief: Brief; scene?: SceneBundle }>("/api/brief/chat", { brief, messages, scene_id }),
   buildScene: (brief: Brief, scene_id: string, prompt?: string) => call<SceneBundle>("/api/scene", { brief, scene_id, prompt }),
   scene: (scene_id: string) => call<SceneBundle>(`/api/scene/${scene_id}`),
   saveLayout: (scene_id: string, poses: Record<string, Pose>) => call<SceneBundle>(`/api/scene/${scene_id}/layout`, { poses }),

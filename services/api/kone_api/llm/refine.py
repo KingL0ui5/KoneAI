@@ -20,4 +20,5 @@ async def refine_brief(brief: dict, messages: list[dict]) -> dict:
         convo.pop(0)
     out = await anthropic.tool_call(REFINE_SYSTEM + "\n\nCurrent brief:\n" + json.dumps(current), convo, REFINE_TOOL)
     new = finish_brief({**out["brief"], "task": brief.get("task")} if brief.get("task") else out["brief"], "claude")
-    return {"reply": out["reply"], "changed": bool(out.get("changed", True)), "brief": new}
+    queries = [q for q in out.get("add_labware") or [] if isinstance(q, str) and q.strip()][:3]
+    return {"reply": out["reply"], "changed": bool(out.get("changed", True)), "brief": new, "add_labware": queries}

@@ -10,12 +10,13 @@ type Props = { messages: ChatMessage[]; busy: boolean; ready: boolean; model: st
 export default function ChatPanel({ messages, busy, ready, model, onSend }: Props) {
   const [input, setInput] = useState("");
   const [open, setOpen] = useState(false);
+  const [hidden, setHidden] = useState(false);
   const list = useRef<HTMLDivElement>(null);
-  const shown = open ? messages : messages.slice(-2);
+  const shown = hidden ? [] : open ? messages : messages.slice(-2);
 
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" });
-  }, [messages.length, busy, open]);
+  }, [messages.length, busy, open, hidden]);
 
   const send = (text = input) => {
     if (!text.trim() || busy) return;
@@ -25,9 +26,14 @@ export default function ChatPanel({ messages, busy, ready, model, onSend }: Prop
 
   return (
     <div className="w-full max-w-[720px]">
-      {(shown.length > 0 || busy) && (
+      {(messages.length > 0 || busy) && (
         <div ref={list} className="mb-2 max-h-[40vh] space-y-1.5 overflow-y-auto px-1">
-          {messages.length > 2 && (
+          {messages.length > 0 && (
+            <button type="button" onClick={() => setHidden(!hidden)} aria-expanded={!hidden} className="label mx-auto block rounded-[3px] bg-white/80 px-2 py-1 text-[9px] text-ink/50 backdrop-blur hover:text-ink">
+              {hidden ? `Show chat (${messages.length})` : "Hide chat"}
+            </button>
+          )}
+          {!hidden && messages.length > 2 && (
             <button onClick={() => setOpen(!open)} className="label mx-auto block rounded-[3px] bg-white/80 px-2 py-1 text-[9px] text-ink/50 backdrop-blur hover:text-ink">
               {open ? "Hide earlier messages" : `Show ${messages.length - 2} earlier`}
             </button>
