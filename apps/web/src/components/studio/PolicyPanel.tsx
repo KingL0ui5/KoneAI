@@ -17,6 +17,7 @@ export default function PolicyPanel({ sceneId, onError, onPractice }: { sceneId:
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [noVideo, setNoVideo] = useState(false); // the stream could not be played: show nothing in its place
 
   const guard = useCallback(
     async (work: () => Promise<void>) => {
@@ -79,9 +80,7 @@ export default function PolicyPanel({ sceneId, onError, onPractice }: { sceneId:
 
   return (
     <Card tag="Your robot's brain" title={title} aside={aside}>
-      {playUrl ? (
-        <img src={playUrl} alt="Your robot's brain picking and placing in your scene" className="mt-3 w-full rounded-[3px] bg-ink/[0.04]" />
-      ) : null}
+      {playUrl && !noVideo ? <img src={playUrl} alt="" onError={() => setNoVideo(true)} className="mt-3 w-full rounded-[3px] bg-ink/[0.04]" /> : null}
       <Note>
         Your robot's brain picking up and placing your items in your own scene{run.scene_revision ? ` (layout version ${run.scene_revision})` : ""}. Rendered on the GPU machine and streamed as video, so your
         computer does no simulation.
