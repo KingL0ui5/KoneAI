@@ -80,7 +80,8 @@ async def start(body: dict):
         scene = scenes.get(scene_id or "")
         if not scene:
             raise HTTPException(404 if scene_id else 400, "unknown scene" if scene_id else "scene_id is required")
-        scene = _practice_scene(scene, briefs.get(scene_id) or {})
+        if config.GPU_PROVIDER == "local":  # no CUDA here: the protocol task cannot train, so practise pick-and-place
+            scene = _practice_scene(scene, briefs.get(scene_id) or {})
     try:
         rec = training.start(preset=preset, config_overrides=overrides, scene_id=scene_id, scene=scene)
     except training.TrainingError as e:

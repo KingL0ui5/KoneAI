@@ -17,7 +17,7 @@ from kone_api.llm.generate import finish_brief
 from kone_api.jobs import orders
 from kone_api.store import briefs, now, reports, save, scenes, store
 from kone_api import labware
-from kone_sim.scene import ACTUATOR, ARM_ASSET, add_labware, apply_layout, brief_to_scene, max_reach, mjcf_sha256, remove_labware
+from kone_sim.scene import bench_only, ACTUATOR, ARM_ASSET, add_labware, apply_layout, brief_to_scene, max_reach, mjcf_sha256, remove_labware
 
 router = APIRouter(prefix="/api")
 _validating: dict[str, asyncio.Task] = {}
@@ -70,8 +70,8 @@ async def make_scene(body: dict):
     if not re.fullmatch(r"[A-Za-z0-9_-]{4,40}", scene_id):
         raise HTTPException(422, "bad scene id")
     old = scenes.get(scene_id)
-    # The bench keeps the task the robot practises and is tested on: the tote, the carton and the items to move.
-    scene = brief_to_scene(brief, scene_id=scene_id, revision=old["revision"] + 1 if old else 1)
+    # No packing task on the bench: the tote, the carton and the items to pack are left out.
+    scene = bench_only(brief_to_scene(brief, scene_id=scene_id, revision=old["revision"] + 1 if old else 1))
     # The bench starts with the apparatus the job needs: labware already on it is kept across a rebuild; otherwise
     # the items in the brief and the pieces the described method implies are stood on the bench at their standard
     # sizes (a web-sourced size can replace one). The arm for the job is decided in the same step.
