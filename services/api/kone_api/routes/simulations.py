@@ -10,6 +10,7 @@ import uuid
 import httpx
 from fastapi import APIRouter, HTTPException
 
+import kone_sim.scene
 from kone_api import config, sim_client
 from kone_api.llm.generate import finish_brief
 from kone_api.jobs import orders
@@ -18,6 +19,12 @@ from kone_sim.scene import ACTUATOR, ARM_ASSET, apply_layout, brief_to_scene, ma
 
 router = APIRouter(prefix="/api")
 _validating: dict[str, asyncio.Task] = {}
+DEFAULT_ROBOT = "robotstudio_so101"  # the built-in arm; scene["robot"]["model"] is absent when it is selected
+
+
+def supported_robots() -> list[str]:
+    """The arms the sim can run right now. Asked on every request, so a sim without the swap still works."""
+    return list(getattr(kone_sim.scene, "supported_robots", lambda: [DEFAULT_ROBOT])())
 
 
 def get_scene(scene_id: str) -> dict:
@@ -28,10 +35,17 @@ def get_scene(scene_id: str) -> dict:
 
 
 def _robot_card(scene: dict) -> dict:
-    p = scene["robot"]["params"]
-    return {"params": p, "reason": scene["robot"]["params_reason"], "reach_m": round(max_reach(p), 3),
-            "actuator": {"id": "sts3215_v1", **ACTUATOR},
+    """Link lengths and reach describe the built-in arm; for another model they are what the brief would have got."""
+    robot = scene["robot"]
+    p = robot.get("params") or {k: v["value"] for k, v in ARM_ASSET["params"].items()}
+    return {"model": robot.get("model") or DEFAULT_ROBOT, "params": p, "reason": robot.get("params_reason", ""),
+            "reach_m": round(max_reach(p), 3), "actuator": {"id": "sts3215_v1", **ACTUATOR},
             "presets": ARM_ASSET["params"]}
+
+
+@router.get("/robots")
+async def list_robots():
+    return {"robots": supported_robots(), "default": DEFAULT_ROBOT}
 
 
 @router.post("/scene")
@@ -64,6 +78,25 @@ async def save_layout(scene_id: str, body: dict):
         scene = apply_layout(old, body.get("poses") or {})
     except (KeyError, TypeError, ValueError) as e:
         raise HTTPException(422, f"bad layout: {e}") from e
+    scene["revision"] = old["revision"] + 1
+    scenes[scene_id] = scene
+    save()
+    return {"scene": scene, "brief": briefs.get(scene_id), "robot_card": _robot_card(scene)}
+
+
+@router.post("/scene/{scene_id}/robot")
+async def set_robot(scene_id: str, body: dict):
+    """Swap the arm. Like a moved layout, the new arm is a new revision with its own tests (reports go by MJCF hash)."""
+    old, robot_id = get_scene(scene_id), body.get("robot_id")
+    if not isinstance(robot_id, str) or robot_id not in supported_robots():
+        raise HTTPException(422, "This robot is not available in the simulation yet.")
+    if (old["robot"].get("model") or DEFAULT_ROBOT) == robot_id:
+        return {"scene": old, "brief": briefs.get(scene_id), "robot_card": _robot_card(old)}
+    scene = json.loads(json.dumps(old))
+    if robot_id == DEFAULT_ROBOT:
+        scene["robot"].pop("model", None)
+    else:
+        scene["robot"]["model"] = robot_id
     scene["revision"] = old["revision"] + 1
     scenes[scene_id] = scene
     save()

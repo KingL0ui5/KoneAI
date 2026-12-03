@@ -13,7 +13,8 @@ export type Item = {
 };
 export type Brief = { schema: string; floor_area_m2: number; aisles: number; shelf_rows_per_aisle: number; items: Item[]; assumptions: string[]; source: string };
 export type Scenery = { floor_size_m: [number, number]; aisles: number; shelf_rows_per_aisle: number };
-export type Scene = { scene_id: string; revision: number; scenery: Scenery };
+/** `robot.model` is the id of the selected arm; absent means the built-in one ("robotstudio_so101"). */
+export type Scene = { scene_id: string; revision: number; scenery: Scenery; robot?: { model?: string } };
 export type RobotCard = { params: { upper_arm_length: number; forearm_length: number }; reason: string; reach_m: number };
 export type SceneBundle = { scene: Scene; brief: Brief | null; robot_card: RobotCard };
 export type SessionMode = "edit" | "live";
@@ -70,6 +71,8 @@ export const api = {
   buildScene: (brief: Brief, scene_id: string) => call<SceneBundle>("/api/scene", { brief, scene_id }),
   scene: (scene_id: string) => call<SceneBundle>(`/api/scene/${scene_id}`),
   saveLayout: (scene_id: string, poses: Record<string, Pose>) => call<SceneBundle>(`/api/scene/${scene_id}/layout`, { poses }),
+  robots: () => call<{ robots: string[]; default: string }>("/api/robots"),
+  setRobot: (scene_id: string, robot_id: string) => call<SceneBundle>(`/api/scene/${scene_id}/robot`, { robot_id }),
   feedback: (scene_id: string, text: string) => call<{ saved: number }>(`/api/scene/${scene_id}/feedback`, { text }),
   session: (scene_id: string, mode: SessionMode) => call<Session>("/api/session", { scene_id, mode }),
   validate: (scene_id: string) => call<{ status: "running" | "done"; report: Report | null }>("/api/validate", { scene_id }),

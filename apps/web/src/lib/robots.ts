@@ -12,7 +12,7 @@ export type Robot = {
   menagerie_url: string;
   /** Licence of that model in Menagerie. */
   license: string;
-  /** True for the arm the simulation can run today. */
+  /** True for the built-in default arm. Which arms the simulation can run right now comes from `GET /api/robots`. */
   in_sim: boolean;
 };
 
