@@ -1,0 +1,411 @@
+"""Live packing-station simulation: MuJoCo physics + the scripted pick-and-place controller ("motion planner").
+
+The controller re-plans from every item's current pose at each 50 Hz control step, so it reacts to drags, pushes
+and spawned items. Grasping uses a weld constraint that switches on when the closed gripper is on the item
+("grasp assist"): the arm carries the real payload, but finger-object friction is NOT simulated.
+"""
+
+from __future__ import annotations
+
+import copy
+import math
+
+import mujoco
+import numpy as np
+
+from kone_sim.scene import JOINT_RANGE, TABLE_Z, arm_feasible, arm_ik, check_item, item_object, scene_to_mjcf
+
+CONTROL_HZ = 50
+OPEN, CLOSED = 0.9, 0.0  # gripper joint targets
+JOINTS = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper")
+_CLIP_SCALES = sorted(np.linspace(0.3, 2.0, 69), key=lambda k: abs(k - 1.0))
+_Q_LO = np.array([lo for lo, _ in JOINT_RANGE.values()]) + 0.03
+_Q_HI = np.array([hi for _, hi in JOINT_RANGE.values()]) - 0.03
+_GEOM_TYPES = {0: "plane", 2: "sphere", 3: "capsule", 5: "cylinder", 6: "box"}
+
+
+def _yaw(q) -> float:
+    w, x, y, z = q
+    return math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
+
+
+def _wrap(a: float, period: float = 2 * math.pi) -> float:
+    return (a + period / 2) % period - period / 2
+
+
+class StationSim:
+    def __init__(self, scene: dict, session_id: str = "local", seed: int = 0):
+        self.scene = copy.deepcopy(scene)
+        self.session_id = session_id
+        self.rng = np.random.default_rng(seed)
+        self.pushes: list[tuple[int, np.ndarray, float]] = []
+        self.manifest_revision = 0
+        self._build()
+
+    # ------------------------------------------------------------------ model
+    def _build(self, keep_robot: dict | None = None) -> None:
+        self.model = mujoco.MjModel.from_xml_string(scene_to_mjcf(self.scene))
+        self.data = mujoco.MjData(self.model)
+        m = self.model
+        self.rn = self.scene["robot"]["instance_id"]
+        p = self.scene["robot"]["params"]
+        self.l1, self.l2 = p["upper_arm_length"], p["forearm_length"]
+        self.base = np.array(self.scene["robot"]["base_pose"]["pos"], dtype=float)
+        self.site = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_SITE, f"{self.rn}/gripperframe")
+        self.grip_body = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, f"{self.rn}/gripper")
+        self.jadr = [m.jnt_qposadr[mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, f"{self.rn}/{j}")] for j in JOINTS]
+        self.items: dict[str, dict] = {}
+        for o in self.scene["objects"]:
+            n = o["instance_id"]
+            bid = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, n)
+            if o["asset_id"].startswith("item_"):
+                jid = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, f"{n}/free")
+                self.items[n] = {"body": bid, "qadr": m.jnt_qposadr[jid], "vadr": m.jnt_dofadr[jid],
+                                 "eq": mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_EQUALITY, f"grasp/{n}"),
+                                 "h": o["params"]["size"][2], "size": o["params"]["size"]}
+            elif o["asset_id"].startswith("shipping_carton"):
+                jid = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, f"{n}/free")
+                self.carton = {"name": n, "body": bid, "qadr": m.jnt_qposadr[jid], "vadr": m.jnt_dofadr[jid],
+                               "size": o["params"]["size"], "wall": o["params"]["wall"]}
+        self.free = {**self.items, self.carton["name"]: self.carton}
+        if keep_robot:
+            for a, v in zip(self.jadr, keep_robot["q"]):
+                self.data.qpos[a] = v
+            self.data.ctrl[:] = keep_robot["ctrl"]
+        else:
+            self.data.ctrl[:] = self.ik(np.array([0.18, 0.0, TABLE_Z + 0.16]), 0.0, OPEN)
+            for a, v in zip(self.jadr, self.data.ctrl):
+                self.data.qpos[a] = v
+        if not keep_robot:  # let the items come to rest in the tote before the robot starts
+            mujoco.mj_step(m, self.data, nstep=int(1.2 / m.opt.timestep))
+            self.data.time = 0.0
+        mujoco.mj_forward(m, self.data)
+        self.sp = self.data.site_xpos[self.site].copy()
+        self.phase, self.target, self.held = "approach", None, None
+        self.phase_t = self.data.time
+        self.roll, self.grip, self.rel_yaw = 0.0, OPEN, 0.0
+        self.skip: dict[str, float] = {}
+        self.manifest_revision += 1
+
+    def manifest(self) -> dict:
+        m = self.model
+        bodies: dict[str, list] = {}
+        for g in range(m.ngeom):
+            t = _GEOM_TYPES.get(int(m.geom_type[g]))
+            if t is None or t == "plane":
+                continue
+            name = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, m.geom_bodyid[g]) or "world"
+            bodies.setdefault(name, []).append({"type": t, "size": [round(float(x), 5) for x in m.geom_size[g]],
+                                                "pos": [round(float(x), 5) for x in m.geom_pos[g]],
+                                                "quat": [round(float(x), 5) for x in m.geom_quat[g]],
+                                                "rgba": [round(float(x), 3) for x in m.geom_rgba[g]]})
+        return {"schema": "sim_manifest/v1", "session_id": self.session_id, "revision": self.manifest_revision,
+                "bodies": bodies, "draggable": list(self.free), "control_hz": CONTROL_HZ,
+                "controller": "scripted_motion_planner_v1", "grasp_assist": True,
+                "spawnable": [i["item_id"] for i in self.scene.get("items", []) if i.get("accepted")]}
+
+    # ------------------------------------------------------------------ kinematics
+    def ik(self, tcp_world: np.ndarray, roll: float, grip: float) -> np.ndarray:
+        """Joint targets for a tool point in the world frame, tool pointing straight down."""
+        q = np.array([*arm_ik(self.l1, self.l2, *(tcp_world - self.base)), roll, grip])
+        return np.clip(q, _Q_LO, _Q_HI)  # never command a joint against its end stop
+
+    def tcp(self) -> np.ndarray:
+        return self.data.site_xpos[self.site]
+
+    def item_pos(self, n: str) -> np.ndarray:
+        return self.data.xpos[self.items[n]["body"]]
+
+    def carton_pos(self) -> np.ndarray:
+        return self.data.xpos[self.carton["body"]]
+
+    def reachable(self, pos) -> bool:
+        """Can the tool get down to an object lying at ``pos``?"""
+        x, y, z = np.asarray(pos) - self.base
+        return math.hypot(x, y) > 0.07 and arm_feasible(self.l1, self.l2, x, y, max(z, 0.0) + 0.01)
+
+    def is_packed(self, n: str) -> bool:
+        if self.held == n:
+            return False
+        d = self.item_pos(n) - self.carton_pos()
+        sx, sy = self.carton["size"]
+        return abs(d[0]) < sx / 2 and abs(d[1]) < sy / 2 and -0.01 < d[2] < self.carton["wall"] + 0.12
+
+    # ------------------------------------------------------------------ grasp assist
+    def _attach(self, n: str) -> None:
+        it = self.items[n]
+        d, eq = self.data, it["eq"]
+        gp, gq = d.xpos[self.grip_body], d.xquat[self.grip_body]
+        neg = np.zeros(4)
+        mujoco.mju_negQuat(neg, gq)
+        rel_p, rel_q = np.zeros(3), np.zeros(4)
+        mujoco.mju_rotVecQuat(rel_p, d.xpos[it["body"]] - gp, neg)
+        mujoco.mju_mulQuat(rel_q, neg, d.xquat[it["body"]])
+        self.model.eq_data[eq, 0:3] = 0
+        self.model.eq_data[eq, 3:6] = rel_p
+        self.model.eq_data[eq, 6:10] = rel_q
+        self.model.eq_data[eq, 10] = 1.0
+        d.eq_active[eq] = 1
+        self.held = n
+        self.grasp_z = float(self.tcp()[2])
+        pan = d.qpos[self.jadr[0]]
+        self.rel_yaw = _yaw(d.xquat[it["body"]]) - (pan - d.qpos[self.jadr[4]])
+
+    def _detach(self) -> None:
+        if self.held:
+            self.data.eq_active[self.items[self.held]["eq"]] = 0
+        self.held = None
+
+    # ------------------------------------------------------------------ controller
+    def _set_phase(self, phase: str) -> None:
+        self.phase, self.phase_t = phase, self.data.time
+
+    def _pick_target(self) -> str | None:
+        now = self.data.time
+        cands = [n for n in self.items if not self.is_packed(n) and self.skip.get(n, 0) < now
+                 and self.reachable(self.item_pos(n)) and self.item_pos(n)[2] > TABLE_Z - 0.05
+                 and np.linalg.norm(self.data.qvel[self.items[n]["vadr"]:self.items[n]["vadr"] + 3]) < 0.08]  # at rest
+        if not cands:
+            return None
+        return max(cands, key=lambda n: self.item_pos(n)[2])  # top of the pile first
+
+    def _reach_clip(self, p: np.ndarray) -> np.ndarray:
+        """Nearest point at the same height, moved radially in or out from the base, that the arm can reach with
+        the tool pointing down (far goals are out of reach; high goals close to the base exceed the wrist range)."""
+        d = p[:2] - self.base[:2]
+        for k in _CLIP_SCALES:
+            q = np.array([*(self.base[:2] + d * k), p[2]])
+            if arm_feasible(self.l1, self.l2, *(q - self.base)):
+                return q
+        return p
+
+    def _move_sp(self, goal: np.ndarray, speed: float = 0.45) -> float:
+        goal = self._reach_clip(goal)
+        step = goal - self.sp
+        dist = float(np.linalg.norm(step))
+        lim = speed / CONTROL_HZ
+        self.sp = self._reach_clip(goal.copy() if dist <= lim else self.sp + step * lim / dist)  # stay reachable on the way
+        return float(np.linalg.norm(self.tcp() - goal))
+
+    def control(self) -> None:
+        t = self.data.time
+        elapsed = t - self.phase_t
+        transport_z = None
+        if self.held:
+            clear = max([max(self.carton_pos()[2], TABLE_Z) + self.carton["wall"]]
+                        + [self.item_pos(n)[2] + self.items[n]["h"] / 2 + 0.01 for n in self.packed()])
+            transport_z = max(clear + self.items[self.held]["h"] + 0.07, self.grasp_z + 0.05)
+        if self.phase in ("approach", "descend", "grasp"):
+            if self.target is None or self.target not in self.items or self.is_packed(self.target) \
+                    or not self.reachable(self.item_pos(self.target)):
+                self.target = self._pick_target()
+                self._set_phase("approach")
+            if self.target is None:
+                self.grip = OPEN
+                self._move_sp(self.base + np.array([0.18, 0.0, 0.16]))
+            else:
+                ip = self.item_pos(self.target)
+                top = ip[2] + self.items[self.target]["h"] / 2
+                self.grip = OPEN if self.phase != "grasp" else CLOSED
+                self.roll = 0.0
+                if self.phase == "approach":
+                    err = self._move_sp(np.array([ip[0], ip[1], top + 0.07]))
+                    if err < 0.015:
+                        self.descend_xy = ip[:2].copy()
+                        self._set_phase("descend")
+                elif self.phase == "descend":
+                    err = self._move_sp(np.array([ip[0], ip[1], top + 0.004]), speed=0.25)
+                    if np.linalg.norm(ip[:2] - self.descend_xy) > 0.03:  # the item was moved under us
+                        self._set_phase("approach")
+                    elif err < 0.012:
+                        self._set_phase("grasp")
+                elif elapsed > 0.25:
+                    if np.linalg.norm(self.tcp()[:2] - ip[:2]) < 0.025 and abs(self.tcp()[2] - top) < 0.03:
+                        self._attach(self.target)
+                        self._set_phase("lift")
+                    else:
+                        self._set_phase("approach")
+                if elapsed > 8.0:  # stuck: try something else for a while
+                    self.skip[self.target] = t + 4.0
+                    self.target = None
+                    self._set_phase("approach")
+        elif self.held is None and self.phase in ("lift", "transport", "lower"):
+            self._set_phase("approach")  # item was taken out of the gripper
+        elif self.phase == "lift":
+            if self._move_sp(np.array([self.sp[0], self.sp[1], transport_z])) < 0.02 or elapsed > 3.0:
+                self._set_phase("transport")
+        elif self.phase in ("transport", "lower"):
+            cp = self.carton_pos()
+            pan = math.atan2(cp[1] - self.base[1], cp[0] - self.base[0])
+            want = _yaw(self.data.xquat[self.carton["body"]])
+            self.roll = float(np.clip(_wrap(pan - (want - self.rel_yaw), math.pi), -2.7, 2.7))
+            if not self.reachable(cp):
+                self.phase_t = t
+                self._move_sp(np.array([self.sp[0], self.sp[1], transport_z]))  # wait for the carton to come back
+            elif self.phase == "transport":
+                if self._move_sp(np.array([cp[0], cp[1], transport_z])) < 0.015:
+                    self.lower_xy = cp[:2].copy()
+                    self._set_phase("lower")
+            else:
+                goal = np.array([cp[0], cp[1], cp[2] + 0.012 + self.items[self.held]["h"] + 0.012 * len(self.packed())])
+                if np.linalg.norm(cp[:2] - self.lower_xy) > 0.03:  # the carton was moved under us
+                    self._set_phase("transport")
+                elif self._move_sp(goal, speed=0.2) < 0.015 or elapsed > 2.5 or self._held_touching():
+                    self._set_phase("release")
+            if elapsed > 10.0:
+                self._set_phase("release")
+        elif self.phase == "release":
+            self.grip = OPEN
+            self._detach()
+            if elapsed > 0.25:
+                self._set_phase("retreat")
+        elif self.phase == "retreat":
+            self.roll = 0.0
+            if self._move_sp(np.array([self.sp[0], self.sp[1], TABLE_Z + 0.16])) < 0.03 or elapsed > 1.5:
+                self.target = None
+                self._set_phase("approach")
+        self.data.ctrl[:] = self.ik(self.sp, self.roll, self.grip)
+
+    def _held_touching(self) -> bool:
+        b = self.items[self.held]["body"]
+        return any(c.dist < 0.001 and b in (self.model.geom_bodyid[c.geom1], self.model.geom_bodyid[c.geom2])
+                   for c in self.data.contact[:self.data.ncon])
+
+    def packed(self) -> list[str]:
+        return [n for n in self.items if self.is_packed(n)]
+
+    def step(self) -> None:
+        """One 50 Hz control step."""
+        self.control()
+        self.data.xfrc_applied[:] = 0
+        self.pushes = [p for p in self.pushes if p[2] > self.data.time]
+        for bid, force, _ in self.pushes:
+            self.data.xfrc_applied[bid, :3] += force
+        mujoco.mj_step(self.model, self.data, nstep=int(round(1 / (CONTROL_HZ * self.model.opt.timestep))))
+
+    # ------------------------------------------------------------------ contracts
+    def state(self) -> dict:
+        d, m = self.data, self.model
+        bodies = {}
+        for b in range(1, m.nbody):
+            name = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, b)
+            bodies[name] = {"pos": [round(float(x), 4) for x in d.xpos[b]], "quat": [round(float(x), 4) for x in d.xquat[b]]}
+        if self.held and self.phase == "transport" and not self.reachable(self.carton_pos()):
+            return self._state("waiting_for_carton", bodies)
+        phase = "idle" if (self.target is None and self.held is None and self.phase == "approach") else self.phase
+        if phase == "idle" and len(self.packed()) < len(self.items):
+            phase = "item_out_of_reach"
+        return self._state(phase, bodies)
+
+    def _state(self, phase: str, bodies: dict) -> dict:
+        d = self.data
+        return {"schema": "sim_state/v1", "session_id": self.session_id, "t": round(float(d.time), 3), "bodies": bodies,
+                "status": {"phase": phase, "items_packed": len(self.packed()), "items_total": len(self.items),
+                           "target": self.target, "held": self.held, "manifest_revision": self.manifest_revision}}
+
+    def apply_input(self, msg: dict) -> None:
+        for ev in msg.get("events", []):
+            kind, body = ev.get("type"), ev.get("body")
+            if kind == "drag" and body in self.free:
+                f = self.free[body]
+                if self.held == body:
+                    self._detach()
+                pos = np.array(ev["target_pos"], dtype=float)
+                pos[2] = max(pos[2], TABLE_Z + (0.0 if f is self.carton else f["h"] / 2))
+                pos[:2] = np.clip(pos[:2], [-0.3, -0.42], [0.8, 0.42])
+                self.data.qpos[f["qadr"]:f["qadr"] + 3] = pos
+                if f is self.carton:
+                    self.data.qpos[f["qadr"] + 3:f["qadr"] + 7] = [1, 0, 0, 0]
+                self.data.qvel[f["vadr"]:f["vadr"] + 6] = 0
+            elif kind == "push" and body in self.free:
+                force = np.clip(np.array(ev.get("force", [0, 0, 0]), dtype=float), -30, 30)
+                self.pushes.append((self.free[body]["body"], force, self.data.time + min(float(ev.get("duration_s", 0.2)), 1.0)))
+            elif kind == "spawn":
+                self.spawn(ev.get("item_id"), ev.get("pos"))
+            elif kind == "reset":
+                self.reset()
+
+    def _sync_scene(self) -> None:
+        for o in self.scene["objects"]:
+            f = self.free.get(o["instance_id"])
+            if f:
+                o["pose"] = {"pos": [float(x) for x in self.data.xpos[f["body"]]],
+                             "quat": [float(x) for x in self.data.xquat[f["body"]]]}
+
+    def spawn(self, item_id: str | None, pos=None) -> bool:
+        item = next((i for i in self.scene.get("items", []) if i["item_id"] == item_id and i.get("accepted")), None)
+        if item is None or len(self.items) >= 12:
+            return False
+        self._sync_scene()
+        n = 0
+        while f"part_{n}" in self.items:
+            n += 1
+        obj = item_object(check_item(item), n)
+        tote = next(o for o in self.scene["objects"] if o["asset_id"].startswith("tote"))
+        tp = tote["pose"]["pos"]
+        obj["pose"]["pos"] = [float(x) for x in pos] if pos else [tp[0] + float(self.rng.uniform(-0.03, 0.03)),
+                                                                   tp[1] + float(self.rng.uniform(-0.02, 0.02)), TABLE_Z + 0.16]
+        self.scene["objects"].append(obj)
+        keep = {"q": [float(self.data.qpos[a]) for a in self.jadr], "ctrl": self.data.ctrl.copy()}
+        t = self.data.time
+        self._build(keep_robot=keep)
+        self.data.time = t
+        return True
+
+    def reset(self) -> None:
+        self._build()
+
+
+def randomise(scene: dict, rng: np.random.Generator, mass_scale: float = 1.0, shift_carton: bool = False) -> dict:
+    """Domain randomisation shared by validation (and training): item poses, masses and the carton position."""
+    s = copy.deepcopy(scene)
+    for o in s["objects"]:
+        if o["asset_id"].startswith("item_"):
+            o["pose"]["pos"][0] += float(rng.uniform(-0.03, 0.03))
+            o["pose"]["pos"][1] += float(rng.uniform(-0.025, 0.025))
+            yaw = float(rng.uniform(-0.6, 0.6))
+            o["pose"]["quat"] = [math.cos(yaw / 2), 0, 0, math.sin(yaw / 2)]
+            o["params"]["mass"] = o["params"]["mass"] * mass_scale * float(rng.uniform(0.9, 1.1))
+        elif o["asset_id"].startswith("shipping_carton") and shift_carton:
+            o["pose"]["pos"][0] += float(rng.uniform(-0.03, 0.04))
+            o["pose"]["pos"][1] += float(rng.uniform(-0.03, 0.02))
+    return s
+
+
+def run_episode(scene: dict, seed: int, test: str = "nominal", max_s: float = 45.0) -> dict:
+    rng = np.random.default_rng(seed)
+    sim = StationSim(randomise(scene, rng, mass_scale=1.2 if test == "item_mass_plus_20pct" else 1.0,
+                               shift_carton=test == "carton_shifted"), seed=seed)
+    disturb = test == "live_disturbance"
+    next_d = 2.0
+    limit_hits = 0
+    lo, hi = sim.model.jnt_range[:, 0], sim.model.jnt_range[:, 1]
+    hinge = [mujoco.mj_name2id(sim.model, mujoco.mjtObj.mjOBJ_JOINT, f"{sim.rn}/{j}") for j in JOINTS[:5]]
+    t_done = None
+    while sim.data.time < max_s:
+        if disturb and sim.data.time >= next_d and sim.data.time < 25.0:
+            next_d += float(rng.uniform(2.0, 4.0))
+            if rng.random() < 0.6:
+                loose = [n for n in sim.items if not sim.is_packed(n)]
+                if loose:
+                    n = loose[int(rng.integers(len(loose)))]
+                    p = sim.item_pos(n)
+                    sim.apply_input({"events": [{"type": "drag", "body": n, "target_pos": [
+                        float(np.clip(p[0] + rng.uniform(-0.05, 0.05), 0.04, 0.17)),
+                        float(np.clip(p[1] + rng.uniform(-0.05, 0.05), 0.15, 0.25)), TABLE_Z + 0.08]}]})
+            else:
+                sim.apply_input({"events": [{"type": "push", "body": sim.carton["name"],
+                                             "force": [float(rng.uniform(-4, 4)), float(rng.uniform(-4, 4)), 0], "duration_s": 0.2}]})
+        sim.step()
+        q = np.array([sim.data.qpos[sim.model.jnt_qposadr[j]] for j in hinge])
+        if np.any(q < lo[hinge] - 0.02) or np.any(q > hi[hinge] + 0.02):
+            limit_hits += 1
+        if len(sim.packed()) == len(sim.items) and sim.held is None:
+            t_done = t_done or sim.data.time
+            if sim.data.time - t_done > 1.0:  # "inside the place zone for 1.0 s"
+                break
+        else:
+            t_done = None
+    packed = len(sim.packed())
+    return {"success": packed == len(sim.items), "packed": packed, "total": len(sim.items), "t": float(sim.data.time),
+            "limit_hits": limit_hits}
