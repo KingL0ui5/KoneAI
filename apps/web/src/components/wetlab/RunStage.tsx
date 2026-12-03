@@ -1,26 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button, Card } from "@/components/studio/Panels";
-import { num, wetlab, type Category, type PipettingRun, type Protocol } from "@/lib/wetlab";
+import { num, wetlab, type PipettingRun, type Protocol } from "@/lib/wetlab";
 
 const REPLAY_S = 30; // the whole run is replayed in about this many seconds
 const PHASES = ["dilution_series", "master_mix", "template"];
 const PHASE: Record<string, string> = { dilution_series: "Standard curve", master_mix: "Master mix into the plate", template: "Template into the plate" };
-/** The main studio: an arm handling this protocol's labware in the 3D simulation. */
-const STUDIO_PROMPT = "We move 96-well plates (12.8×8.5×1.4 cm) and 1.5 mL tube racks (9×6×4 cm) from the bench into a carrier in a 30 m² lab";
 const ROLE_FILL: Record<string, string> = { standard: "#0c9c8c", unknown: "#9cc8f5", no_template_control: "#ffffff" };
 const host = (url: string) => new URL(url).hostname.replace(/^www\./, "");
 const place = (p: { well: string }) => p.well.replace(/_/g, " ");
-
-type Choice = { label: string; value: number };
-
-/** Products whose figure for `field` was confirmed on the maker's page: only those may feed the simulation. */
-function choices(cats: Category[], ids: string[], field: string): Choice[] {
-  return cats
-    .filter((c) => ids.includes(c.id))
-    .flatMap((c) => c.products)
-    .filter((p) => p.specs[field]?.evidence === "verified")
-    .map((p) => ({ label: p.name, value: p.specs[field].value }));
-}
 
 function Deck({ run, t }: { run: PipettingRun; t: number }) {
   const L = run.layout;
@@ -115,17 +102,10 @@ function Stage({ state, title, children }: { state: "done" | "active" | "todo" |
   );
 }
 
-export default function RunStage({ protocol, cats, onNext }: { protocol: Protocol; cats: Category[]; onNext: () => void }) {
+export default function RunStage({ protocol, onNext }: { protocol: Protocol; onNext: () => void }) {
   const plan = protocol.plan;
   const steps = plan.steps;
-  const [view, setView] = useState<"pipetting" | "arm">("pipetting");
-  const [armOpened, setArmOpened] = useState(false); // once opened the studio stays loaded, so switching views does not restart it
-  const studio = `/studio/${protocol.protocol_id.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 30)}?prompt=${encodeURIComponent(STUDIO_PROMPT)}`;
-  const pipettes = useMemo(() => choices(cats, ["pipette", "liquid_handler"], "systematic_error_pct"), [cats]);
-  const arms = useMemo(() => choices(cats, ["robot_arm"], "repeatability_mm"), [cats]);
   const [offset, setOffset] = useState(0);
-  const [pipette, setPipette] = useState(-1);
-  const [arm, setArm] = useState(-1);
   const [run, setRun] = useState<PipettingRun | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -142,8 +122,6 @@ export default function RunStage({ protocol, cats, onNext }: { protocol: Protoco
         await wetlab.simulate(protocol.protocol_id, {
           phases: PHASES,
           labware_offset_mm: [offset, 0],
-          systematic_pct: pipette >= 0 ? pipettes[pipette].value : 0,
-          repeatability_mm: arm >= 0 ? arms[arm].value : 0,
         }),
       );
     } catch (e) {
@@ -192,7 +170,6 @@ export default function RunStage({ protocol, cats, onNext }: { protocol: Protoco
   const d = plan.dilution_series;
   const last = run?.standards[run.standards.length - 1];
   const worst = run ? Math.max(...run.standards.map((s) => Math.abs(s.error_pct)), 1) : 1;
-  const field = "h-8 max-w-[220px] rounded-[3px] bg-paper px-2 text-[12px] shadow-[inset_0_0_0_1px_var(--color-line)]";
   const facts: [string, string][] = [
     ["Reaction", `${num(plan.reaction.total_volume_ul)} µL`],
     ["Template", `${num(plan.reaction.template_volume_ul)} µL`],
@@ -208,36 +185,8 @@ export default function RunStage({ protocol, cats, onNext }: { protocol: Protoco
             <span className="label text-[10px] text-accent">Robot run · MuJoCo</span>
             <h2 className="mt-1 text-[22px] tracking-tight text-ink">Your protocol on a virtual bench</h2>
           </div>
-          <div className="flex gap-1">
-            {(
-              [
-                ["pipetting", "Pipetting"],
-                ["arm", "3D arm studio"],
-              ] as const
-            ).map(([id, label]) => (
-              <button key={id} onClick={() => { setView(id); if (id === "arm") setArmOpened(true); }} className={`label h-8 rounded-[3px] px-3 text-[10px] transition-colors ${view === id ? "bg-ink text-white" : "bg-ink/[0.06] text-ink hover:bg-ink hover:text-white"}`}>
-                {label}
-              </button>
-            ))}
-          </div>
         </div>
-        {armOpened && (
-          <div className={view === "arm" ? "mt-3" : "hidden"}>
-            <div className="relative h-[640px] overflow-hidden rounded-[6px] bg-paper shadow-[inset_0_0_0_1px_var(--color-line)]">
-              <p className="absolute inset-0 flex items-center justify-center gap-3 text-[13px] text-neutral-500">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-accent" /> Opening the 3D studio. Claude reads the labware and the sim server builds the bench: about ten seconds.
-              </p>
-              <iframe src={studio} title="3D arm studio" className="relative h-full w-full" />
-            </div>
-            <p className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] leading-relaxed text-neutral-400">
-              <span>The main 3D simulation: a robot arm moves this protocol's plate and tube rack on the bench. It needs the sim server running.</span>
-              <a href={studio} target="_blank" rel="noopener" className="label text-[10px] text-accent hover:underline">
-                Open full screen ↗
-              </a>
-            </p>
-          </div>
-        )}
-        <div className={view === "pipetting" ? "" : "hidden"}>
+        <div>
         <p className="label mt-2 text-[10px] text-neutral-400">{run ? `${num(Math.round(t))} / ${num(Math.round(run.duration_s))} s simulated · replayed in about ${REPLAY_S} s` : busy ? "starting the simulation…" : ""}</p>
         <div className="mt-2">
           {run ? <Deck run={run} t={t} /> : <div className="flex aspect-[16/10] items-center justify-center rounded-[6px] bg-paper text-[13px] text-neutral-400">{error ?? "Starting the simulation…"}</div>}
@@ -247,32 +196,6 @@ export default function RunStage({ protocol, cats, onNext }: { protocol: Protoco
             Rack misplaced by {offset.toFixed(1)} mm
             <input type="range" min="0" max="3" step="0.5" value={offset} onChange={(e) => setOffset(Number(e.target.value))} className="w-[170px] accent-[var(--color-accent)]" />
           </label>
-          {pipettes.length > 0 && (
-            <label className="flex flex-col gap-1">
-              Pipette volume error
-              <select value={pipette} onChange={(e) => setPipette(Number(e.target.value))} className={field}>
-                <option value={-1}>None</option>
-                {pipettes.map((p, k) => (
-                  <option key={p.label} value={k}>
-                    {p.label}: ±{num(p.value)}%
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {arms.length > 0 && (
-            <label className="flex flex-col gap-1">
-              Robot repeatability
-              <select value={arm} onChange={(e) => setArm(Number(e.target.value))} className={field}>
-                <option value={-1}>None</option>
-                {arms.map((p, k) => (
-                  <option key={p.label} value={k}>
-                    {p.label}: ±{num(p.value)} mm
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
           <div className="ml-auto flex gap-2">
             <Button quiet onClick={() => setPlay((k) => k + 1)} disabled={!run || busy}>
               Replay
@@ -313,7 +236,7 @@ export default function RunStage({ protocol, cats, onNext }: { protocol: Protoco
         )}
         </div>
         <p className="mt-3 text-[11px] leading-relaxed text-neutral-400">
-          A pipetting head with a scripted controller, no learning yet. MuJoCo simulates the head's motion; liquid is tracked as numbers. Volume errors are a model, not a measurement.
+          This is the pipetting plan on a flat bench: a pipetting head with a scripted controller, liquid tracked as numbers. The physical simulation is the next step: a robot arm in 3D, which you then train.
         </p>
       </section>
 
@@ -421,9 +344,25 @@ export default function RunStage({ protocol, cats, onNext }: { protocol: Protoco
           </details>
         </Card>
 
-        <div className="flex justify-end">
-          <Button onClick={onNext}>Choose the hardware</Button>
-        </div>
+        <Card tag="Next" title="Try the physical simulation">
+          <ol className="mt-3 space-y-2 text-[13px] leading-snug text-ink/75">
+            {[
+              ["4", "3D simulation", "A robot arm handles this protocol's plate and tube rack, full screen."],
+              ["5", "Training", "Start training: the arm practises on your bench."],
+              ["6", "Results + Pack", "The trained robot's results, with your Protocol Pack."],
+            ].map(([n, title, what]) => (
+              <li key={n} className="flex gap-3">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-mint font-mono text-[11px] text-ink">{n}</span>
+                <span>
+                  <span className="text-ink">{title}.</span> {what}
+                </span>
+              </li>
+            ))}
+          </ol>
+          <div className="mt-4 flex">
+            <Button onClick={onNext}>Try the physical simulation</Button>
+          </div>
+        </Card>
       </aside>
     </div>
   );

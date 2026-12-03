@@ -435,6 +435,11 @@ export default function Studio({ simId, initialStage = "environment", initialPro
       {headerSlot &&
         createPortal(
           <>
+            {simId.startsWith("p_") && (
+              <a href={`/protocol?id=${simId}`} title="Back to the protocol and the robot run" className="font-mono normal-case tracking-normal hover:text-accent">
+                ← {simId}
+              </a>
+            )}
             <span className="text-ink/60">{STAGES.find((x) => x.id === stage)!.label}</span>
             {live && mode && (
               <span>
@@ -526,7 +531,7 @@ export default function Studio({ simId, initialStage = "environment", initialPro
       )}
 
       {stage === "pack" && (
-        <SummaryStage report={report} quote={quote} credits={credits} config={config} bom={bom} spec={spec} job={job} busy={busy} onBuy={buy} onBuyCredits={buyCredits} onUseCredit={useCredit} onBack={() => go("live")} alerts={alerts} />
+        <SummaryStage simId={simId} report={report} quote={quote} credits={credits} config={config} bom={bom} spec={spec} job={job} busy={busy} onBuy={buy} onBuyCredits={buyCredits} onUseCredit={useCredit} onBack={() => go("live")} alerts={alerts} />
       )}
     </div>
   );
