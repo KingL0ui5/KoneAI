@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { money, type TrainingAccess, type TrainingPart } from "@/lib/api";
 import { smooth, startTraining, TAGS, TENSORBOARD_URL, type ScalarPoint, type TrainingRun } from "@/lib/training";
 import { Button } from "./Panels";
 
@@ -8,6 +9,7 @@ const tiny = "font-mono text-[9px] text-neutral-400";
 
 const fmt = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 1 ? v.toFixed(1) : v.toFixed(3));
 const fmtStep = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : `${n}`);
+const MODE = { live: "live payment", test: "test mode", off: "simulated payment" };
 const BETTER = { up: "higher is better", down: "lower is better", none: "" };
 
 function Chart({ tag, hint, better, points, maxStep }: { tag: string; hint: string; better: "up" | "down" | "none"; points: ScalarPoint[]; maxStep: number }) {
@@ -53,8 +55,27 @@ function Chart({ tag, hint, better, points, maxStep }: { tag: string; hint: stri
   );
 }
 
-export default function PracticeStage({ sceneId, revision, itemNames, autoStart, onBack, onNext }: { sceneId: string; revision: number; itemNames: string[]; autoStart?: boolean; onBack: () => void; onNext: () => void }) {
+type Props = {
+  sceneId: string;
+  revision: number;
+  itemNames: string[];
+  autoStart?: boolean;
+  access: TrainingAccess | null; // null while the backend is still being asked
+  accessFailed?: boolean;
+  onUnlock: (part: TrainingPart) => Promise<void>;
+  onRetry: () => void;
+  onBack: () => void;
+  onNext: () => void;
+  alerts?: ReactNode;
+};
+
+export default function PracticeStage({ sceneId, revision, itemNames, autoStart, access, accessFailed, onUnlock, onRetry, onBack, onNext, alerts }: Props) {
   const [run, setRun] = useState<TrainingRun>(IDLE);
+  const [paying, setPaying] = useState(false);
+  const unlocked = !!access?.compute.unlocked; // compute fee paid: training may run
+  const canRun = !!access?.result.unlocked; // result fee paid: inference may run
+  const result = access?.result;
+  const eur = (cents: number) => money(cents, "EUR");
   const stopRef = useRef<(() => void) | null>(null);
 
   const start = () => {
@@ -65,13 +86,17 @@ export default function PracticeStage({ sceneId, revision, itemNames, autoStart,
     stopRef.current?.();
     setRun((r) => ({ ...r, status: "idle" }));
   };
-  // Arriving from the "Start training" button begins the run straight away.
+  const pay = (part: TrainingPart) => {
+    setPaying(true);
+    onUnlock(part).finally(() => setPaying(false));
+  };
+  // Arriving from the "Start training" button (or back from the payment) begins the run straight away, once unlocked.
   useEffect(() => {
-    if (autoStart) start();
-    return () => stopRef.current?.();
+    if (autoStart && unlocked) start();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const status = run.status === "running" ? "Training" : run.status === "done" ? "Finished" : run.step ? "Stopped" : "Idle";
+  }, [autoStart, unlocked]);
+  useEffect(() => () => stopRef.current?.(), []);
+  const status = accessFailed ? "Unavailable" : !access ? "Checking" : !unlocked ? "Locked" : run.status === "running" ? "Training" : run.status === "done" ? "Finished" : run.step ? "Stopped" : "Idle";
 
   return (
     <div className="flex-1 overflow-y-auto">
@@ -90,11 +115,12 @@ export default function PracticeStage({ sceneId, revision, itemNames, autoStart,
               <span className={`h-1.5 w-1.5 rounded-full ${run.status === "idle" ? "bg-neutral-300" : "bg-accent"} ${run.status === "running" ? "animate-pulse" : ""}`} />
               {status}
             </span>
-            {run.status === "idle" && <Button quiet onClick={onBack}>Back</Button>}
-            {run.status === "idle" && <Button onClick={start}>Start training</Button>}
-            {run.status === "running" && <Button quiet onClick={stop}>Stop</Button>}
-            {run.status === "done" && <Button quiet onClick={start}>Train again</Button>}
-            {run.status === "done" && <Button onClick={onNext}>Run inference</Button>}
+            {unlocked && run.status === "idle" && <Button quiet onClick={onBack}>Back</Button>}
+            {unlocked && run.status === "idle" && <Button onClick={start}>Start training</Button>}
+            {unlocked && run.status === "running" && <Button quiet onClick={stop}>Stop</Button>}
+            {unlocked && run.status === "done" && <Button quiet onClick={start}>Train again</Button>}
+            {canRun && run.status === "done" && <Button onClick={onNext}>Run inference</Button>}
+            {accessFailed && <Button quiet onClick={onRetry}>Check again</Button>}
           </div>
         </div>
 
@@ -111,13 +137,89 @@ export default function PracticeStage({ sceneId, revision, itemNames, autoStart,
                 Open TensorBoard
               </a>
             )}
-            <button onClick={onNext} className="underline decoration-line underline-offset-2 hover:text-accent">
-              Skip to inference
-            </button>
+            {canRun && (
+              <button onClick={onNext} className="underline decoration-line underline-offset-2 hover:text-accent">
+                Skip to inference
+              </button>
+            )}
           </span>
         </div>
 
-        {run.status === "done" && (
+        {alerts && <div className="mt-4 space-y-1.5">{alerts}</div>}
+        {access && !unlocked && (
+          <section className={`${card} mt-4 grid overflow-hidden md:grid-cols-[260px_1fr]`}>
+            <div className="lab-panel p-4 text-white">
+              <div className="flex items-center justify-between">
+                <span className="label text-[10px] text-aqua">Compute fee</span>
+                <span className="label text-[9px] text-white/60">{MODE[access.creem_mode]}</span>
+              </div>
+              <h3 className="mt-3 text-[30px] leading-none tracking-tight tabular-nums">{access.compute.price ? eur(access.compute.price) : "Free"}</h3>
+              <p className="mt-3 text-[12px] leading-relaxed text-white/70">
+                {access.compute.cache_hit ? "We already have practice runs for this arm, so there is no GPU time to pay for." : `Covers about ${access.compute.est_gpu_minutes} GPU minutes of practice runs.`}
+              </p>
+            </div>
+            <div className="p-4">
+              <h3 className="text-[16px] tracking-tight text-ink">Training is paid in two parts</h3>
+              <p className="mt-2 text-[13px] leading-relaxed text-neutral-500">
+                Describing your job and arranging the layout is free. The compute fee is paid now and covers the GPU time of the practice runs for this packing station. The result fee comes afterwards and
+                only if your robot passes its test report on your layout: between {eur(access.result.range[0])} and {eur(access.result.range[1])}, depending on how far above the pass marks it scores. It
+                opens the screen where you watch the robot run. If the report is not passed, there is no result fee.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button onClick={() => pay("compute")} disabled={paying}>
+                  {access.compute.price ? `Pay compute fee · ${eur(access.compute.price)}` : "Start training"}
+                </Button>
+                <Button quiet onClick={onBack}>
+                  Back
+                </Button>
+              </div>
+              <p className="label mt-3 text-[9px] text-neutral-400">Payments by Creem, merchant of record</p>
+            </div>
+          </section>
+        )}
+        {access && result && unlocked && !canRun && (
+          <section className={`${card} mt-4 grid overflow-hidden md:grid-cols-[260px_1fr]`}>
+            <div className="lab-panel p-4 text-white">
+              <div className="flex items-center justify-between">
+                <span className="label text-[10px] text-aqua">Result fee</span>
+                <span className="label text-[9px] text-white/60">{MODE[access.creem_mode]}</span>
+              </div>
+              <h3 className="mt-3 text-[30px] leading-none tracking-tight tabular-nums">{result.status === "passed" && result.price != null ? eur(result.price) : result.status === "not_passed" ? eur(0) : "--"}</h3>
+              <p className="mt-3 text-[12px] leading-relaxed text-white/70">Only charged for a passed test report.</p>
+            </div>
+            <div className="p-4">
+              <h3 className="text-[16px] tracking-tight text-ink">
+                {result.status === "passed" ? "Your robot passed its test report" : result.status === "not_passed" ? "Not passed, so nothing to pay" : "Testing your robot on this layout"}
+              </h3>
+              <p className="mt-2 text-[13px] leading-relaxed text-neutral-500">
+                {result.status === "passed"
+                  ? `On average it scored ${result.points_above} percentage points above the pass marks, which sets the result fee. Paying it opens the screen where you watch the robot run on your layout. The score comes from the simulation test report.`
+                  : result.status === "not_passed"
+                    ? "This layout did not pass its simulation test report, so there is no result fee. Change the layout and train again."
+                    : "The test report for this layout is still running. The result fee is set when it is in."}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {result.status === "passed" && result.price != null && (
+                  <Button onClick={() => pay("result")} disabled={paying}>
+                    Pay result fee · {eur(result.price)}
+                  </Button>
+                )}
+                {result.status === "testing" ? (
+                  <Button quiet onClick={onRetry}>
+                    Check again
+                  </Button>
+                ) : (
+                  <Button quiet onClick={onBack}>
+                    Change the layout
+                  </Button>
+                )}
+              </div>
+              <p className="label mt-3 text-[9px] text-neutral-400">Payments by Creem, merchant of record</p>
+            </div>
+          </section>
+        )}
+
+        {canRun && run.status === "done" && (
           <div className="mt-4 flex items-center justify-between gap-4 rounded-[6px] bg-white px-4 py-3 shadow-[0_0_0_1px_rgb(12_156_140/0.35)]">
             <p className="text-sm">Training finished. Next, watch the robot run on your bench.</p>
             <Button onClick={onNext}>Run inference</Button>

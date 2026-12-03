@@ -12,6 +12,13 @@ from kone_api.integrations import creem
 from kone_api.store import reports, store
 from kone_sim.scene import config_hash, mjcf_sha256
 
+# Training is priced in two parts. PLACEHOLDER figures: set them from the real Verda cost and the margin we want.
+GPU_CENTS_PER_MINUTE = 60  # what one GPU minute costs us
+COMPUTE_MARKUP = 2.0  # compute fee = our GPU cost x this
+RESULT_FEE_MIN, RESULT_FEE_MAX = 500, 3000  # result fee for a pass exactly on the pass marks, and its cap
+RESULT_CENTS_PER_POINT = 150  # per percentage point of success rate above the pass marks, averaged over the tests
+CREEM_MIN_CENTS = 100  # Creem refuses smaller custom prices
+
 TRAINED_CONFIGS = ROOT / "contracts" / "trained_configs.json"  # config hashes we already have a policy for
 
 
@@ -21,6 +28,27 @@ def price(scene: dict) -> dict:
     spec = creem.CATALOG["robot_pack"]
     return {"cache_hit": hit, "gpu_type": "verda_on_demand", "est_gpu_minutes": 0 if hit else 15,
             "price_cents": spec["price"], "currency": spec["currency"]}
+
+
+def compute_fee(scene: dict) -> dict:
+    """Paid before training: our estimated GPU cost with a markup. Nothing when a policy for this arm already exists."""
+    p = price(scene)
+    cents = round(p["est_gpu_minutes"] * GPU_CENTS_PER_MINUTE * COMPUTE_MARKUP)
+    return {"price": max(cents, CREEM_MIN_CENTS) if cents else 0, "currency": "EUR",
+            "est_gpu_minutes": p["est_gpu_minutes"], "cache_hit": p["cache_hit"]}
+
+
+def result_fee(scene: dict) -> dict:
+    """Paid after training, only for a passed test report on this exact layout: more the further above the pass marks."""
+    rep = reports.get(mjcf_sha256(scene))
+    if not rep:
+        return {"status": "testing", "price": None, "currency": "EUR", "points_above": None}
+    if not rep.get("overall_pass"):
+        return {"status": "not_passed", "price": None, "currency": "EUR", "points_above": None}
+    margins = [max(t["value"] - t["threshold"], 0) * 100 for t in rep.get("tests", []) if t.get("metric") == "success_rate"]
+    points = round(sum(margins) / len(margins), 1) if margins else 0.0
+    return {"status": "passed", "price": min(RESULT_FEE_MIN + round(RESULT_CENTS_PER_POINT * points), RESULT_FEE_MAX),
+            "currency": "EUR", "points_above": points}
 
 
 def make_quote(scene: dict) -> dict:

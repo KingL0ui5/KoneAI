@@ -154,7 +154,7 @@ def test_creem_signed_return_settles_the_order_once(client, protocol, monkeypatc
     async def product_id(kind):
         return "prod_test"
 
-    async def create_checkout(product, request_id, success_url, metadata):
+    async def create_checkout(product, request_id, success_url, metadata, custom_price=None):
         sent.update(request_id=request_id, metadata=metadata)
         return {"id": "ch_1", "checkout_url": "https://creem.io/test/checkout/ch_1"}
 

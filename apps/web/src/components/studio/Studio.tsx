@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { accountId, api, words, type Bom, type Brief, type ChatMessage, type Config, type Credits, type Job, type Quote, type Report, type Scene, type SceneBundle, type ServoSpec, type Session } from "@/lib/api";
+import { accountId, api, words, type Bom, type Brief, type ChatMessage, type Config, type Credits, type Job, type Quote, type Report, type Scene, type SceneBundle, type ServoSpec, type Session, type TrainingAccess, type TrainingPart } from "@/lib/api";
+import { signedInEmail } from "@/lib/auth";
 import type { SimManifest, SimStatus } from "@/lib/sim";
 import { STAGES, type Stage } from "@/lib/stages";
+import { DEFAULT_ROBOT_ID, ROBOTS } from "@/lib/robots";
 import AssetMenu from "./AssetMenu";
 import ChatPanel from "./ChatPanel";
 import LiveViewport, { type ViewportHandle } from "./LiveViewport";
 import { Button } from "./Panels";
 import PracticeStage from "./PracticeStage";
+import RobotPicker from "./RobotPicker";
 import SummaryStage from "./SummaryStage";
 import TestPanel from "./TestPanel";
 
@@ -33,8 +36,10 @@ export default function Studio({ simId, initialStage = "environment", initialPro
   const [quote, setQuote] = useState<Quote | null>(null);
   const [credits, setCredits] = useState<Credits | null>(null);
   const [job, setJob] = useState<Job | null>(null);
+  const [access, setAccess] = useState<TrainingAccess | null>(null); // null until the backend has answered
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [busy, setBusy] = useState(false);
+  const [robotId, setRobotId] = useState(() => localStorage.getItem(`kone_robot_${simId}`) ?? DEFAULT_ROBOT_ID);
   const [autoTrain, setAutoTrain] = useState(false); // the Environment's "Start training" button was pressed
   const [chatBusy, setChatBusy] = useState(false);
   const [error, setError] = useState("");
@@ -42,6 +47,10 @@ export default function Studio({ simId, initialStage = "environment", initialPro
   const viewport = useRef<ViewportHandle>(null);
   const moved = useRef(false); // something was dragged in the Environment stage and is not saved yet
   const started = useRef(false);
+  const [accessFailed, setAccessFailed] = useState(false);
+  const [accessTry, setAccessTry] = useState(0);
+  const paid = useRef<TrainingPart | null>(null); // came back from a training checkout (?training=1 or ?result=1)
+  const locked = accessFailed || (!!access && !access.result.unlocked); // the live session opens with the result fee
 
   const guard = useCallback(async (work: () => Promise<void>) => {
     setError("");
@@ -107,8 +116,13 @@ export default function Studio({ simId, initialStage = "environment", initialPro
     guard(async () => {
       const poses = stage === "environment" && scene && moved.current ? viewport.current?.layout() : undefined;
       if (poses && Object.keys(poses).length) open(await api.saveLayout(scene!.scene_id, poses));
-      setStage(next);
-      if (push) history.pushState(null, "", `/studio/${simId}${STAGES.find((s) => s.id === next)!.path}`);
+      // Inference opens once training is paid for: until then it leads to the Training stage, where the paywall is.
+      const to = next === "live" && locked ? "practice" : next;
+      const url = `/studio/${simId}${STAGES.find((s) => s.id === to)!.path}`;
+      if (to !== "practice") setAutoTrain(false);
+      setStage(to);
+      if (push && to === next) history.pushState(null, "", url);
+      else if (to !== next) history.replaceState(null, "", url);
     });
   const goRef = useRef(go);
   goRef.current = go;
@@ -120,6 +134,7 @@ export default function Studio({ simId, initialStage = "environment", initialPro
     history.replaceState(null, "", location.pathname);
     window.addEventListener("popstate", () => goRef.current(STAGES.find((s) => `/studio/${simId}${s.path}` === location.pathname)?.id ?? "environment", false));
     guard(async () => setConfig(await api.config()));
+    paid.current = query.get("training") === "1" ? "compute" : query.get("result") === "1" ? "result" : null;
     if (query.get("job")) pollJob(query.get("job")!);
     if (query.get("credits")) guard(async () => setNotice(`Payment confirmed by Creem. You now have ${(await api.credits(accountId())).credits} layout-change credits.`));
     if (initialPrompt) return void readPrompt(initialPrompt);
@@ -130,9 +145,42 @@ export default function Studio({ simId, initialStage = "environment", initialPro
       .catch(() => void (initialStage !== "environment" && goRef.current("environment"))); // nothing built yet: the later stages have nothing to show
   }, [simId, initialStage, initialPrompt, guard, open, pollJob, readPrompt]);
 
-  // The 3D window. Environment: an "edit" session, the arm is parked. Live: the controller runs. Otherwise none.
-  const mode = stage === "environment" ? "edit" : stage === "live" ? "live" : null;
   const sceneKey = scene && `${scene.scene_id}:${scene.revision}`;
+  // What this studio has paid for and what each part costs. The result fee follows the test report, so ask again
+  // when the report arrives. Back from a checkout: confirm it, and start the run after the compute fee.
+  const sceneId = scene?.scene_id;
+  useEffect(() => {
+    if (!sceneId) return;
+    let stale = false;
+    api.trainingAccess(sceneId, accountId()).then(
+      (a) => {
+        if (stale) return;
+        setAccess(a);
+        setAccessFailed(false);
+        const part = paid.current;
+        if (!part) return;
+        paid.current = null;
+        const what = part === "compute" ? "Training is unlocked." : "You can now watch your robot run.";
+        setNotice(!a[part].unlocked ? "Your payment has not been confirmed yet. Use Check again in a moment." : `${a[part].method === "dev_simulated" ? "Simulated payment." : "Payment confirmed."} ${what}`);
+        if (part === "compute" && a.compute.unlocked) setAutoTrain(true);
+      },
+      (e) => {
+        if (stale) return;
+        setAccessFailed(true);
+        setError(e instanceof Error ? e.message : String(e));
+      },
+    );
+    return () => {
+      stale = true;
+    };
+  }, [sceneId, sceneKey, report, accessTry]);
+  // Opened on Inference (a link, a reload, back/forward) while locked: show the Training stage instead.
+  useEffect(() => {
+    if (locked && stage === "live") goRef.current("live", false);
+  }, [locked, stage]);
+
+  // The 3D window. Environment: an "edit" session, the arm is parked. Live: the controller runs, once training is unlocked. Otherwise none.
+  const mode = stage === "environment" ? "edit" : stage === "live" && access?.result.unlocked ? "live" : null;
   useEffect(() => {
     setSession(null);
     setLive(null);
@@ -215,6 +263,7 @@ export default function Studio({ simId, initialStage = "environment", initialPro
       pollJob(c.job_id!);
     });
   const buyCredits = () => guard(async () => void (location.href = (await api.creditsCheckout(accountId(), simId)).checkout_url));
+  const unlock = (part: TrainingPart) => guard(async () => void (location.href = (await api.trainingCheckout(simId, accountId(), part)).checkout_url));
   const useCredit = () =>
     guard(async () => {
       const r = await api.retrain(accountId(), simId);
@@ -307,6 +356,7 @@ export default function Studio({ simId, initialStage = "environment", initialPro
             </span>
           )}
           {config && <span>{config.llm ? "Claude" : "rules"} · Keenable · Creem {config.creem_mode}</span>}
+          {signedInEmail() && <span className="max-w-[200px] truncate normal-case">{signedInEmail()}</span>}
         </div>
       </header>
 
@@ -314,6 +364,22 @@ export default function Studio({ simId, initialStage = "environment", initialPro
         <div className="relative grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]">
           {window3d}
           {scene && <AssetMenu suggestFor={itemNames} />}
+          {scene && (
+            <div className="absolute left-3 top-[84px] z-30 max-w-[340px]">
+              <RobotPicker
+                value={robotId}
+                onChange={(r) => {
+                  setRobotId(r.id);
+                  localStorage.setItem(`kone_robot_${simId}`, r.id);
+                }}
+              />
+              {!ROBOTS.find((r) => r.id === robotId)?.in_sim && (
+                <p className="mt-1.5 rounded-[3px] bg-white/90 px-2.5 py-1.5 text-[11px] leading-snug text-ink/60 backdrop-blur">
+                  Selected for this bench. The 3D view still shows the SO-101-class arm: swapping the model in the simulation is not connected yet.
+                </p>
+              )}
+            </div>
+          )}
           {brief && (
             <div className="absolute right-3 top-3 flex max-w-[45%] flex-wrap justify-end gap-1.5">
               {brief.items.map((i) => (
@@ -355,7 +421,7 @@ export default function Studio({ simId, initialStage = "environment", initialPro
         </div>
       )}
 
-      {stage === "practice" && <PracticeStage sceneId={simId} revision={scene?.revision ?? 0} itemNames={itemNames} autoStart={autoTrain} onBack={() => go("environment")} onNext={() => go("live")} />}
+      {stage === "practice" && <PracticeStage sceneId={simId} revision={scene?.revision ?? 0} itemNames={itemNames} autoStart={autoTrain} access={access} accessFailed={accessFailed} onUnlock={unlock} onRetry={() => setAccessTry((n) => n + 1)} onBack={() => go("environment")} onNext={() => go("live")} alerts={alerts} />}
 
       {stage === "live" && (
         <div className="relative grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]">

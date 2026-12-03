@@ -21,7 +21,15 @@ html {
 
 html,
 body {
-  @apply h-full bg-paper font-sans text-ink antialiased;
+  @apply bg-paper font-sans text-ink antialiased;
+}
+
+html {
+  @apply h-full;
+}
+
+body {
+  @apply min-h-full;
 }
 
 [id] {

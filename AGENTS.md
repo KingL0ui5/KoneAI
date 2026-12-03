@@ -41,6 +41,17 @@ There are no stage tabs: each screen has one forward button. The landing page an
   test cases, feedback via `POST /api/scene/{id}/feedback`, and a "retrain" button that returns to Training).
 - Summary: `SummaryStage.tsx` with the test report, Robot Pack (parts, motor check, download) and checkout.
 - The test suite starts when the customer leaves Environment, not on every build.
+- Training paywall, two parts, both per scene id (the studio link is the key; accounts are only recorded):
+  the compute fee (before training; est. GPU minutes x `GPU_CENTS_PER_MINUTE` x `COMPUTE_MARKUP`, free on a cache hit)
+  opens Training; the result fee (only for a passed test report; grows with the points above the pass marks, between
+  `RESULT_FEE_MIN` and `RESULT_FEE_MAX`) opens the "live" session. Amounts are calculated in `jobs/pricing.py`
+  (placeholder figures) and sent to Creem as `custom_price` on the "Training run" / "Training result" products.
+  `GET /api/training/access` (prices, what is paid; also asks Creem about unsettled checkouts),
+  `POST /api/training/checkout {part}` (reuses an open checkout for 20 minutes),
+  `GET /api/dev/pay-training/{scene_id}` (simulated, only without a Creem key). Creem returns land on
+  `/train?training=1` or `/live?result=1`. `POST /api/session` mode "live" is 402 until the result fee is paid.
+  Unlocks live in `store["training"][scene_id][part]`, written only by `jobs/orders.py::unlock_training`.
+  The Robot Pack (EUR 49) is still a separate purchase.
 
 ### Placeholders in the website (labelled as such in the UI; each has one integration point)
 
@@ -71,7 +82,8 @@ Node 24 is expected on PATH for `apps/web`.
   deleting or recreating `.venv` (`rm -rf .venv`, `uv venv --clear`) deletes the keys. Back the file up first.
 - The Creem key currently in use is a LIVE key: every checkout charges a real card. A `creem_test_` key switches
   to Creem's sandbox automatically. Two products exist in the live store (Robot Pack €49, Layout change credits €29);
-  their ids are cached in `artifacts/store.json`.
+  their ids are cached in `artifacts/store.json`. Two more, Training run and Training result, are created in the
+  Creem store by `ensure_products` on their first checkout; their real amounts are sent per checkout.
 - Money is EUR cents everywhere (Creem sells in EUR or USD only).
 - Claude model: `LLM_MODEL` (default `claude-haiku-5-5`).
 
@@ -124,13 +136,16 @@ not a measurement. The robot arm rule (repeatability within 1 mm) is our own mar
 - No trained policy: the robot is driven by the scripted controller in `station.py`; nothing runs on Verda yet.
 - Grasping uses a weld constraint ("grasp assist"); finger grip is not simulated.
 - The path after a real Creem payment (signed return, webhook, credit grant) has not been exercised.
+- The paid training is still a placeholder (synthetic curves, scripted controller afterwards; the result fee is
+  therefore priced on the scripted controller's test report and no GPU time is actually used), and its Creem path
+  (checkout, signed return, lookup, webhook) has not been exercised with a real payment.
 - No STL files, calibration wizard or ONNX export in the Robot Pack.
 - `DeploymentDemo` (a lab-bench animation) and `PlatformTabs` on the landing page are illustrative, not real deployments.
 
 ## Testing notes
 
-- `uv run pytest` covers the scene compiler, IK, sim contracts, controller episodes, the rule parser, pricing gates
-  and Creem signatures. Tests never call Claude, Keenable or Creem.
+- `uv run pytest` covers the scene compiler, IK, sim contracts, controller episodes, the rule parser, pricing gates,
+  the training paywall and Creem signatures. Tests never call Claude, Keenable or Creem.
 - Browser checks so far were Playwright scripts driving the site headlessly (not in the repo).
 - On a Mac shell without `DISPLAY`, `kone_sim/__init__.py` sets `MUJOCO_GL=egl` and the import fails; run
   `MUJOCO_GL=cgl uv run pytest`.
