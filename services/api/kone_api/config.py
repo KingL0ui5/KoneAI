@@ -46,6 +46,8 @@ CORS_ORIGINS = [o for o in os.environ.get("CORS_ORIGINS", f"{WEB_URL},http://127
 ANTHROPIC_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 ANTHROPIC_WORKSPACE = os.environ.get("ANTHROPIC_WORKSPACE_ID", "")
 LLM_MODEL = os.environ.get("LLM_MODEL", "claude-haiku-5-5")
+# Demo switch: lets a studio skip the training paywall (POST /api/training/bypass). Never set it where customers pay.
+PAYWALL_BYPASS = os.environ.get("PAYWALL_BYPASS", "").lower() in ("1", "true", "yes", "on")
 VALIDATION_EPISODES = int(os.environ.get("VALIDATION_EPISODES", "100"))
 
 # GPU worker for training runs and policy playback. "local": the worker agent runs on this machine (development);

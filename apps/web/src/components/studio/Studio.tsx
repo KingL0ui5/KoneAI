@@ -14,6 +14,15 @@ import RobotPicker from "./RobotPicker";
 import SummaryStage from "./SummaryStage";
 import TestPanel from "./TestPanel";
 
+const SITE_LINKS = [
+  ["Home", "/"],
+  ["Platform", "/#platform"],
+  ["Preview", "/#demo"],
+  ["Company", "/#company"],
+  ["Pricing", "/#pricing"],
+  ["Security", "/#security"],
+];
+
 type Live = SimStatus & { t: number };
 
 /**
@@ -287,6 +296,13 @@ export default function Studio({ simId, initialStage = "environment", initialPro
     });
   const buyCredits = () => guard(async () => void (location.href = (await api.creditsCheckout(accountId(), simId)).checkout_url));
   const unlock = (part: TrainingPart) => guard(async () => void (location.href = (await api.trainingCheckout(simId, accountId(), part)).checkout_url));
+  const bypass = (part: TrainingPart) =>
+    guard(async () => {
+      await api.trainingBypass(simId, accountId(), part);
+      setNotice(part === "compute" ? "Payment skipped (demo). Training is unlocked." : "Payment skipped (demo). You can now watch your robot run.");
+      if (part === "compute") setAutoTrain(true);
+      setAccessTry((n) => n + 1);
+    });
   const useCredit = () =>
     guard(async () => {
       const r = await api.retrain(accountId(), simId);
@@ -370,6 +386,13 @@ export default function Studio({ simId, initialStage = "environment", initialPro
           <span className="text-neutral-300">/</span>
           <span className="font-mono text-xs text-neutral-500">{simId}</span>
           <span className="label text-[10px] text-ink/45">{STAGES.find((x) => x.id === stage)!.label}</span>
+          <nav className="label ml-4 hidden items-center gap-4 text-[10px] text-ink/60 lg:flex">
+            {SITE_LINKS.map(([label, href]) => (
+              <a key={href} href={href} className="transition-colors hover:text-ink">
+                {label}
+              </a>
+            ))}
+          </nav>
         </div>
         <div className="label flex items-center gap-4 text-[10px] text-neutral-500">
           {live && mode && (
@@ -379,7 +402,13 @@ export default function Studio({ simId, initialStage = "environment", initialPro
             </span>
           )}
           {config && <span>{config.llm ? "Claude" : "rules"} · Keenable · Creem {config.creem_mode}</span>}
-          {signedInEmail() && <span className="max-w-[200px] truncate normal-case">{signedInEmail()}</span>}
+          {signedInEmail() ? (
+            <span className="max-w-[200px] truncate normal-case">{signedInEmail()}</span>
+          ) : (
+            <a href="/login" className="transition-colors hover:text-ink">
+              Log in
+            </a>
+          )}
         </div>
       </header>
 
@@ -435,7 +464,7 @@ export default function Studio({ simId, initialStage = "environment", initialPro
 
       {stage === "practice" && (
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          <PracticeStage sceneId={simId} revision={scene?.revision ?? 0} itemNames={itemNames} autoStart={autoTrain} access={access} accessFailed={accessFailed} onUnlock={unlock} onRetry={() => setAccessTry((n) => n + 1)} onBack={() => go("environment")} onNext={() => go("live")} alerts={alerts} />
+          <PracticeStage sceneId={simId} revision={scene?.revision ?? 0} itemNames={itemNames} autoStart={autoTrain} access={access} accessFailed={accessFailed} onUnlock={unlock} onBypass={bypass} onRetry={() => setAccessTry((n) => n + 1)} onBack={() => go("environment")} onNext={() => go("live")} alerts={alerts} />
         </div>
       )}
 

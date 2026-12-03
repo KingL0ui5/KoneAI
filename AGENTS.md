@@ -53,6 +53,9 @@ There are no stage tabs: each screen has one forward button. The landing page an
   `GET /api/dev/pay-training/{scene_id}` (simulated, only without a Creem key). Creem returns land on
   `/train?training=1` or `/live?result=1`. `POST /api/session` mode "live" is 402 until the result fee is paid.
   Unlocks live in `store["training"][scene_id][part]`, written only by `jobs/orders.py::unlock_training`.
+  Demo bypass: `PAYWALL_BYPASS=1` (backend env / `.env`, off by default) adds a "Skip payment (demo)" button to both
+  paywall cards (`POST /api/training/bypass`, method `bypass`; skipping the result fee does not need a passed report).
+  Never set it where customers pay.
   The Robot Pack (EUR 49) is still a separate purchase.
 
 ### Placeholders in the website (labelled as such in the UI; each has one integration point)

@@ -121,7 +121,21 @@ async def training_access(scene_id: str, account: str | None = None):
               "range": [pricing.RESULT_FEE_MIN, pricing.RESULT_FEE_MAX]}
     if "result" in paid:
         result["price"] = paid["result"].get("amount")
-    return {"scene_id": scene_id, "creem_mode": creem.mode(), "compute": compute, "result": result}
+    return {"scene_id": scene_id, "creem_mode": creem.mode(), "bypass": config.PAYWALL_BYPASS, "compute": compute, "result": result}
+
+
+@router.post("/training/bypass")
+async def training_bypass(body: dict):
+    """Skip the paywall without a payment, only when PAYWALL_BYPASS is set. Skipping the result fee also skips the
+    compute fee and does not wait for a passed test report."""
+    scene_id, part = get_scene(body.get("scene_id"))["scene_id"], body.get("part", "compute")
+    if not config.PAYWALL_BYPASS:
+        raise HTTPException(404)
+    if part not in orders.TRAINING_KINDS:
+        raise HTTPException(422, "part must be compute or result")
+    for p in ("compute", "result")[: 1 if part == "compute" else 2]:
+        orders.unlock_training(scene_id, p, str(body.get("account") or "")[:64] or None, "bypass", "paywall_bypass", 0)
+    return {"scene_id": scene_id, "part": part, "unlocked": True}
 
 
 @router.post("/training/checkout")

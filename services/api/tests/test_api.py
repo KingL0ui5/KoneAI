@@ -22,6 +22,7 @@ PROMPT = ("I run a 2,000 m² warehouse. We pack phone cases (15×8×2 cm), cable
 def client(monkeypatch, tmp_path):
     monkeypatch.setattr(store, "STORE_FILE", tmp_path / "store.json")
     monkeypatch.setenv("CREEM_API_KEY", "")  # never touch Creem from tests
+    monkeypatch.setattr(config, "PAYWALL_BYPASS", False)  # a local .env may switch it on
     return TestClient(app)
 
 
@@ -175,6 +176,20 @@ def test_compute_fee_then_result_fee_open_training_then_the_live_session(client,
     access = _access(client, sid)
     assert access["result"]["unlocked"] and access["result"]["price"] == 2750
     assert store.store["training"][sid]["result"]["amount"] == 2750
+
+
+def test_paywall_bypass_only_with_the_switch(client, scene, monkeypatch):
+    sid, body = scene["scene_id"], {"scene_id": scene["scene_id"], "account": "acct_t", "part": "result"}
+    assert client.post("/api/training/bypass", json=body).status_code == 404 and not _access(client, sid)["bypass"]
+    monkeypatch.setattr(config, "PAYWALL_BYPASS", True)
+    assert _access(client, sid)["bypass"]
+    assert client.post("/api/training/bypass", json={**body, "part": "x"}).status_code == 422
+    assert client.post("/api/training/bypass", json={**body, "part": "compute"}).status_code == 200
+    access = _access(client, sid)
+    assert access["compute"]["method"] == "bypass" and not access["result"]["unlocked"]
+    assert client.post("/api/training/bypass", json=body).status_code == 200  # no passed report needed
+    assert _access(client, sid)["result"]["unlocked"]
+    assert client.post("/api/session", json={"scene_id": sid, "mode": "live"}).status_code != 402
 
 
 def test_result_fee_is_capped_and_never_below_its_minimum(scene):

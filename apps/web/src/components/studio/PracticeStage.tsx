@@ -63,13 +63,14 @@ type Props = {
   access: TrainingAccess | null; // null while the backend is still being asked
   accessFailed?: boolean;
   onUnlock: (part: TrainingPart) => Promise<void>;
+  onBypass: (part: TrainingPart) => Promise<void>;
   onRetry: () => void;
   onBack: () => void;
   onNext: () => void;
   alerts?: ReactNode;
 };
 
-export default function PracticeStage({ sceneId, revision, itemNames, autoStart, access, accessFailed, onUnlock, onRetry, onBack, onNext, alerts }: Props) {
+export default function PracticeStage({ sceneId, revision, itemNames, autoStart, access, accessFailed, onUnlock, onBypass, onRetry, onBack, onNext, alerts }: Props) {
   const [run, setRun] = useState<TrainingRun>(IDLE);
   const [paying, setPaying] = useState(false);
   const unlocked = !!access?.compute.unlocked; // compute fee paid: training may run
@@ -86,10 +87,16 @@ export default function PracticeStage({ sceneId, revision, itemNames, autoStart,
     stopRef.current?.(true); // stops the run on the GPU machine; leaving the page does not
     setRun((r) => ({ ...r, status: "idle" }));
   };
-  const pay = (part: TrainingPart) => {
+  const pay = (part: TrainingPart, how = onUnlock) => {
     setPaying(true);
-    onUnlock(part).finally(() => setPaying(false));
+    how(part).finally(() => setPaying(false));
   };
+  const skip = (part: TrainingPart) =>
+    access?.bypass && (
+      <Button quiet onClick={() => pay(part, onBypass)} disabled={paying}>
+        Skip payment (demo)
+      </Button>
+    );
   // Arriving from the "Start training" button (or back from the payment) begins the run straight away, once unlocked.
   useEffect(() => {
     if (autoStart && unlocked) start();
@@ -172,6 +179,7 @@ export default function PracticeStage({ sceneId, revision, itemNames, autoStart,
                 <Button onClick={() => pay("compute")} disabled={paying}>
                   {access.compute.price ? `Pay compute fee · ${eur(access.compute.price)}` : "Start training"}
                 </Button>
+                {skip("compute")}
                 <Button quiet onClick={onBack}>
                   Back
                 </Button>
@@ -207,6 +215,7 @@ export default function PracticeStage({ sceneId, revision, itemNames, autoStart,
                     Pay result fee · {eur(result.price)}
                   </Button>
                 )}
+                {skip("result")}
                 {result.status === "testing" ? (
                   <Button quiet onClick={onRetry}>
                     Check again
