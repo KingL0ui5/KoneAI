@@ -19,8 +19,9 @@ function Thumb({ src, className }: { src: string; className: string }) {
  * Drop-down listing the robot arms that have a MuJoCo Menagerie model. Controlled: `value` is a robot id.
  * `available` is the ids the simulation can run: the others are listed after them and cannot be chosen.
  * `busy` shows a spinner in the button and keeps the list closed.
+ * `suggested` is the arm picked for the job: it is listed first, tagged, with the reason under its description.
  */
-export default function RobotPicker({ value, onChange, available, busy = false }: { value: string; onChange: (robot: Robot) => void; available?: string[]; busy?: boolean }) {
+export default function RobotPicker({ value, onChange, available, busy = false, suggested }: { value: string; onChange: (robot: Robot) => void; available?: string[]; busy?: boolean; suggested?: { id: string; reason: string } | null }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -30,7 +31,11 @@ export default function RobotPicker({ value, onChange, available, busy = false }
 
   const selected: Robot | undefined = ROBOTS.find((r) => r.id === value) ?? ROBOTS.find((r) => r.id === DEFAULT_ROBOT_ID) ?? ROBOTS[0];
   const can = (r: Robot) => !available || available.includes(r.id);
-  const ordered = useMemo(() => (available ? [...ROBOTS.filter((r) => available.includes(r.id)), ...ROBOTS.filter((r) => !available.includes(r.id))] : ROBOTS), [available]);
+  const ordered = useMemo(() => {
+    const list = available ? [...ROBOTS.filter((r) => available.includes(r.id)), ...ROBOTS.filter((r) => !available.includes(r.id))] : ROBOTS;
+    const pick = suggested && list.find((r) => r.id === suggested.id);
+    return pick ? [pick, ...list.filter((r) => r !== pick)] : list;
+  }, [available, suggested?.id]);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return q ? ordered.filter((r) => r.name.toLowerCase().includes(q) || r.maker.toLowerCase().includes(q)) : ordered;
@@ -125,6 +130,12 @@ export default function RobotPicker({ value, onChange, available, busy = false }
                       )}
                     </div>
                     <p className="mt-1 line-clamp-2 text-[12px] leading-snug text-ink/60">{r.description}</p>
+                    {suggested?.id === r.id && (
+                      <p className="mt-1.5 rounded-[3px] bg-mint/50 px-2 py-1 text-[11px] leading-snug text-ink/80">
+                        <span className="label mr-1.5 text-[8px] text-accent">Suggested for your job</span>
+                        {suggested.reason}
+                      </p>
+                    )}
                   </div>
                 </li>
               );

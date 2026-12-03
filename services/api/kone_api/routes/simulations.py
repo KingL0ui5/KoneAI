@@ -22,9 +22,19 @@ _validating: dict[str, asyncio.Task] = {}
 DEFAULT_ROBOT = "robotstudio_so101"  # the built-in arm; scene["robot"]["model"] is absent when it is selected
 
 
+PREFERRED_ROBOT = "ufactory_lite6"  # what a new scene starts with; a desktop arm that suits the bench
+
+
 def supported_robots() -> list[str]:
-    """The arms the sim can run right now. Asked on every request, so a sim without the swap still works."""
-    return list(getattr(kone_sim.scene, "supported_robots", lambda: [DEFAULT_ROBOT])())
+    """The arms offered to the customer: the Menagerie arms the sim can run right now. The built-in SO-101-class arm
+    is no longer offered; it is only the fallback on a machine where no Menagerie model has been fetched."""
+    arms = list(getattr(kone_sim.scene, "supported_robots", lambda: [DEFAULT_ROBOT])())
+    return [a for a in arms if a != DEFAULT_ROBOT] or arms
+
+
+def default_robot() -> str:
+    arms = supported_robots()
+    return PREFERRED_ROBOT if PREFERRED_ROBOT in arms else arms[0]
 
 
 def get_scene(scene_id: str) -> dict:
@@ -45,7 +55,7 @@ def _robot_card(scene: dict) -> dict:
 
 @router.get("/robots")
 async def list_robots():
-    return {"robots": supported_robots(), "default": DEFAULT_ROBOT}
+    return {"robots": supported_robots(), "default": default_robot()}
 
 
 @router.post("/scene")
@@ -59,6 +69,9 @@ async def make_scene(body: dict):
         raise HTTPException(422, "bad scene id")
     old = scenes.get(scene_id)
     scene = brief_to_scene(brief, scene_id=scene_id, revision=old["revision"] + 1 if old else 1)
+    model = old["robot"].get("model") if old else default_robot()  # a rebuild keeps the arm the customer chose
+    if model and model != DEFAULT_ROBOT:
+        scene["robot"]["model"] = model
     scenes[scene_id], briefs[scene_id] = scene, brief
     save()
     return {"scene": scene, "brief": brief, "robot_card": _robot_card(scene)}

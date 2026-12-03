@@ -147,9 +147,19 @@ SUGGEST_SYSTEM = """You help set up a robot at a wet-lab bench. From the user's 
 pieces of labware that method needs on the bench (racks, plates, tubes, tip boxes, bottles, dishes, boxes), as short
 web search queries that would find a product page with its dimensions, e.g. "96-well PCR plate" or "50 mL conical
 tube rack". Only labware that the described method implies; no instruments, reagents or robots."""
-SUGGEST_TOOL = {"name": "labware_queries", "description": "Search queries for the labware this method needs.",
+SUGGEST_TOOL = {"name": "labware_queries", "description": "Search queries for the labware this method needs, and the robot arm that suits it.",
                 "input_schema": {"type": "object", "required": ["queries"], "properties": {
-                    "queries": {"type": "array", "maxItems": 4, "items": {"type": "string"}}}}}
+                    "queries": {"type": "array", "maxItems": 4, "items": {"type": "string"}},
+                    "robot": {"type": "string", "description": "id of the arm that suits this method best, from the list given"},
+                    "robot_reason": {"type": "string", "description": "one short sentence, in plain words, on why that arm"}}}}
+# What each arm is like, for the choice of a robot. Plain descriptions, no vendor figures.
+ROBOT_NOTES = {"ufactory_lite6": "compact desktop arm with a short reach; suits light labware close together on a small bench",
+               "franka_emika_panda": "7-axis research arm with a longer reach and a two-finger gripper; suits fiddly handling and awkward angles",
+               "universal_robots_ur5e": "6-axis collaborative arm with a longer reach; suits larger or heavier pieces spread over a wide bench",
+               "robotstudio_so101": "small low-cost desktop arm; suits very light items within a short reach"}
+# Without a language model: a word in the method -> the arm it points to.
+ROBOT_RULES = [(("bottle", "heavy", "large", "wide", "litre", "liter", "carboy"), "universal_robots_ur5e", "the job has larger or heavier pieces, which need the longer reach"),
+               (("pipett", "delicate", "precis", "cap", "lid", "angle"), "franka_emika_panda", "the job needs careful handling, which suits the 7-axis arm")]
 # Used when no language model is configured: a word in the method -> the labware it usually means.
 SUGGEST_RULES = [("pcr", "96-well PCR plate"), ("plate", "96-well microplate"), ("50 ml", "50 mL conical tube rack"),
                  ("15 ml", "15 mL conical tube rack"), ("tube", "microcentrifuge tube rack"), ("pipett", "pipette tip box 200 uL"),
@@ -158,19 +168,29 @@ SUGGEST_RULES = [("pcr", "96-well PCR plate"), ("plate", "96-well microplate"), 
                  ("beaker", "glass beaker 250 mL"), ("cryo", "cryobox 81 place"), ("box", "cryobox 81 place"), ("rack", "tube rack")]
 
 
-async def suggest(prompt: str, items: list[str]) -> dict:
-    """Labware the described method needs: a few search queries drawn from the prompt (by Claude, or by keyword rules
-    when no model is configured), each looked up through Keenable; the first sized result of each is suggested."""
+async def suggest(prompt: str, items: list[str], robots: list[str] | None = None, default_robot: str | None = None) -> dict:
+    """Labware the described method needs, and the arm that suits it. A few search queries are drawn from the prompt
+    (by Claude, or by keyword rules when no model is configured), each looked up through Keenable; the first sized
+    result of each is suggested. ``robots`` are the arms on offer; the pick is always one of them."""
     text = " ".join([prompt, *items]).strip()
-    queries, by = [], "rules"
+    robots = robots or []
+    queries, by, robot, reason = [], "rules", None, ""
     if anthropic.configured() and text:
         try:
-            out = await anthropic.tool_call(SUGGEST_SYSTEM, [{"role": "user", "content": text}], SUGGEST_TOOL, max_tokens=300)
+            arms = "\n".join(f"- {r}: {ROBOT_NOTES.get(r, 'robot arm')}" for r in robots)
+            out = await anthropic.tool_call(SUGGEST_SYSTEM + (f"\n\nAlso choose the robot arm for this method from:\n{arms}" if robots else ""),
+                                            [{"role": "user", "content": text}], SUGGEST_TOOL, max_tokens=400)
             queries, by = [str(q).strip() for q in out.get("queries", []) if str(q).strip()], "claude"
+            if out.get("robot") in robots:
+                robot, reason = out["robot"], str(out.get("robot_reason") or "").strip()
         except Exception:  # noqa: BLE001 - fall back to the rules below
             queries = []
+    low = text.lower()
+    if robots and robot is None:
+        hit = next(((r, why) for words, r, why in ROBOT_RULES if r in robots and any(w in low for w in words)), None)
+        robot, reason = hit or (default_robot if default_robot in robots else robots[0], "a compact arm suits light labware on a small bench")
     if not queries:
-        low, by = text.lower(), "rules"
+        by = "rules"
         queries = list(dict.fromkeys(q for word, q in SUGGEST_RULES if word in low))
     queries = queries[:4]
     found = await asyncio.gather(*(search(q) for q in queries), return_exceptions=True)
@@ -180,7 +200,7 @@ async def suggest(prompt: str, items: list[str]) -> dict:
         if hit:
             seen.add(hit["id"])
             assets.append({**hit, "query": q})
-    return {"queries": queries, "assets": assets, "by": by,
+    return {"queries": queries, "assets": assets, "by": by, "robot": {"id": robot, "reason": reason} if robot else None,
             "search_provider": "Keenable" + ("" if keenable.keyed() else " (keyless public endpoint)")}
 
 

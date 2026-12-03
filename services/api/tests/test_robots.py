@@ -31,10 +31,10 @@ def _support(monkeypatch, *ids):
 
 
 def test_robot_list_has_the_default(client, monkeypatch):
-    got = client.get("/api/robots").json()
-    assert got["default"] == DEFAULT and DEFAULT in got["robots"]
+    _support(monkeypatch, DEFAULT)
+    assert client.get("/api/robots").json() == {"robots": [DEFAULT], "default": DEFAULT}
     _support(monkeypatch, DEFAULT, PANDA)
-    assert client.get("/api/robots").json() == {"robots": [DEFAULT, PANDA], "default": DEFAULT}
+    assert client.get("/api/robots").json() == {"robots": [PANDA], "default": PANDA}  # the built-in arm is only the fallback
 
 
 def test_swapping_the_robot_is_a_new_revision(client, scene, monkeypatch):
@@ -52,13 +52,11 @@ def test_swapping_the_robot_is_a_new_revision(client, scene, monkeypatch):
     same = client.post(url, json={"robot_id": PANDA}).json()
     assert same["scene"]["revision"] == got["scene"]["revision"]
 
-    back = client.post(url, json={"robot_id": DEFAULT}).json()
-    assert "model" not in back["scene"]["robot"] and back["scene"]["revision"] == got["scene"]["revision"] + 1
-    assert back["robot_card"]["model"] == DEFAULT and "model" not in store.scenes[sid]["robot"]
+    assert client.post(url, json={"robot_id": DEFAULT}).status_code == 422  # the built-in arm is not offered any more
 
 
-def test_default_robot_on_a_fresh_scene_changes_nothing(client, scene, monkeypatch):
-    _support(monkeypatch, DEFAULT, PANDA)
+def test_built_in_arm_is_the_fallback_when_no_other_arm_is_available(client, scene, monkeypatch):
+    _support(monkeypatch, DEFAULT)
     got = client.post(f"/api/scene/{scene['scene_id']}/robot", json={"robot_id": DEFAULT}).json()
     assert got["scene"]["revision"] == scene["revision"] and "model" not in got["scene"]["robot"]
 

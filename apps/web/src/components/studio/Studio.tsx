@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { accountId, api, words, type Bom, type Brief, type ChatMessage, type Config, type Credits, type Job, type Quote, type Report, type Scene, type SceneBundle, type ServoSpec, type Session, type TrainingAccess, type TrainingPart } from "@/lib/api";
 import type { Asset } from "@/lib/assets";
+import type { Suggestion } from "@/lib/assets";
 import { signedInEmail } from "@/lib/auth";
 import type { SimManifest, SimStatus } from "@/lib/sim";
 import { STAGES, type Stage } from "@/lib/stages";
@@ -52,6 +53,7 @@ export default function Studio({ simId, initialStage = "environment", initialPro
   const [busy, setBusy] = useState(false);
   const [robots, setRobots] = useState<string[]>([DEFAULT_ROBOT_ID]); // the arms the simulation can run
   const [swapping, setSwapping] = useState(false);
+  const [suggestedRobot, setSuggestedRobot] = useState<{ id: string; reason: string } | null>(null); // the arm picked for the job
   const [autoTrain, setAutoTrain] = useState(false); // the Environment's "Start training" button was pressed
   const [chatBusy, setChatBusy] = useState(false);
   const [error, setError] = useState("");
@@ -153,6 +155,36 @@ export default function Studio({ simId, initialStage = "environment", initialPro
         setSwapping(false);
       }
     });
+  /** The suggestion for the job arrived: on a new scene its labware is put on the bench straight away (once), then
+   *  the suggested arm is offered. Pieces the bench has no room for are left in the menu. */
+  const applySuggestion = async (found: Suggestion) => {
+    const id = scene?.scene_id;
+    const key = `kone_labware_placed_${simId}`;
+    if (id && !localStorage.getItem(key) && !benchLabware.length) {
+      localStorage.setItem(key, "1");
+      let last: SceneBundle | undefined;
+      for (const a of found.assets) {
+        if (!a.spec) continue;
+        try {
+          last = await api.addLabware(id, { spec: a.spec, name: a.name, source_url: a.source_url ?? null });
+        } catch {
+          break; // the bench is full or has no free spot left
+        }
+      }
+      if (last) open(last);
+    }
+    setSuggestedRobot(found.robot);
+  };
+
+  // The suggested arm becomes the scene's arm once, unless the customer has already chosen one themselves.
+  const sceneRobot = scene?.robot?.model;
+  useEffect(() => {
+    if (!scene || !suggestedRobot || swapping || !robots.includes(suggestedRobot.id)) return;
+    if (localStorage.getItem(`kone_robot_chosen_${simId}`)) return;
+    localStorage.setItem(`kone_robot_chosen_${simId}`, "suggested");
+    if (suggestedRobot.id !== sceneRobot) void swapRobot({ id: suggestedRobot.id } as Robot);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [suggestedRobot, robots, scene?.scene_id]);
   /** A change to the labware on the bench. What was dragged is saved first, so the new revision keeps the layout. */
   const changeLabware = async (change: (scene_id: string) => Promise<SceneBundle>) => {
     if (!scene) return;
@@ -444,10 +476,19 @@ export default function Studio({ simId, initialStage = "environment", initialPro
       {stage === "environment" && (
         <div className="relative grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]">
           {window3d}
-          {scene && <AssetMenu suggestFor={itemNames} prompt={jobPrompt} onImport={importLabware} imported={benchLabware} onRemove={removeLabware} />}
+          {scene && <AssetMenu suggestFor={itemNames} prompt={jobPrompt} onSuggestion={applySuggestion} onImport={importLabware} imported={benchLabware} onRemove={removeLabware} />}
           {scene && (
             <div className="absolute left-3 top-[84px] z-30 max-w-[340px]">
-              <RobotPicker value={scene.robot?.model ?? DEFAULT_ROBOT_ID} available={robots} busy={swapping} onChange={swapRobot} />
+              <RobotPicker
+                value={scene.robot?.model ?? DEFAULT_ROBOT_ID}
+                available={robots}
+                busy={swapping}
+                suggested={suggestedRobot}
+                onChange={(r) => {
+                  localStorage.setItem(`kone_robot_chosen_${simId}`, "1"); // the customer's own choice is never overridden
+                  swapRobot(r);
+                }}
+              />
             </div>
           )}
           {brief && (

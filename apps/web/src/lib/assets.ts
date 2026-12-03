@@ -29,9 +29,12 @@ export const LABWARE: Asset[] = [
  * Suggestions for the job: the backend reads the method in the user's prompt, turns it into a few labware searches
  * and looks each up through Keenable. Returns the first sized result of each search; empty when nothing was found.
  */
-export async function suggestLabware(prompt: string, itemNames: string[]): Promise<Asset[]> {
-  if (!prompt.trim() && !itemNames.length) return [];
-  return (await api.labwareSuggest(prompt, itemNames)).assets;
+export type Suggestion = { assets: Asset[]; robot: { id: string; reason: string } | null };
+
+export async function suggestLabware(prompt: string, itemNames: string[]): Promise<Suggestion> {
+  if (!prompt.trim() && !itemNames.length) return { assets: [], robot: null };
+  const found = await api.labwareSuggest(prompt, itemNames);
+  return { assets: found.assets, robot: found.robot };
 }
 
 /**

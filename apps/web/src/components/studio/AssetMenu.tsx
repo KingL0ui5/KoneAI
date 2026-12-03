@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { LABWARE, catalogAssets, dims, searchAssets, suggestLabware, type Asset } from "@/lib/assets";
+import { LABWARE, catalogAssets, dims, searchAssets, suggestLabware, type Asset, type Suggestion } from "@/lib/assets";
 
 type Placed = { key: number; asset: Asset; x: number; y: number };
 /** Active drag: a new tile (no key) or an existing token (key), with the grab offset from its centre. */
@@ -10,6 +10,8 @@ type Props = {
   suggestFor: string[];
   /** The user's first description of the job; suggestions are drawn from the method it describes. */
   prompt?: string;
+  /** What the suggestion step found for the job (labware and an arm), when it arrives. */
+  onSuggestion?: (found: Suggestion) => void;
   /** Adds a piece with a size to the simulation: at the screen point it was dropped on, or anywhere free (null). */
   onImport?: (asset: Asset, at: { clientX: number; clientY: number } | null) => Promise<void> | void;
   imported?: Bench[];
@@ -167,7 +169,7 @@ const Section = ({ title, aside, assets, firstTag, onDown, onAdd, busyId }: { ti
   </section>
 );
 
-export default function AssetMenu({ suggestFor, prompt = "", onImport, imported = [], onRemove }: Props) {
+export default function AssetMenu({ suggestFor, prompt = "", onImport, imported = [], onRemove, onSuggestion }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const nextKey = useRef(1);
@@ -186,13 +188,19 @@ export default function AssetMenu({ suggestFor, prompt = "", onImport, imported 
   const importing = useRef(false);
   const importRef = useRef(onImport);
   importRef.current = onImport;
+  const suggestionRef = useRef(onSuggestion);
+  suggestionRef.current = onSuggestion;
   const [suggested, setSuggested] = useState<Asset[] | null>(null); // null while Keenable is being asked
   const suggestKey = `${prompt}|${suggestFor.join("|")}`;
   useEffect(() => {
     let alive = true;
     setSuggested(null);
     suggestLabware(prompt, suggestFor)
-      .then((assets) => alive && setSuggested(assets))
+      .then((found) => {
+        if (!alive) return;
+        setSuggested(found.assets);
+        suggestionRef.current?.(found);
+      })
       .catch(() => alive && setSuggested([]));
     return () => {
       alive = false;

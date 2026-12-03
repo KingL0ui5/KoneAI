@@ -18,7 +18,6 @@ export type Robot = {
 
 /** Every model in the "Arms" table of the Menagerie README. Ids, DoFs and licences are taken from that table. */
 export const ROBOTS: Robot[] = [
-  { id: "robotstudio_so101", name: "SO-101", maker: "The Robot Studio", dof: 6, description: "Low-cost 3D-printed 5-axis arm with a gripper. The class of arm the simulation runs today.", image: "/robots/robotstudio_so101.png", menagerie_url: "https://github.com/google-deepmind/mujoco_menagerie/tree/main/robotstudio_so101", license: "Apache-2.0", in_sim: true },
   { id: "agilex_piper", name: "PiPER", maker: "AgileX Robotics", dof: 8, description: "Lightweight 6-axis arm with a gripper.", image: "/robots/agilex_piper.png", menagerie_url: "https://github.com/google-deepmind/mujoco_menagerie/tree/main/agilex_piper", license: "MIT", in_sim: false },
   { id: "arx_l5", name: "L5", maker: "ARX", dof: 8, description: "Lightweight 6-axis arm with a gripper.", image: "/robots/arx_l5.png", menagerie_url: "https://github.com/google-deepmind/mujoco_menagerie/tree/main/arx_l5", license: "BSD-3-Clause", in_sim: false },
   { id: "fanuc_crx5ia", name: "CRX-5iA", maker: "FANUC", dof: 6, description: "6-axis collaborative industrial arm.", image: "/robots/fanuc_crx5ia.png", menagerie_url: "https://github.com/google-deepmind/mujoco_menagerie/tree/main/fanuc_crx5ia", license: "Apache-2.0", in_sim: false },
@@ -46,4 +45,5 @@ export const ROBOTS: Robot[] = [
   { id: "universal_robots_ur5e", name: "UR5e", maker: "Universal Robots", dof: 6, description: "6-axis collaborative arm.", image: "/robots/universal_robots_ur5e.png", menagerie_url: "https://github.com/google-deepmind/mujoco_menagerie/tree/main/universal_robots_ur5e", license: "BSD-3-Clause", in_sim: false },
 ];
 
-export const DEFAULT_ROBOT_ID = "robotstudio_so101";
+/** The arm a new scene starts with (the backend decides; this is the fallback label). */
+export const DEFAULT_ROBOT_ID = "ufactory_lite6";

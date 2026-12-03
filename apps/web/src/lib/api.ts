@@ -149,7 +149,7 @@ export const api = {
   trainingScalars: (run_id: string, since?: number) => call<TrainingScalars>(`/api/training/${run_id}/scalars${since !== undefined ? `?since=${since}` : ""}`),
   evaluateTraining: (run_id: string, episodes = 5) => call<Evaluation>(`/api/training/${run_id}/evaluate?episodes=${episodes}`),
   labwareSearch: (q: string) => call<LabwareSearch>(`/api/labware/search?q=${encodeURIComponent(q)}`),
-  labwareSuggest: (prompt: string, items: string[]) => call<{ queries: string[]; assets: LabwareAsset[]; by: "claude" | "rules" }>("/api/labware/suggest", { prompt, items }),
+  labwareSuggest: (prompt: string, items: string[]) => call<{ queries: string[]; assets: LabwareAsset[]; by: "claude" | "rules"; robot: { id: string; reason: string } | null }>("/api/labware/suggest", { prompt, items }),
   labwareCatalog: () => call<{ assets: LabwareAsset[] }>("/api/labware/catalog"),
   addLabware: (scene_id: string, body: { spec: LabwareSpec; name?: string; source_url?: string | null; pos?: [number, number] }) => call<SceneBundle>(`/api/scene/${scene_id}/labware`, body),
   removeLabware: (scene_id: string, instance_id: string) => call<SceneBundle>(`/api/scene/${scene_id}/labware/${encodeURIComponent(instance_id)}/remove`, {}),
