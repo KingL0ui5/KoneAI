@@ -6,27 +6,27 @@ import PromptBox from "@/components/landing/PromptBox";
 import PlatformTabs from "@/components/landing/PlatformTabs";
 import DeploymentDemo from "@/components/landing/DeploymentDemo";
 
-const stack = ["MuJoCo", "PyTorch", "PPO", "Cloud GPUs", "Creem", "Keenable"];
+const stack = ["MuJoCo", "Claude", "Keenable", "Creem", "Verda GPUs", "SO-101"];
 
 const statement =
-  "Robots can already walk, grasp and climb. What holds them back is the months of specialist work between an idea and a trained policy. We are turning that into a conversation: describe the robot, and Kone designs, simulates and trains it for you.";
+  "Small warehouses pack thousands of light items by hand because a robot is a months-long integration project. We are turning that into a conversation: describe what you pack, watch a robot do it in a virtual copy of your packing station, and buy the parts list and the proof.";
 
 const steps = [
-  { tag: "Describe", title: "Say what you need", body: "“A robot arm that sorts parcels by colour.” Kone picks the morphology, joints and environment.", visual: "prompt" },
-  { tag: "Simulate", title: "See it in physics", body: "Your robot appears in MuJoCo. Drag in stairs, shelves or generated assets and refine by chat.", visual: "sim" },
-  { tag: "Train", title: "Teach it on GPUs", body: "Reinforcement learning on cloud GPUs, live reward curves, then export the policy to hardware.", visual: "train" },
+  { tag: "Describe", title: "Show us the job", body: "“We pack phone cases and cable reels into cartons.” Kone reads the sizes and weights and tells you what the robot can handle.", visual: "prompt" },
+  { tag: "Simulate", title: "Watch it work", body: "Your packing station appears in MuJoCo with an arm sized for it. Drag items away, push the carton, refine by chat.", visual: "sim" },
+  { tag: "Prove", title: "Buy the proof", body: "Hundreds of test runs on your items, free. Then the Robot Pack: priced parts list with sources, build steps and the test report.", visual: "train" },
 ];
 
 const team = ["Your name", "Teammate", "Teammate", "Teammate"];
 
 const plans = [
-  { name: "Tinker", price: "$0", unit: "", features: ["Unlimited simulations", "All robot templates", "MJCF export", "10 GPU-min / month"], cta: "Start free" },
-  { name: "Builder", price: "$29", unit: "/ month", features: ["500 GPU-min / month", "AI asset generation", "Policy export", "Priority queue"], cta: "Choose Builder", featured: true },
-  { name: "Fleet", price: "Custom", unit: "", features: ["Dedicated GPUs", "Team workspaces", "Sim-to-real support", "SSO & audit logs"], cta: "Contact us" },
+  { name: "Try it", price: "€0", unit: "", features: ["Your warehouse in simulation", "Live robot you can disturb", "Full simulation test report", "Priced parts list with sources"], cta: "Start free" },
+  { name: "Robot Pack", price: "€49", unit: "one-off", features: ["Parts list with supplier links", "Build steps for your arm lengths", "Robot model for your station", "Only sold if the tests pass"], cta: "Describe your job", featured: true },
+  { name: "Layout changes", price: "€29", unit: "3 credits", features: ["New items or a new layout", "Re-tested in simulation", "Updated Robot Pack", "Credits never expire"], cta: "Describe your job" },
 ];
 ---
 
-<Base title="Kone AI · Build robots by describing them">
+<Base title="Kone AI · See your robot do the job before you buy it">
   <Header />
 
   <main>
@@ -41,11 +41,11 @@ const plans = [
         Sim rate <span class="ml-2 text-ink">500 Hz</span>
       </div>
 
-      <p class="label text-ink/55">[ Text → Simulation → Robot ]</p>
+      <p class="label text-ink/55">[ Describe → Watch → Buy the proof ]</p>
       <h1 class="mt-6 text-center text-[46px] font-normal leading-[0.98] tracking-[-0.045em] sm:text-[76px]">
-        Build robots by<br />describing them
+        See your robot do the<br />job before you buy it
       </h1>
-      <p class="mt-6 max-w-lg text-center text-lg text-ink/60">Kone turns a sentence into a MuJoCo simulation, trains it on GPUs and readies it for the real world.</p>
+      <p class="mt-6 max-w-lg text-center text-lg text-ink/60">Describe what you pack. Kone builds a virtual copy of your packing station, shows a robot arm doing the job and proves it before you spend money on hardware.</p>
       <div id="hero-prompt" class="mt-10 flex w-full justify-center">
         <PromptBox client:load />
       </div>
@@ -73,9 +73,9 @@ const plans = [
       <div class="grid gap-6 md:grid-cols-[1fr_1fr] md:items-end">
         <div>
           <p class="label text-ink/45">How it works</p>
-          <h2 class="mt-4 text-[40px] font-normal leading-[1.02] tracking-[-0.04em] sm:text-[56px]">From prompt<br />to policy</h2>
+          <h2 class="mt-4 text-[40px] font-normal leading-[1.02] tracking-[-0.04em] sm:text-[56px]">From prompt<br />to proof</h2>
         </div>
-        <p class="max-w-md text-ink/60 md:justify-self-end">Every stage hands a standard artefact to the next: MJCF models, scene files and policy weights. Step in anywhere.</p>
+        <p class="max-w-md text-ink/60 md:justify-self-end">Good for light parts (about 500 g, a vendor figure we have not verified) on a tabletop. Not for heavy boxes, sharp objects or fast work next to people.</p>
       </div>
       <div class="mt-14 grid gap-3 md:grid-cols-3">
         {
@@ -87,10 +87,10 @@ const plans = [
                 </span>
                 {s.visual === "prompt" && (
                   <div class="w-4/5 rounded-[4px] bg-white p-3 text-sm text-ink/80 shadow-lg">
-                    A robot arm that sorts parcels by colour
+                    We pack phone cases and cable reels into cartons
                     <div class="mt-3 flex justify-end">
                       <span class="label flex h-7 w-24 items-center justify-between rounded-[3px] bg-ink px-2.5 text-[9px] text-white">
-                        Simulate <span>→</span>
+                        Show me <span>→</span>
                       </span>
                     </div>
                   </div>
@@ -226,9 +226,9 @@ const plans = [
         <div class="grid gap-6 md:grid-cols-[1fr_1fr] md:items-end">
           <div>
             <p class="label text-ink/45">Pricing</p>
-            <h2 class="mt-4 text-[40px] font-normal leading-[1.02] tracking-[-0.04em] sm:text-[56px]">Design free.<br />Pay for GPU time.</h2>
+            <h2 class="mt-4 text-[40px] font-normal leading-[1.02] tracking-[-0.04em] sm:text-[56px]">Watch it free.<br />Pay for the proof.</h2>
           </div>
-          <p class="max-w-md text-ink/60 md:justify-self-end">Credits are billed per GPU-minute through Creem. No seats, no contracts.</p>
+          <p class="max-w-md text-ink/60 md:justify-self-end">Fixed prices for what you get, paid through Creem. The Robot Pack is only for sale once your layout has passed its simulation tests.</p>
         </div>
         <div class="mt-14 grid gap-3 md:grid-cols-3">
           {
@@ -270,7 +270,7 @@ const plans = [
     <section id="community" class="px-3 pb-16">
       <div class="thermal-glow relative isolate mx-auto flex max-w-[1400px] flex-col items-center overflow-hidden rounded-[6px] bg-white px-5 pb-36 pt-28">
         <p class="label text-ink/50">Get started</p>
-        <h2 class="mt-4 text-center text-[40px] font-normal leading-[1.02] tracking-[-0.04em] sm:text-[60px]">Describe your first robot</h2>
+        <h2 class="mt-4 text-center text-[40px] font-normal leading-[1.02] tracking-[-0.04em] sm:text-[60px]">Describe your packing job</h2>
         <p class="mt-4 text-center text-ink/60">Join the builders, researchers and students designing robots in language.</p>
         <div class="mt-10 flex w-full justify-center">
           <PromptBox client:visible showExamples={false} />

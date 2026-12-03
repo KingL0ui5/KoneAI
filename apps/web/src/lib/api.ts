@@ -1,0 +1,85 @@
+/** Typed client for the Python backend. The browser talks to nothing else (no keys live in the website). */
+
+export const API_URL: string = (import.meta.env.PUBLIC_API_URL as string | undefined) ?? "http://localhost:8000";
+
+export type Item = {
+  item_id: string;
+  shape: "box" | "cylinder";
+  size_m: [number, number, number];
+  mass_kg: number;
+  mass_estimated: boolean;
+  accepted: boolean;
+  reject_reason?: string;
+};
+export type Brief = { schema: string; floor_area_m2: number; aisles: number; shelf_rows_per_aisle: number; items: Item[]; assumptions: string[]; source: string };
+export type Scenery = { floor_size_m: [number, number]; aisles: number; shelf_rows_per_aisle: number };
+export type Scene = { scene_id: string; revision: number; scenery: Scenery };
+export type RobotCard = { params: { upper_arm_length: number; forearm_length: number }; reason: string; reach_m: number };
+export type SceneBundle = { scene: Scene; brief: Brief | null; robot_card: RobotCard };
+export type Session = { session_id: string; wss_url: string; token: string; policy: string };
+export type Test = { test_id: string; metric: "success_rate" | "count"; value: number; threshold: number; pass: boolean };
+export type Report = { overall_pass: boolean; episodes_per_test: number; tests: Test[]; error?: string };
+export type BomLine = {
+  line: number;
+  part: string;
+  qty: number;
+  unit_price_cents: number | null;
+  price_confidence: "listed" | "reseller" | "estimate";
+  supplier?: string | null;
+  source_url?: string | null;
+  listed_price?: { amount: number; currency: string } | null;
+  other_prices?: { supplier: string; unit_price: number; currency: string; source_url: string }[];
+};
+export type Bom = { lines: BomLine[]; total_cents: number; total_is_complete: boolean; prices_as_of: string | null; fx: { source_url: string }; notes: string[]; search_provider: string };
+export type ServoSpec = {
+  model_stall_torque_nm: number;
+  note: string;
+  readings: { stall_torque_kg_cm: number; stall_torque_nm: number; stall_torque_voltage_v: number | null; source_url: string; retrieved_at: string }[];
+};
+export type Quote = { quote_id: string; price_cents: number; currency: string; validation_pass: boolean };
+export type Credits = { credits: number; pack: { name: string; price: number; currency: string; credits: number } };
+export type Config = { llm: string | null; creem_mode: "off" | "test" | "live"; keenable_key: boolean };
+export type Job = { job_id: string; status: string; error?: string; scene_id: string; payment: { status: string; method?: string }; download_url: string | null; validation_report: Report | null };
+export type Checkout = { job_id?: string; mode: string; checkout_url: string; note?: string };
+export type ChatMessage = { role: "user" | "assistant"; content: string; changed?: boolean };
+
+async function call<T>(path: string, body?: unknown): Promise<T> {
+  const res = await fetch(API_URL + path, body === undefined ? undefined : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!res.ok) {
+    const detail = await res.json().then((d) => d.detail).catch(() => null);
+    throw new Error(typeof detail === "string" ? detail : `Request failed (${res.status})`);
+  }
+  return res.json();
+}
+
+export const api = {
+  config: () => call<Config>("/api/config"),
+  brief: (prompt: string) => call<Brief>("/api/brief", { prompt }),
+  briefChat: (brief: Brief, messages: ChatMessage[]) => call<{ reply: string; changed: boolean; brief: Brief }>("/api/brief/chat", { brief, messages }),
+  buildScene: (brief: Brief, scene_id: string) => call<SceneBundle>("/api/scene", { brief, scene_id }),
+  scene: (scene_id: string) => call<SceneBundle>(`/api/scene/${scene_id}`),
+  session: (scene_id: string) => call<Session>("/api/session", { scene_id }),
+  validate: (scene_id: string) => call<{ status: "running" | "done"; report: Report | null }>("/api/validate", { scene_id }),
+  bom: (scene_id: string) => call<Bom>(`/api/bom?scene_id=${scene_id}`),
+  servoSpec: () => call<ServoSpec>("/api/spec/servo"),
+  quote: (scene_id: string) => call<Quote>("/api/quote", { scene_id }),
+  checkout: (quote_id: string, account: string) => call<Checkout>("/api/checkout", { quote_id, account }),
+  credits: (account: string) => call<Credits>(`/api/credits?account=${account}`),
+  creditsCheckout: (account: string, scene_id: string) => call<Checkout>("/api/credits/checkout", { account, scene_id }),
+  retrain: (account: string, scene_id: string) => call<{ job_id: string; credits: number }>("/api/retrain", { account, scene_id }),
+  job: (job_id: string) => call<Job>(`/api/jobs/${job_id}`),
+};
+
+/** Anonymous account id kept in this browser; credits are attached to it. */
+export function accountId(): string {
+  let id = localStorage.getItem("kone_account");
+  if (!id) {
+    id = `acct_${crypto.randomUUID().slice(0, 12)}`;
+    localStorage.setItem("kone_account", id);
+  }
+  return id;
+}
+
+export const money = (cents: number, currency = "EUR") => new Intl.NumberFormat("en-IE", { style: "currency", currency }).format(cents / 100);
+export const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "");
+export const words = (id: string) => id.replace(/_/g, " ");

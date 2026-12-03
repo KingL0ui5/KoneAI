@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
 
 const EXAMPLES = [
-  "a quadruped that patrols a warehouse",
-  "a robot arm that sorts parcels",
-  "a humanoid that climbs stairs",
-  "a hopper that jumps over crates",
+  "phone cases (15×8×2 cm) and cable reels (10 cm across) packed into cartons in a 2,000 m² warehouse",
+  "small boxes (12×10×6 cm) and USB chargers (5×4×3 cm) packed into cartons in a 600 m² stockroom",
+  "spice jars (6 cm across, 10 cm tall) and tea tins (8×8×10 cm) packed into cartons in a 300 m² shop",
 ];
 
 function useTypewriter(words: string[], active: boolean) {
@@ -51,9 +50,9 @@ export default function PromptBox({ showExamples = true }: { showExamples?: bool
       >
         <div className="label flex items-center justify-between border-b border-line px-4 py-2.5 text-[10px] text-neutral-400">
           <span className="flex items-center gap-2">
-            <span className="h-1.5 w-1.5 rounded-full bg-accent" /> New simulation
+            <span className="h-1.5 w-1.5 rounded-full bg-accent" /> Your packing job
           </span>
-          <span>MuJoCo · PPO</span>
+          <span>MuJoCo · Claude</span>
         </div>
         <textarea
           rows={2}
@@ -67,7 +66,7 @@ export default function PromptBox({ showExamples = true }: { showExamples?: bool
               start();
             }
           }}
-          placeholder={`Build ${focused ? "a robot that…" : typed}`}
+          placeholder={focused ? "We pack … (sizes in cm) into cartons in a … m² warehouse" : `We pack ${typed}`}
           className="block w-full resize-none bg-transparent px-4 pt-3 text-[17px] leading-relaxed text-ink outline-none placeholder:text-neutral-400"
         />
         <div className="flex items-center justify-between px-4 pb-3 pt-1">
@@ -86,10 +85,10 @@ export default function PromptBox({ showExamples = true }: { showExamples?: bool
           {EXAMPLES.map((ex) => (
             <button
               key={ex}
-              onClick={() => start(`Build ${ex}`)}
+              onClick={() => start(`We pack ${ex}.`)}
               className="label rounded-[3px] bg-white/55 px-2.5 py-1.5 text-[10px] text-ink/70 backdrop-blur transition hover:bg-white hover:text-ink"
             >
-              {ex} ↗
+              {ex.split(" packed")[0]} ↗
             </button>
           ))}
         </div>
