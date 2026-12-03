@@ -22,7 +22,7 @@ services/api/kone_api/  FastAPI backend, the only holder of keys
   routes/                brief, simulations, assets, billing, jobs
 sim/kone_sim/        scene.py (brief -> scene/v1 -> MJCF, the one scene compiler), station.py (live sim, scripted
                      controller, validation), server.py (WebSocket sim server), plus RL training templates
-  labware_gen.py       labware_spec/v1 -> MJCF from primitives only (not called by scene.py or server.py)
+  labware_gen.py       labware_spec/v1 -> MJCF from primitives only (scene.py compiles labware objects with it)
 contracts/           one example JSON per contract; scripts/make_contract_examples.py regenerates the offline ones
 ```
 
@@ -57,8 +57,8 @@ There are no stage tabs: each screen has one forward button. The landing page an
 
 - `src/lib/assets.ts`: `suggestAssets` (keyword rules, stands in for the LLM) and the robot tiles are placeholders.
   Real: `searchAssets` calls the backend, which searches through Keenable; `catalogAssets` gives the built-in Labware
-  tiles their standard sizes; tiles and dropped tokens show the size, and tokens link to the source page. Assets
-  dropped from the menu are still 2D tokens over the viewport; they are not in the simulation.
+  tiles their standard sizes; tiles and dropped tokens show the size, and tokens link to the source page.
+  Labware gets into the simulation through `POST /api/scene/{id}/labware` (see "Labware specs"); robot tiles do not.
 - `src/lib/training.ts`: `startTraining` emits synthetic curves in TensorBoard's `[wall_time, step, value]` format
   with SB3 PPO tag names. Replace its body with polling of TensorBoard's scalars endpoint; set
   `PUBLIC_TENSORBOARD_URL` to show the "Open TensorBoard" link.
@@ -117,7 +117,17 @@ Node 24 is expected on PATH for `apps/web`.
   (`bom.WEB_TTL_S`); failed lookups are not cached.
 - Only dimensions and page URLs are taken from the web. No CAD or mesh files are downloaded or shipped.
 - `sim/kone_sim/labware_gen.py` (`labware_mjcf`, `slot_names`, `standalone_mjcf`) builds a spec from boxes, cylinders
-  and sites only. It is not wired into `scene.py` or the sim server yet.
+  and sites only. `scene_to_mjcf` calls it for every labware object.
+- Labware in a scene: an object `{"instance_id": "labware_<n>", "asset_id": "labware", "pose", "params": {"spec",
+  "name", "source_url"}}` standing on the table, at most 8 per scene (`scene.add_labware`, `scene.remove_labware`).
+  Routes: `POST /api/scene/{id}/labware {spec, name?, source_url?, pos?: [x, y]}` (without `pos` the first free spot,
+  from the far side of the table toward the robot, clear of the tote, carton, robot base and other labware; 422 for a
+  bad spec, a full bench or no free space) and `POST /api/scene/{id}/labware/{instance_id}/remove`; both return the
+  scene bundle as a new revision (so the test report is run again: reports go by MJCF hash).
+- In the sim a piece is a loose body with collision shapes: it can be dragged and pushed (it is in the manifest's
+  `draggable`, is set down upright, and `apply_layout` saves its x, y and yaw), and the manifest's `labware` map gives
+  its name, kind and source page. The robot does not pack it and the controller does not plan around it: a piece put
+  in the arm's way gets knocked.
 
 ## Known gaps (do not present these as done)
 
@@ -131,8 +141,8 @@ Node 24 is expected on PATH for `apps/web`.
   (checkout, signed return, lookup, webhook) has not been exercised with a real payment.
 - No STL files, calibration wizard or ONNX export in the Robot Pack.
 - `DeploymentDemo` (a lab-bench animation) and `PlatformTabs` on the landing page are illustrative, not real deployments.
-- Labware found by search or dragged from the menu is not placed in the simulation; `labware_gen.py` is not wired
-  into the scene compiler.
+- Labware on the bench is scenery for the robot: it neither handles it nor avoids it. Rebuilding the scene from the
+  brief (a chat edit, `POST /api/scene`) drops the labware, as it drops a saved layout.
 - The labware text parser is regex-based and can misread a page; sizes are shown with their source so they can be
   checked. A few catalogue defaults are our own typical figures (see the comments in `labware_defaults.py`).
 

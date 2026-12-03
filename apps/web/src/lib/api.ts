@@ -14,7 +14,13 @@ export type Item = {
 export type Brief = { schema: string; floor_area_m2: number; aisles: number; shelf_rows_per_aisle: number; items: Item[]; assumptions: string[]; source: string };
 export type Scenery = { floor_size_m: [number, number]; aisles: number; shelf_rows_per_aisle: number };
 /** `robot.model` is the id of the selected arm; absent means the built-in one ("robotstudio_so101"). */
-export type Scene = { scene_id: string; revision: number; scenery: Scenery; robot?: { model?: string } };
+export type Scene = {
+  scene_id: string;
+  revision: number;
+  scenery: Scenery;
+  robot?: { model?: string };
+  objects?: { instance_id: string; asset_id: string; params?: { name?: string; source_url?: string | null; spec?: LabwareSpec } }[];
+};
 export type RobotCard = { params: { upper_arm_length: number; forearm_length: number }; reason: string; reach_m: number };
 export type SceneBundle = { scene: Scene; brief: Brief | null; robot_card: RobotCard };
 export type SessionMode = "edit" | "live";
@@ -109,6 +115,8 @@ export const api = {
   job: (job_id: string) => call<Job>(`/api/jobs/${job_id}`),
   labwareSearch: (q: string) => call<LabwareSearch>(`/api/labware/search?q=${encodeURIComponent(q)}`),
   labwareCatalog: () => call<{ assets: LabwareAsset[] }>("/api/labware/catalog"),
+  addLabware: (scene_id: string, body: { spec: LabwareSpec; name?: string; source_url?: string | null; pos?: [number, number] }) => call<SceneBundle>(`/api/scene/${scene_id}/labware`, body),
+  removeLabware: (scene_id: string, instance_id: string) => call<SceneBundle>(`/api/scene/${scene_id}/labware/${encodeURIComponent(instance_id)}/remove`, {}),
 };
 
 /** Anonymous account id kept in this browser; credits are attached to it. */

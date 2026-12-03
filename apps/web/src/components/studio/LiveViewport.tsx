@@ -4,8 +4,16 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Pose, Scenery, Session } from "@/lib/api";
 import type { SimEvent, SimManifest, SimState, SimStatus } from "@/lib/sim";
 
-/** `layout` is where every loose object (items, carton) currently is, in MuJoCo coordinates. */
-export type ViewportHandle = { send: (events: SimEvent[]) => void; layout: () => Record<string, Pose> };
+/**
+ * `layout` is where every loose object (items, carton, labware) currently is, in MuJoCo coordinates.
+ * `tablePoint` is the (x, y) on the table top, in MuJoCo coordinates, under a point of the screen; null when there is none.
+ */
+export type ViewportHandle = {
+  send: (events: SimEvent[]) => void;
+  layout: () => Record<string, Pose>;
+  tablePoint: (clientX: number, clientY: number) => [number, number] | null;
+};
+const TABLE_Z = 0.75;
 type Props = {
   session: Session | null;
   scenery: Scenery | null;
@@ -28,6 +36,7 @@ const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ s
   const mount = useRef<HTMLDivElement>(null);
   const world = useRef<{
     camera: THREE.PerspectiveCamera;
+    canvas: HTMLCanvasElement;
     scenery: THREE.Group;
     station: THREE.Group;
     bodies: Map<string, BodyView>;
@@ -51,7 +60,18 @@ const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ s
     }
     return poses;
   };
-  useImperativeHandle(ref, () => ({ send, layout }));
+  const tablePoint = (clientX: number, clientY: number): [number, number] | null => {
+    const w = world.current;
+    const r = w?.canvas.getBoundingClientRect();
+    if (!w || !r || !r.width || !r.height) return null;
+    if (clientX < r.left || clientX > r.right || clientY < r.top || clientY > r.bottom) return null;
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), w.camera);
+    // The table top is the plane y = TABLE_Z in three's frame; three (x, y, z) is MuJoCo (x, -z, y).
+    const p = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -TABLE_Z), new THREE.Vector3());
+    return p && Number.isFinite(p.x) && Number.isFinite(p.z) ? [p.x, -p.z] : null;
+  };
+  useImperativeHandle(ref, () => ({ send, layout, tablePoint }));
 
   useEffect(() => {
     const el = mount.current!;
@@ -81,7 +101,7 @@ const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ s
     root.add(sceneryGroup, station);
     scene.add(root);
     const bodies = new Map<string, BodyView>();
-    const w = { camera, scenery: sceneryGroup, station, bodies, draggable: new Set<string>(), fly: null as { t: number; from: THREE.Vector3; to: THREE.Vector3 } | null };
+    const w = { camera, canvas: renderer.domElement, scenery: sceneryGroup, station, bodies, draggable: new Set<string>(), fly: null as { t: number; from: THREE.Vector3; to: THREE.Vector3 } | null };
     world.current = w;
 
     const resize = () => {
@@ -124,7 +144,7 @@ const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ s
       const m = toMujoco(p).add(drag.offset);
       lastSend = performance.now();
       const carton = drag.body.startsWith("carton");
-      send([{ type: "drag", body: drag.body, target_pos: [m.x, m.y, carton ? 0.75 : Math.max(view.pos.z, 0.81)] }]);
+      send([{ type: "drag", body: drag.body, target_pos: [m.x, m.y, carton ? TABLE_Z : Math.max(view.pos.z, 0.81)] }]);
       callbacks.current.onDrag?.();
     };
     const up = () => {
@@ -372,9 +392,10 @@ const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ s
             } else geometry = null;
             if (!geometry) continue; // a geom type this viewport does not know, or a mesh the manifest did not send
             const material = new THREE.MeshStandardMaterial({ color: new THREE.Color(g.rgba[0], g.rgba[1], g.rgba[2]), roughness: 0.6 });
-            if (g.type === "mesh" && g.rgba[3] < 1) {
+            if (g.rgba[3] < 1) {
               material.transparent = true;
               material.opacity = g.rgba[3];
+              material.depthWrite = false;
             }
             const mesh = new THREE.Mesh(geometry, material);
             mesh.position.set(...g.pos);

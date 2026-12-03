@@ -14,6 +14,8 @@ import math
 from pathlib import Path
 from typing import Any
 
+from kone_sim.labware_gen import ROUND_KINDS, labware_mjcf
+
 TABLE_Z = 0.75
 G = 9.81
 
@@ -56,6 +58,12 @@ CARTON = {"pos": [0.10, -0.20], "size": [0.22, 0.18], "wall": 0.08}
 
 # The part of the table top where loose objects may be put (live drags and saved layouts are kept inside it).
 LAYOUT_LO, LAYOUT_HI = (-0.3, -0.42), (0.8, 0.42)
+
+MAX_LABWARE = 8  # pieces of labware on one bench
+LABWARE_MARGIN = 0.02  # gap kept around a piece that is placed for the customer
+LABWARE_STEP = 0.05  # grid of the spots tried for it
+LABWARE_MAX_SLOTS = 1536  # the largest standard plate; every slot becomes a site
+ROBOT_CLEAR = 0.15  # no labware is placed this close to the robot base
 
 COLOURS = ["0.90 0.45 0.20 1", "0.25 0.60 0.90 1", "0.35 0.75 0.40 1", "0.80 0.35 0.75 1", "0.90 0.80 0.25 1"]
 
@@ -242,12 +250,13 @@ def item_object(item: dict, n: int) -> dict:
 
 
 def apply_layout(scene: dict, poses: dict) -> dict:
-    """Copy of the scene with its loose objects (the items and the shipping carton) put where the customer left them.
-    Poses for anything else are ignored. Positions are kept on the table; the carton stays upright on the table top."""
+    """Copy of the scene with its loose objects (the items, the shipping carton and labware) put where the customer
+    left them. Poses for anything else are ignored. Positions are kept on the table; the carton and labware stay
+    upright on the table top."""
     scene = copy.deepcopy(scene)
     for o in scene["objects"]:
         pose, aid = poses.get(o["instance_id"]), o["asset_id"]
-        if pose is None or not aid.startswith(("item_", "shipping_carton")):
+        if pose is None or not aid.startswith(("item_", "shipping_carton", "labware")):
             continue
         pos, quat = [float(x) for x in pose["pos"]], [float(x) for x in pose["quat"]]
         norm = math.sqrt(sum(q * q for q in quat))
@@ -256,14 +265,100 @@ def apply_layout(scene: dict, poses: dict) -> dict:
         quat = [q / norm for q in quat]
         pos = [min(max(pos[0], LAYOUT_LO[0]), LAYOUT_HI[0]), min(max(pos[1], LAYOUT_LO[1]), LAYOUT_HI[1]),
                min(max(pos[2], TABLE_Z), TABLE_Z + 0.4)]
-        if aid.startswith("shipping_carton"):
-            w, x, y, z = quat
-            yaw = math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
+        if aid.startswith(("shipping_carton", "labware")):
+            yaw = _yaw(quat)
             pos[2], quat = TABLE_Z, [math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2)]
             for zone in scene["zones"]:
                 if zone.get("attached_to") == o["instance_id"]:
                     zone["pos"] = [round(x, 4) for x in pos]
         o["pose"] = {"pos": [round(x, 4) for x in pos], "quat": [round(q, 5) for q in quat]}
+    return scene
+
+
+def _yaw(quat) -> float:
+    w, x, y, z = quat
+    return math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
+
+
+def _half(size, quat=(1, 0, 0, 0)) -> tuple[float, float]:
+    """Half extents in x and y of the axis-aligned box around a size[0] x size[1] footprint turned by the pose's yaw."""
+    c, s = abs(math.cos(_yaw(quat))), abs(math.sin(_yaw(quat)))
+    return (size[0] * c + size[1] * s) / 2, (size[0] * s + size[1] * c) / 2
+
+
+def labware_footprint(spec: dict) -> tuple[float, float]:
+    """Footprint (x, y) of a piece; round kinds are drawn with the smaller of the two as their diameter."""
+    l, w = spec["size_m"][:2]
+    return (min(l, w), min(l, w)) if spec["kind"] in ROUND_KINDS else (l, w)
+
+
+def _occupied(scene: dict) -> list[tuple[float, float, float, float]]:
+    """(x, y, half x, half y) of what labware must not be placed on: the tote, the carton, the robot base, other labware."""
+    rects = [(*p[:2], ROBOT_CLEAR, ROBOT_CLEAR) for p in (scene["robot"]["base_pose"]["pos"], arm_base(scene))]
+    for o in scene["objects"]:
+        aid, (x, y), quat = o["asset_id"], o["pose"]["pos"][:2], o["pose"]["quat"]
+        if aid.startswith(("tote", "shipping_carton")):
+            rects.append((x, y, *(h + 0.004 for h in _half(o["params"]["size"], quat))))
+        elif aid == "labware":
+            rects.append((x, y, *_half(labware_footprint(o["params"]["spec"]), quat)))
+    return rects
+
+
+def _free_spot(scene: dict, hx: float, hy: float) -> tuple[float, float]:
+    """First free spot for a footprint with these half extents: rows from the far side of the table (larger x) toward
+    the robot, each row from the middle (y = 0) outward."""
+    taken, m = _occupied(scene), LABWARE_MARGIN
+    (x0, y0), (x1, y1) = (LAYOUT_LO[0] + hx, LAYOUT_LO[1] + hy), (LAYOUT_HI[0] - hx, LAYOUT_HI[1] - hy)
+    n = int(max(abs(y0), abs(y1)) / LABWARE_STEP)
+    ys = sorted((k * LABWARE_STEP for k in range(-n, n + 1) if y0 <= k * LABWARE_STEP <= y1), key=abs)
+    for i in range(int((x1 - x0) / LABWARE_STEP) + 1 if x1 >= x0 else 0):
+        x = x1 - i * LABWARE_STEP
+        for y in ys:
+            if not any(abs(x - ox) < hx + m + ohx and abs(y - oy) < hy + m + ohy for ox, oy, ohx, ohy in taken):
+                return x, y
+    raise ValueError("There is no free space on the bench for this piece.")
+
+
+def add_labware(scene: dict, spec: dict, name: str | None = None, source_url: str | None = None, pos=None) -> dict:
+    """Copy of the scene with one more piece of labware standing on the table. With ``pos`` (x, y) it is put there,
+    kept on the table; without, on the first free spot (see ``_free_spot``). ``source_url`` defaults to the spec's
+    source page. Raises ValueError for a spec that cannot be built, a full bench or no free space."""
+    scene = copy.deepcopy(scene)
+    labware_mjcf(spec, "labware_check")
+    grid = spec.get("grid") if spec["kind"] not in ROUND_KINDS else None
+    if grid and grid["rows"] * grid["cols"] > LABWARE_MAX_SLOTS:
+        raise ValueError(f"A piece of labware has at most {LABWARE_MAX_SLOTS} slots.")
+    ids = {o["instance_id"] for o in scene["objects"] if o["asset_id"] == "labware"}
+    if len(ids) >= MAX_LABWARE:
+        raise ValueError(f"The bench holds at most {MAX_LABWARE} pieces of labware.")
+    hx, hy = _half(labware_footprint(spec))
+    if pos is None:
+        x, y = _free_spot(scene, hx, hy)
+    else:
+        x, y = (float(v) for v in pos)
+        if not (math.isfinite(x) and math.isfinite(y)):
+            raise ValueError("labware pos must be two numbers")
+        if 2 * hx > LAYOUT_HI[0] - LAYOUT_LO[0] or 2 * hy > LAYOUT_HI[1] - LAYOUT_LO[1]:
+            raise ValueError("There is no free space on the bench for this piece.")
+        x, y = min(max(x, LAYOUT_LO[0] + hx), LAYOUT_HI[0] - hx), min(max(y, LAYOUT_LO[1] + hy), LAYOUT_HI[1] - hy)
+    n = 0
+    while f"labware_{n}" in ids:
+        n += 1
+    scene["objects"].append({
+        "instance_id": f"labware_{n}", "asset_id": "labware",
+        "pose": {"pos": [round(x, 4), round(y, 4), TABLE_Z], "quat": [1, 0, 0, 0]},
+        "params": {"spec": copy.deepcopy(spec), "name": str(name or spec.get("name") or spec["kind"]),
+                   "source_url": source_url or (spec.get("source") or {}).get("url")}})
+    return scene
+
+
+def remove_labware(scene: dict, instance_id: str) -> dict:
+    """Copy of the scene without that piece of labware; KeyError if it is not one of the scene's labware."""
+    scene = copy.deepcopy(scene)
+    keep = [o for o in scene["objects"] if not (o["asset_id"] == "labware" and o["instance_id"] == instance_id)]
+    if len(keep) == len(scene["objects"]):
+        raise KeyError(instance_id)
+    scene["objects"] = keep
     return scene
 
 
@@ -362,6 +457,8 @@ def scene_to_mjcf(scene: dict, robot: bool = True) -> str:
                           f'<geom name="{n}/geom" {geom} mass="{prm["mass"]}" rgba="{prm.get("rgba", COLOURS[0])}" '
                           f'friction="0.8 0.01 0.001"/></body>')
             welds.append(f'<weld name="grasp/{n}" body1="{rn}/gripper" body2="{n}" active="false" solref="0.004 1"/>')
+        elif aid == "labware":
+            bodies.append(labware_mjcf(prm["spec"], n, p["pos"], p["quat"], movable=True))
     a = ACTUATOR
     acts = "".join(f'<position name="{rn}/{jn}" joint="{rn}/{jn}" class="sts3215" ctrlrange="{lo} {hi}"/>'
                    for jn, (lo, hi) in JOINT_RANGE.items())
