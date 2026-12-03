@@ -1,0 +1,1651 @@
+{
+ "schema": "protocol/v1",
+ "protocol_id": "p_demo_qpcr",
+ "title": "qPCR Efficiency Determination (SYBR Green)",
+ "is_qpcr": true,
+ "assay": "SYBR Green qPCR for assay efficiency determination using a dilution series",
+ "chemistry": "SYBR Green",
+ "summary": "The protocol measures amplification of test genes in a standard curve of DNA or cDNA dilutions (1:10 and 1:2 series) with KiCqStart SYBR Green ReadyMix to determine reaction efficiency. Reactions are run with a two-step cycling protocol followed by a dissociation curve.",
+ "source": {
+  "kind": "web_page",
+  "url": "https://sigmaaldrich.com/US/en/technical-documents/protocol/genomics/qpcr/qpcr-efficiency-determination",
+  "title": "qPCR Efficiency Determination Protocol",
+  "retrieved_at": "2026-12-03T13:19:42Z",
+  "read_by": "Keenable"
+ },
+ "reaction_volume_ul": 20,
+ "reaction_volume": {
+  "quote": "Volume (μL) per Single 20 μL Reaction",
+  "evidence": "verified"
+ },
+ "template_volume_ul": 5,
+ "components": [
+  {
+   "name": "2× KiCqStart SYBR Green qPCR ReadyMix",
+   "role": "master_mix",
+   "volume_ul": 10,
+   "final_concentration": "2X",
+   "quote": "2× KiCqStart® SYBR® Green qPCR ReadyMix™ | 10 | 400",
+   "evidence": "verified"
+  },
+  {
+   "name": "Forward primer (10 μM)",
+   "role": "primer",
+   "volume_ul": 0.9,
+   "final_concentration": "",
+   "quote": "Forward primer (10 μM) | 0.9 | 36",
+   "evidence": "verified"
+  },
+  {
+   "name": "Reverse primer (10 μM)",
+   "role": "primer",
+   "volume_ul": 0.9,
+   "final_concentration": "",
+   "quote": "Reverse primer (10 μM) | 0.9 | 36",
+   "evidence": "verified"
+  },
+  {
+   "name": "PCR grade water",
+   "role": "water",
+   "volume_ul": 3.2,
+   "final_concentration": "",
+   "quote": "PCR grade water | 3.2 | 128",
+   "evidence": "verified"
+  },
+  {
+   "name": "DNA/cDNA template dilution",
+   "role": "template",
+   "volume_ul": 5,
+   "final_concentration": "",
+   "quote": "Add 5 μL of appropriate template dilution to the defined wells",
+   "evidence": "verified"
+  }
+ ],
+ "cycling": [
+  {
+   "name": "Initial denaturation/Hot Start",
+   "temp_c": 95,
+   "time_s": 30,
+   "cycles": 1,
+   "quote": "Initial denaturation/Hot Start | 95 | 30",
+   "evidence": "verified"
+  },
+  {
+   "name": "Step 1 denaturation",
+   "temp_c": 95,
+   "time_s": 5,
+   "cycles": 40,
+   "quote": "Step 1 | 95 | 5",
+   "evidence": "verified"
+  },
+  {
+   "name": "Step 2 annealing/extension",
+   "temp_c": 60,
+   "time_s": 30,
+   "cycles": 40,
+   "quote": "Step 2 | 60 | 30",
+   "evidence": "verified"
+  },
+  {
+   "name": "Dissociation curve",
+   "temp_c": null,
+   "time_s": null,
+   "cycles": 1,
+   "quote": "Follow amplification with a standard dissociation curve analysis.",
+   "evidence": "verified"
+  }
+ ],
+ "standard_curve": {
+  "stated": true,
+  "points": 7,
+  "dilution_factor": 10,
+  "quote": "Dilute the DNA through a series of 1:10 and 1:2 covering 7 dilution points for each series",
+  "evidence": "verified"
+ },
+ "replicates": null,
+ "replicates_evidence": {
+  "quote": "",
+  "evidence": "no_quote"
+ },
+ "not_stated": [
+  "The number of technical replicates per sample is not stated, though the plate layout shows duplicate columns.",
+  "The final concentration of primers in the reaction is not stated (only stock at 10 μM).",
+  "The primer sequences and the amount of master mix per well (15 μL added after template) are not fully reconciled with the 20 μL reaction table, and the total reaction volume per well is only implied.",
+  "The melt/dissociation curve temperatures and times are not stated beyond 'standard dissociation curve protocol'.",
+  "The exact DNA template type and concentration are not stated beyond examples (cDNA, gDNA, synthetic).",
+  "The thermal cycler model used is not specified in the text itself beyond the compatibility table.",
+  "The text gives a 20 μL reaction volume table; the 40-reaction column is a batch scale and is not used."
+ ],
+ "evidence": {
+  "numbers_quoted": 11,
+  "verified": 11,
+  "rule": "A value counts only if its quote is found in the source text and the number is readable in the quote."
+ },
+ "read_by": "Claude (claude-haiku-5-5)",
+ "plan": {
+  "schema": "run_plan/v1",
+  "protocol_id": "p_demo_qpcr",
+  "plate": {
+   "format": 96,
+   "rows": 8,
+   "cols": 12,
+   "pitch_mm": 9.0,
+   "a1_offset_mm": [
+    14.38,
+    11.24
+   ],
+   "footprint_mm": [
+    127.76,
+    85.48
+   ],
+   "standard": "ANSI/SLAS 1-2004 (footprint) and 4-2004 (well positions)"
+  },
+  "reaction": {
+   "total_volume_ul": 20,
+   "master_mix_volume_ul": 15,
+   "template_volume_ul": 5,
+   "master_mix_to_prepare_ul": 495.0,
+   "excess": "10% extra for pipetting loss"
+  },
+  "dilution_series": {
+   "points": 7,
+   "dilution_factor": 10.0,
+   "transfer_ul": 10.0,
+   "diluent_ul": 90.0,
+   "volume_per_point_ul": 100.0,
+   "relative_concentrations": [
+    1.0,
+    0.1,
+    0.01,
+    0.001,
+    0.0001,
+    1e-05,
+    1e-06
+   ]
+  },
+  "labware": [
+   {
+    "id": "reaction_plate",
+    "kind": "96-well qPCR plate",
+    "wells_used": 30
+   },
+   {
+    "id": "dilution_strip",
+    "kind": "8-tube PCR strip (9 mm pitch)",
+    "wells_used": 7
+   },
+   {
+    "id": "tube_rack",
+    "kind": "1.5 mL tube rack",
+    "tubes": [
+     "master_mix",
+     "diluent",
+     "standard_stock",
+     "sample_1",
+     "sample_2"
+    ]
+   },
+   {
+    "id": "tip_rack",
+    "kind": "filter tips",
+    "tips_used": 39
+   }
+  ],
+  "wells": {
+   "A1": {
+    "role": "standard",
+    "sample": "S1",
+    "relative_concentration": 1.0,
+    "xy_mm": [
+     14.38,
+     11.24
+    ]
+   },
+   "A2": {
+    "role": "standard",
+    "sample": "S1",
+    "relative_concentration": 1.0,
+    "xy_mm": [
+     23.38,
+     11.24
+    ]
+   },
+   "A3": {
+    "role": "standard",
+    "sample": "S1",
+    "relative_concentration": 1.0,
+    "xy_mm": [
+     32.38,
+     11.24
+    ]
+   },
+   "B1": {
+    "role": "standard",
+    "sample": "S2",
+    "relative_concentration": 0.1,
+    "xy_mm": [
+     14.38,
+     20.24
+    ]
+   },
+   "B2": {
+    "role": "standard",
+    "sample": "S2",
+    "relative_concentration": 0.1,
+    "xy_mm": [
+     23.38,
+     20.24
+    ]
+   },
+   "B3": {
+    "role": "standard",
+    "sample": "S2",
+    "relative_concentration": 0.1,
+    "xy_mm": [
+     32.38,
+     20.24
+    ]
+   },
+   "C1": {
+    "role": "standard",
+    "sample": "S3",
+    "relative_concentration": 0.01,
+    "xy_mm": [
+     14.38,
+     29.24
+    ]
+   },
+   "C2": {
+    "role": "standard",
+    "sample": "S3",
+    "relative_concentration": 0.01,
+    "xy_mm": [
+     23.38,
+     29.24
+    ]
+   },
+   "C3": {
+    "role": "standard",
+    "sample": "S3",
+    "relative_concentration": 0.01,
+    "xy_mm": [
+     32.38,
+     29.24
+    ]
+   },
+   "D1": {
+    "role": "standard",
+    "sample": "S4",
+    "relative_concentration": 0.001,
+    "xy_mm": [
+     14.38,
+     38.24
+    ]
+   },
+   "D2": {
+    "role": "standard",
+    "sample": "S4",
+    "relative_concentration": 0.001,
+    "xy_mm": [
+     23.38,
+     38.24
+    ]
+   },
+   "D3": {
+    "role": "standard",
+    "sample": "S4",
+    "relative_concentration": 0.001,
+    "xy_mm": [
+     32.38,
+     38.24
+    ]
+   },
+   "E1": {
+    "role": "standard",
+    "sample": "S5",
+    "relative_concentration": 0.0001,
+    "xy_mm": [
+     14.38,
+     47.24
+    ]
+   },
+   "E2": {
+    "role": "standard",
+    "sample": "S5",
+    "relative_concentration": 0.0001,
+    "xy_mm": [
+     23.38,
+     47.24
+    ]
+   },
+   "E3": {
+    "role": "standard",
+    "sample": "S5",
+    "relative_concentration": 0.0001,
+    "xy_mm": [
+     32.38,
+     47.24
+    ]
+   },
+   "F1": {
+    "role": "standard",
+    "sample": "S6",
+    "relative_concentration": 1e-05,
+    "xy_mm": [
+     14.38,
+     56.24
+    ]
+   },
+   "F2": {
+    "role": "standard",
+    "sample": "S6",
+    "relative_concentration": 1e-05,
+    "xy_mm": [
+     23.38,
+     56.24
+    ]
+   },
+   "F3": {
+    "role": "standard",
+    "sample": "S6",
+    "relative_concentration": 1e-05,
+    "xy_mm": [
+     32.38,
+     56.24
+    ]
+   },
+   "G1": {
+    "role": "standard",
+    "sample": "S7",
+    "relative_concentration": 1e-06,
+    "xy_mm": [
+     14.38,
+     65.24
+    ]
+   },
+   "G2": {
+    "role": "standard",
+    "sample": "S7",
+    "relative_concentration": 1e-06,
+    "xy_mm": [
+     23.38,
+     65.24
+    ]
+   },
+   "G3": {
+    "role": "standard",
+    "sample": "S7",
+    "relative_concentration": 1e-06,
+    "xy_mm": [
+     32.38,
+     65.24
+    ]
+   },
+   "H1": {
+    "role": "no_template_control",
+    "sample": "NTC",
+    "relative_concentration": 0.0,
+    "xy_mm": [
+     14.38,
+     74.24
+    ]
+   },
+   "H2": {
+    "role": "no_template_control",
+    "sample": "NTC",
+    "relative_concentration": 0.0,
+    "xy_mm": [
+     23.38,
+     74.24
+    ]
+   },
+   "H3": {
+    "role": "no_template_control",
+    "sample": "NTC",
+    "relative_concentration": 0.0,
+    "xy_mm": [
+     32.38,
+     74.24
+    ]
+   },
+   "A6": {
+    "role": "unknown",
+    "sample": "U1",
+    "relative_concentration": null,
+    "xy_mm": [
+     59.38,
+     11.24
+    ]
+   },
+   "A7": {
+    "role": "unknown",
+    "sample": "U1",
+    "relative_concentration": null,
+    "xy_mm": [
+     68.38,
+     11.24
+    ]
+   },
+   "A8": {
+    "role": "unknown",
+    "sample": "U1",
+    "relative_concentration": null,
+    "xy_mm": [
+     77.38,
+     11.24
+    ]
+   },
+   "B6": {
+    "role": "unknown",
+    "sample": "U2",
+    "relative_concentration": null,
+    "xy_mm": [
+     59.38,
+     20.24
+    ]
+   },
+   "B7": {
+    "role": "unknown",
+    "sample": "U2",
+    "relative_concentration": null,
+    "xy_mm": [
+     68.38,
+     20.24
+    ]
+   },
+   "B8": {
+    "role": "unknown",
+    "sample": "U2",
+    "relative_concentration": null,
+    "xy_mm": [
+     77.38,
+     20.24
+    ]
+   }
+  },
+  "steps": [
+   {
+    "n": 1,
+    "phase": "dilution_series",
+    "action": "transfer",
+    "volume_ul": 100.0,
+    "from": {
+     "labware": "tube_rack",
+     "well": "standard_stock"
+    },
+    "to": {
+     "labware": "dilution_strip",
+     "well": "D1"
+    },
+    "new_tip": true,
+    "note": "S1 is the undiluted standard"
+   },
+   {
+    "n": 2,
+    "phase": "dilution_series",
+    "action": "transfer",
+    "volume_ul": 90.0,
+    "from": {
+     "labware": "tube_rack",
+     "well": "diluent"
+    },
+    "to": {
+     "labware": "dilution_strip",
+     "well": "D2"
+    },
+    "new_tip": true,
+    "note": "same tip: clean diluent into empty tubes"
+   },
+   {
+    "n": 3,
+    "phase": "dilution_series",
+    "action": "transfer",
+    "volume_ul": 90.0,
+    "from": {
+     "labware": "tube_rack",
+     "well": "diluent"
+    },
+    "to": {
+     "labware": "dilution_strip",
+     "well": "D3"
+    },
+    "new_tip": false,
+    "note": "same tip: clean diluent into empty tubes"
+   },
+   {
+    "n": 4,
+    "phase": "dilution_series",
+    "action": "transfer",
+    "volume_ul": 90.0,
+    "from": {
+     "labware": "tube_rack",
+     "well": "diluent"
+    },
+    "to": {
+     "labware": "dilution_strip",
+     "well": "D4"
+    },
+    "new_tip": false,
+    "note": "same tip: clean diluent into empty tubes"
+   },
+   {
+    "n": 5,
+    "phase": "dilution_series",
+    "action": "transfer",
+    "volume_ul": 90.0,
+    "from": {
+     "labware": "tube_rack",
+     "well": "diluent"
+    },
+    "to": {
+     "labware": "dilution_strip",
+     "well": "D5"
+    },
+    "new_tip": false,
+    "note": "same tip: clean diluent into empty tubes"
+   },
+   {
+    "n": 6,
+    "phase": "dilution_series",
+    "action": "transfer",
+    "volume_ul": 90.0,
+    "from": {
+     "labware": "tube_rack",
+     "well": "diluent"
+    },
+    "to": {
+     "labware": "dilution_strip",
+     "well": "D6"
+    },
+    "new_tip": false,
+    "note": "same tip: clean diluent into empty tubes"
+   },
+   {
+    "n": 7,
+    "phase": "dilution_series",
+    "action": "transfer",
+    "volume_ul": 90.0,
+    "from": {
+     "labware": "tube_rack",
+     "well": "diluent"
+    },
+    "to": {
+     "labware": "dilution_strip",
+     "well": "D7"
+    },
+    "new_tip": false,
+    "note": "same tip: clean diluent into empty tubes"
+   },
+   {
+    "n": 8,
+    "phase": "dilution_series",
+    "action": "transfer",
+    "volume_ul": 10.0,
+    "from": {
+     "labware": "dilution_strip",
+     "well": "D1"
+    },
+    "to": {
+     "labware": "dilution_strip",
+     "well": "D2"
+    },
+    "new_tip": true,
+    "mix_after": {
+     "cycles": 5,
+     "volume_ul": 50.0
+    },
+    "note": "S1 -> S2, 10-fold"
+   },
+   {
+    "n": 9,
+    "phase": "dilution_series",
+    "action": "transfer",
+    "volume_ul": 10.0,
+    "from": {
+     "labware": "dilution_strip",
+     "well": "D2"
+    },
+    "to": {
+     "labware": "dilution_strip",
+     "well": "D3"
+    },
+    "new_tip": true,
+    "mix_after": {
+     "cycles": 5,
+     "volume_ul": 50.0
+    },
+    "note": "S2 -> S3, 10-fold"
+   },
+   {
+    "n": 10,
+    "phase": "dilution_series",
+    "action": "transfer",
+    "volume_ul": 10.0,
+    "from": {
+     "labware": "dilution_strip",
+     "well": "D3"
+    },
+    "to": {
+     "labware": "dilution_strip",
+     "well": "D4"
+    },
+    "new_tip": true,
+    "mix_after": {
+     "cycles": 5,
+     "volume_ul": 50.0
+    },
+    "note": "S3 -> S4, 10-fold"
+   },
+   {
+    "n": 11,
+    "phase": "dilution_series",
+    "action": "transfer",
+    "volume_ul": 10.0,
+    "from": {
+     "labware": "dilution_strip",
+     "well": "D4"
+    },
+    "to": {
+     "labware": "dilution_strip",
+     "well": "D5"
+    },
+    "new_tip": true,
+    "mix_after": {
+     "cycles": 5,
+     "volume_ul": 50.0
+    },
+    "note": "S4 -> S5, 10-fold"
+   },
+   {
+    "n": 12,
+    "phase": "dilution_series",
+    "action": "transfer",
+    "volume_ul": 10.0,
+    "from": {
+     "labware": "dilution_strip",
+     "well": "D5"
+    },
+    "to": {
+     "labware": "dilution_strip",
+     "well": "D6"
+    },
+    "new_tip": true,
+    "mix_after": {
+     "cycles": 5,
+     "volume_ul": 50.0
+    },
+    "note": "S5 -> S6, 10-fold"
+   },
+   {
+    "n": 13,
+    "phase": "dilution_series",
+    "action": "transfer",
+    "volume_ul": 10.0,
+    "from": {
+     "labware": "dilution_strip",
+     "well": "D6"
+    },
+    "to": {
+     "labware": "dilution_strip",
+     "well": "D7"
+    },
+    "new_tip": true,
+    "mix_after": {
+     "cycles": 5,
+     "volume_ul": 50.0
+    },
+    "note": "S6 -> S7, 10-fold"
+   },
+   {
+    "n": 14,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "A1"
+    },
+    "new_tip": true,
+    "note": "same tip: master mix into empty wells"
+   },
+   {
+    "n": 15,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "A2"
+    },
+    "new_tip": false
+   },
+   {
+    "n": 16,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "A3"
+    },
+    "new_tip": false
+   },
+   {
+    "n": 17,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "B1"
+    },
+    "new_tip": false
+   },
+   {
+    "n": 18,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "B2"
+    },
+    "new_tip": false
+   },
+   {
+    "n": 19,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "B3"
+    },
+    "new_tip": false
+   },
+   {
+    "n": 20,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "C1"
+    },
+    "new_tip": false
+   },
+   {
+    "n": 21,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "C2"
+    },
+    "new_tip": false
+   },
+   {
+    "n": 22,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "C3"
+    },
+    "new_tip": false
+   },
+   {
+    "n": 23,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "D1"
+    },
+    "new_tip": false
+   },
+   {
+    "n": 24,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "D2"
+    },
+    "new_tip": false
+   },
+   {
+    "n": 25,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "D3"
+    },
+    "new_tip": false
+   },
+   {
+    "n": 26,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "E1"
+    },
+    "new_tip": false
+   },
+   {
+    "n": 27,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "E2"
+    },
+    "new_tip": false
+   },
+   {
+    "n": 28,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "E3"
+    },
+    "new_tip": false
+   },
+   {
+    "n": 29,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "F1"
+    },
+    "new_tip": false
+   },
+   {
+    "n": 30,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "F2"
+    },
+    "new_tip": false
+   },
+   {
+    "n": 31,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "F3"
+    },
+    "new_tip": false
+   },
+   {
+    "n": 32,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "G1"
+    },
+    "new_tip": false
+   },
+   {
+    "n": 33,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "G2"
+    },
+    "new_tip": false
+   },
+   {
+    "n": 34,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "G3"
+    },
+    "new_tip": false
+   },
+   {
+    "n": 35,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "H1"
+    },
+    "new_tip": false
+   },
+   {
+    "n": 36,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "H2"
+    },
+    "new_tip": false
+   },
+   {
+    "n": 37,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "H3"
+    },
+    "new_tip": false
+   },
+   {
+    "n": 38,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "A6"
+    },
+    "new_tip": false
+   },
+   {
+    "n": 39,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "A7"
+    },
+    "new_tip": false
+   },
+   {
+    "n": 40,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "A8"
+    },
+    "new_tip": false
+   },
+   {
+    "n": 41,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "B6"
+    },
+    "new_tip": false
+   },
+   {
+    "n": 42,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "B7"
+    },
+    "new_tip": false
+   },
+   {
+    "n": 43,
+    "phase": "master_mix",
+    "action": "transfer",
+    "volume_ul": 15,
+    "from": {
+     "labware": "tube_rack",
+     "well": "master_mix"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "B8"
+    },
+    "new_tip": false
+   },
+   {
+    "n": 44,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "dilution_strip",
+     "well": "D1"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "A1"
+    },
+    "new_tip": true
+   },
+   {
+    "n": 45,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "dilution_strip",
+     "well": "D1"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "A2"
+    },
+    "new_tip": true
+   },
+   {
+    "n": 46,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "dilution_strip",
+     "well": "D1"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "A3"
+    },
+    "new_tip": true
+   },
+   {
+    "n": 47,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "dilution_strip",
+     "well": "D2"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "B1"
+    },
+    "new_tip": true
+   },
+   {
+    "n": 48,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "dilution_strip",
+     "well": "D2"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "B2"
+    },
+    "new_tip": true
+   },
+   {
+    "n": 49,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "dilution_strip",
+     "well": "D2"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "B3"
+    },
+    "new_tip": true
+   },
+   {
+    "n": 50,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "dilution_strip",
+     "well": "D3"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "C1"
+    },
+    "new_tip": true
+   },
+   {
+    "n": 51,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "dilution_strip",
+     "well": "D3"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "C2"
+    },
+    "new_tip": true
+   },
+   {
+    "n": 52,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "dilution_strip",
+     "well": "D3"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "C3"
+    },
+    "new_tip": true
+   },
+   {
+    "n": 53,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "dilution_strip",
+     "well": "D4"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "D1"
+    },
+    "new_tip": true
+   },
+   {
+    "n": 54,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "dilution_strip",
+     "well": "D4"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "D2"
+    },
+    "new_tip": true
+   },
+   {
+    "n": 55,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "dilution_strip",
+     "well": "D4"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "D3"
+    },
+    "new_tip": true
+   },
+   {
+    "n": 56,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "dilution_strip",
+     "well": "D5"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "E1"
+    },
+    "new_tip": true
+   },
+   {
+    "n": 57,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "dilution_strip",
+     "well": "D5"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "E2"
+    },
+    "new_tip": true
+   },
+   {
+    "n": 58,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "dilution_strip",
+     "well": "D5"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "E3"
+    },
+    "new_tip": true
+   },
+   {
+    "n": 59,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "dilution_strip",
+     "well": "D6"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "F1"
+    },
+    "new_tip": true
+   },
+   {
+    "n": 60,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "dilution_strip",
+     "well": "D6"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "F2"
+    },
+    "new_tip": true
+   },
+   {
+    "n": 61,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "dilution_strip",
+     "well": "D6"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "F3"
+    },
+    "new_tip": true
+   },
+   {
+    "n": 62,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "dilution_strip",
+     "well": "D7"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "G1"
+    },
+    "new_tip": true
+   },
+   {
+    "n": 63,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "dilution_strip",
+     "well": "D7"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "G2"
+    },
+    "new_tip": true
+   },
+   {
+    "n": 64,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "dilution_strip",
+     "well": "D7"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "G3"
+    },
+    "new_tip": true
+   },
+   {
+    "n": 65,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "tube_rack",
+     "well": "diluent"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "H1"
+    },
+    "new_tip": true
+   },
+   {
+    "n": 66,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "tube_rack",
+     "well": "diluent"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "H2"
+    },
+    "new_tip": true
+   },
+   {
+    "n": 67,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "tube_rack",
+     "well": "diluent"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "H3"
+    },
+    "new_tip": true
+   },
+   {
+    "n": 68,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "tube_rack",
+     "well": "sample_1"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "A6"
+    },
+    "new_tip": true
+   },
+   {
+    "n": 69,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "tube_rack",
+     "well": "sample_1"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "A7"
+    },
+    "new_tip": true
+   },
+   {
+    "n": 70,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "tube_rack",
+     "well": "sample_1"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "A8"
+    },
+    "new_tip": true
+   },
+   {
+    "n": 71,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "tube_rack",
+     "well": "sample_2"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "B6"
+    },
+    "new_tip": true
+   },
+   {
+    "n": 72,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "tube_rack",
+     "well": "sample_2"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "B7"
+    },
+    "new_tip": true
+   },
+   {
+    "n": 73,
+    "phase": "template",
+    "action": "transfer",
+    "volume_ul": 5,
+    "from": {
+     "labware": "tube_rack",
+     "well": "sample_2"
+    },
+    "to": {
+     "labware": "reaction_plate",
+     "well": "B8"
+    },
+    "new_tip": true
+   }
+  ],
+  "totals": {
+   "transfers": 73,
+   "tips": 39,
+   "wells": 30,
+   "volumes_ul": [
+    5,
+    10.0,
+    15,
+    90.0,
+    100.0
+   ],
+   "smallest_volume_ul": 5,
+   "largest_volume_ul": 100.0
+  },
+  "robot_demo": {
+   "phase": "dilution_series",
+   "steps": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13
+   ],
+   "why": "Errors in a dilution series add up from one step to the next, so this is where accuracy matters most."
+  },
+  "assumptions": [
+   "Replicates per sample: 3 (our default; the source does not state it)",
+   "2 unknown samples and one no-template control are placed on the plate for the demo."
+  ],
+  "requirements": {
+   "smallest_volume_ul": 5,
+   "largest_volume_ul": 100.0,
+   "plate_format": 96,
+   "wells_used": 30,
+   "reaction_volume_ul": 20,
+   "tips": 39,
+   "transfers": 73,
+   "dilution_transfer_ul": 10.0,
+   "chemistry": "SYBR Green",
+   "well_pitch_mm": 9.0
+  }
+ }
+}

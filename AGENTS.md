@@ -17,10 +17,14 @@ services/api/kone_api/  FastAPI backend, the only holder of keys
   bom.py sim_client.py   Keenable-sourced parts list + motor check; calls to the sim server
   jobs/                  pricing.py (the only place prices are set), orders.py (payment -> job), pack.py (zip)
   gpu/                   workers.py (GPU worker: local or Verda, SSH tunnel), training.py (practice runs), CLI
-  routes/                brief, simulations, assets, billing, jobs, training
+  routes/                brief, simulations, assets, billing, jobs, training, wetlab
+  wetlab/                the protocol flow: sources.py (find a protocol: Claude writes the searches, Keenable runs them),
+                         protocol.py (Claude reads the page into protocol/v1), evidence.py (the quote check), plan.py
+                         (plate map and transfers, plain code), hardware.py (sourced shortlist), orders.py (Protocol Pack)
 sim/kone_sim/        scene.py (brief -> scene/v1 -> MJCF, the one scene compiler), station.py (live sim, scripted
                      controller, validation), server.py (WebSocket sim server), plus RL training templates
                      (train.py), agent.py (GPU worker agent: runs, TensorBoard, MJPEG playback via play.py)
+                     pipette_cell.py (protocol flow: a three-axis pipetting head runs the plan's transfers, scripted)
 contracts/           one example JSON per contract; scripts/make_contract_examples.py regenerates the offline ones
 ```
 
@@ -119,8 +123,55 @@ Node 24 is expected on PATH for `apps/web`.
 - Customer-facing copy: "your robot's brain", "practice runs", "test report"; never "safety certificate".
 - Add third-party code, models and services to `CREDITS.md` as you add them.
 
+## Protocol flow (`/protocol`)
+
+One page built like the studio: `components/wetlab/ProtocolFlow.tsx` holds the state and the first screen (the
+landing page's prompt box), then one screen per stage with one forward button, reusing `Card` and `Button` from
+`studio/Panels.tsx`: `ProtocolStage.tsx` (the protocol written out step by step from the checked numbers, with the
+plate map), `RunStage.tsx` (robot run on the left, live pipeline and protocol on the right),
+`HardwareStage.tsx` (one card per product) and `PackStage.tsx` (laid out like `SummaryStage`). Client in
+`src/lib/wetlab.ts`. It is separate from the studio stages.
+
+A dropped paper is read in the browser (`src/lib/paper.ts`): pdf.js is loaded from the jsDelivr CDN on first use, a long
+paper is cut to its first page plus the pages that talk most about the PCR set-up, and the text goes to
+`POST /api/protocol/read` as `text` with the file name as `title`. The file itself is never uploaded.
+
+1. Find: `POST /api/protocol/find`. Claude turns the request into up to three searches, Keenable runs them, code ranks
+   the pages. A link or pasted protocol text skips the search.
+2. Read: `POST /api/protocol/read`. Keenable reads the page as text, Claude records the qPCR set-up with a quote for
+   every number, and `evidence.py` keeps a number only if its quote is in the source and the number is readable in the
+   quote. Unconfirmed values are shown grey and never reach the plan; `plan.py` then states each default it used.
+3. Shortlist: `POST /api/protocol/{id}/hardware` per category (pipette, pipetting robot, qPCR machine, bench arm).
+   Keenable searches, Claude picks products named in the results and reads their specs with quotes, code checks each
+   quote on its page, and `hardware.fit` compares only confirmed numbers with what the plan needs. Cached for six hours.
+4. Robot run: `POST /api/protocol/{id}/simulate` runs the plan in `kone_sim/pipette_cell.py`; `phases` picks the
+   parts (the page sends all three: dilution series, master mix, template; without it only the dilution series runs)
+   (MuJoCo, built from simple shapes, scripted controller) and returns `pipetting_run/v1`: the head's path, where the
+   tip end really was at every aspirate and dispense, and the concentration each standard ends up with. The page
+   (`components/wetlab/RunStage.tsx`) replays it from above and shows each transfer live in the pipeline panel. Inputs: a rack misplaced by some millimetres, a pipette's
+   volume error and a robot's repeatability (the page offers only figures confirmed in the shortlist).
+5. Pack: `POST /api/protocol/{id}/quote` fingerprints (sha256) the protocol and shortlist exactly as shown. The
+   fingerprint is in the Creem checkout metadata, the order id is the Creem `request_id`, and the paid download is only
+   built if the stored documents still match the fingerprint. Figures older than a day must be searched again first.
+
+`contracts/protocol.example.json` and `contracts/hardware_shortlist.example.json` are a real saved run (the page's
+"saved qPCR example"); `scripts/make_wetlab_example.py` regenerates them and calls Keenable and Claude.
+
+The "effect on your last standard" row is our own calculation from the maker's stated error (`plan.dilution_error`),
+not a measurement. The robot arm rule (repeatability within 1 mm) is our own margin.
+
 ## Known gaps (do not present these as done)
 
+- The pipetting simulation is a three-axis head, not the SO-101 arm. The run screen's "3D arm studio" view is the
+  studio itself in an iframe, opened with a fixed prompt (a 96-well plate and a tube rack): the arm there moves the
+  labware, it does not pipette, and it needs the sim server. MuJoCo simulates the head's motion only; liquid is bookkeeping, nothing collides, and
+  volume errors are applied in the worst direction. The controller is scripted; no policy is trained on this cell yet.
+  The head settles before it pipettes, so its speed does not change the result; a misplaced rack and volume error do.
+- The hardware cards show a drawing of the kind of device, not a photo of the product: Keenable returns page text
+  only, and we do not scrape makers' sites for images.
+- A scanned paper (no text layer) cannot be read, and a paper needs an internet connection the first time (pdf.js CDN).
+- The Protocol Pack has only been bought with the simulated payment; no Creem test or live checkout was made for it.
+- The protocol reader only understands qPCR set-ups, and the plan always lays out one 96-well plate with a standard curve.
 - `PracticeStage.tsx` shows synthetic metrics; real runs come from the GPU worker (`TrainingPanel.tsx`) and train
   the `arm` reach template, not a task built from the customer's scene. Feedback and added test cases from the
   Test stage are only stored.

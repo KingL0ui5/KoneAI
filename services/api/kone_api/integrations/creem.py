@@ -21,6 +21,11 @@ CATALOG = {
         "description": "Three credits. Each one re-tests your robot on a changed item list or layout and issues an updated Robot Pack.",
         "credits": 3,
     },
+    "protocol_pack": {
+        "name": "Protocol Pack", "price": 1900, "currency": "EUR", "billing_type": "onetime",
+        "description": "Your qPCR protocol as a robot-ready pipetting plan: every transfer and well, the hardware shortlist with "
+                       "specifications read from the makers' pages, and the source and quote behind each number.",
+    },
     # Training is sold in two parts. Both amounts are calculated per checkout in jobs/pricing.py and sent as
     # ``custom_price``; the prices here are only what the product shows in the Creem store.
     "training": {

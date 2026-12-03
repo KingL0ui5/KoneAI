@@ -172,9 +172,15 @@ async def creem_return(request: Request):
     remote = await creem.get_checkout(checkout_id)
     if remote.get("status") != "completed":
         raise HTTPException(402, f"checkout is {remote.get('status')}")
+    known = store["checkouts"].get(checkout_id)
+    paid_for = (remote.get("metadata") or {}).get("evidence_sha256")
+    if known and known["kind"] == "protocol_pack" and paid_for and paid_for != known.get("evidence_sha256"):
+        raise HTTPException(409, "this payment is for a different set of sources")
     ck = orders.settle(checkout_id, "signed_redirect+lookup")
     if not ck:
         raise HTTPException(404, "unknown checkout")
+    if ck["kind"] == "protocol_pack":
+        return RedirectResponse(f"{config.WEB_URL}/protocol?id={ck['protocol_id']}&order={ck['order_id']}")
     if ck["kind"] in orders.TRAINING_KINDS.values():
         return RedirectResponse(_training_return(ck["scene_id"], "compute" if ck["kind"] == "training" else "result"))
     return RedirectResponse(_studio(ck.get("scene_id"), f"job={ck['job_id']}" if ck["kind"] == "robot_pack" else "credits=1"))
