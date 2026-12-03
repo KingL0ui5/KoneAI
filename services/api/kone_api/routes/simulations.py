@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import asyncio
 import json
 import re
@@ -15,6 +16,7 @@ from kone_api import config, sim_client
 from kone_api.llm.generate import finish_brief
 from kone_api.jobs import orders
 from kone_api.store import briefs, now, reports, save, scenes, store
+from kone_api import labware
 from kone_sim.scene import bench_only, ACTUATOR, ARM_ASSET, add_labware, apply_layout, brief_to_scene, max_reach, mjcf_sha256, remove_labware
 
 router = APIRouter(prefix="/api")
@@ -70,6 +72,20 @@ async def make_scene(body: dict):
     old = scenes.get(scene_id)
     # No packing task on the bench: the tote, the carton and the items to pack are left out.
     scene = bench_only(brief_to_scene(brief, scene_id=scene_id, revision=old["revision"] + 1 if old else 1))
+    # The bench starts with the apparatus the job names: labware already on it is kept across a rebuild; otherwise
+    # each item in the brief is stood on the bench at its kind's standard size (a web-sourced size can replace it).
+    kept = [o for o in (old or {}).get("objects", []) if o["asset_id"] == "labware"]
+    if kept:
+        scene["objects"] += copy.deepcopy(kept)
+    else:
+        for item in brief["items"]:
+            if not item.get("accepted"):
+                continue
+            name = item["item_id"].replace("_", " ")
+            try:
+                scene = add_labware(scene, labware.default_spec(labware.classify(name)), name=name)
+            except (ValueError, KeyError):
+                continue  # no room left, or a kind without a standard size
     model = old["robot"].get("model") if old else default_robot()  # a rebuild keeps the arm the customer chose
     if model and model != DEFAULT_ROBOT:
         scene["robot"]["model"] = model
