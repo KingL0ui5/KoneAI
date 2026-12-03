@@ -22,8 +22,10 @@ def _load_env() -> None:
     env_file = ROOT / ".env"
     for line in env_file.read_text().splitlines() if env_file.is_file() else []:
         if "=" in line and not line.strip().startswith("#"):
-            k, v = line.split("=", 1)
-            os.environ.setdefault(k.strip(), v.strip())
+            k, v = (part.strip() for part in line.split("=", 1))
+            if len(v) > 1 and v[0] == v[-1] and v[0] in "\"'":  # KEY = "value" is accepted as well as KEY=value
+                v = v[1:-1]
+            os.environ.setdefault({"CLAUDE_API_KEY": "ANTHROPIC_API_KEY"}.get(k, k), v)
     if KEY_FILE.is_file():
         for k, v in (yaml.safe_load(KEY_FILE.read_text()) or {}).items():
             if v:
@@ -35,6 +37,7 @@ _load_env()
 SIM_URL = os.environ.get("SIM_SERVER_URL", "http://127.0.0.1:8100")  # backend -> sim server
 SIM_PUBLIC_WS = os.environ.get("SIM_PUBLIC_WS_URL", "ws://localhost:8100")  # browser -> sim server
 SIM_SECRET = os.environ.get("SIM_TOKEN_SECRET", "dev-secret-change-me")
+AUTH_SECRET = os.environ.get("AUTH_SECRET", "")  # signs login tokens; empty: one is generated and kept in the store
 API_URL = os.environ.get("PUBLIC_API_URL", "http://localhost:8000")  # where Creem sends the buyer back
 WEB_URL = os.environ.get("PUBLIC_WEB_URL", "http://localhost:4321")
 CORS_ORIGINS = [o for o in os.environ.get("CORS_ORIGINS", f"{WEB_URL},http://127.0.0.1:4321").split(",") if o]

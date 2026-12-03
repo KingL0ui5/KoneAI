@@ -6,6 +6,9 @@ from __future__ import annotations
 import asyncio
 import json
 import uuid
+from datetime import datetime, timedelta, timezone
+
+import httpx
 
 from fastapi import HTTPException
 
@@ -47,14 +50,40 @@ def new_job(scene: dict, quote_id: str | None, account: str | None) -> dict:
     return job
 
 
-async def start_checkout(kind: str, ref: dict) -> dict:
-    """Create a hosted Creem checkout and remember what it pays for."""
+async def start_checkout(kind: str, ref: dict, custom_price: int | None = None) -> dict:
+    """Create a hosted Creem checkout and remember what it pays for. ``custom_price`` is an amount we calculated."""
     request_id = ref.get("job_id") or f"cred_{uuid.uuid4().hex[:8]}"
     data = await creem.create_checkout(await product_id(kind), request_id, f"{config.API_URL}/api/creem/return",
-                                       {"kind": kind, **{k: v for k, v in ref.items() if v}})
-    store["checkouts"][data["id"]] = {"kind": kind, **ref, "settled": False, "created_at": now()}
+                                       {"kind": kind, **{k: v for k, v in ref.items() if v}}, custom_price)
+    store["checkouts"][data["id"]] = {"kind": kind, **ref, "settled": False, "created_at": now(), "amount": custom_price,
+                                      "checkout_url": data["checkout_url"]}
     save()
     return {"mode": f"creem_{creem.mode()}", "checkout_url": data["checkout_url"], "checkout_id": data["id"]}
+
+
+# Training is paid in two parts, each its own Creem product: the compute fee, then the result fee.
+TRAINING_KINDS = {"compute": "training", "result": "training_result"}
+_TRAINING_PARTS = {kind: part for part, kind in TRAINING_KINDS.items()}
+
+
+def training_unlocked(scene_id: str, part: str = "compute") -> bool:
+    """"compute" paid: the studio may train. "result" paid: it may run the live session. The studio id is the key:
+    whoever has the studio's link has what was paid for it."""
+    return part in store["training"].get(scene_id, {})
+
+
+def unlock_training(scene_id: str, part: str, account: str | None, method: str, proof: str, amount: int | None) -> None:
+    store["training"].setdefault(scene_id, {}).setdefault(
+        part, {"account": account, "method": method, "proof": proof, "amount": amount, "unlocked_at": now()})
+    save()
+
+
+def open_training_checkout(part: str, scene_id: str, amount: int) -> str | None:
+    """A recent unpaid checkout for the same thing at the same price: reuse it, so a second click cannot charge twice."""
+    recent = (datetime.now(timezone.utc) - timedelta(minutes=20)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return next((ck["checkout_url"] for ck in store["checkouts"].values()
+                 if ck["kind"] == TRAINING_KINDS[part] and ck.get("scene_id") == scene_id and not ck["settled"]
+                 and ck.get("amount") == amount and ck.get("checkout_url") and ck["created_at"] >= recent), None)
 
 
 def start_job(job: dict, method: str | None = None) -> None:
@@ -79,7 +108,9 @@ def settle(checkout_id: str, proof: str) -> dict | None:
             job = jobs.get(ck["job_id"])
             if job and job["status"] == "awaiting_payment":
                 start_job(job)
-        else:
+        elif ck["kind"] in _TRAINING_PARTS:
+            unlock_training(ck["scene_id"], _TRAINING_PARTS[ck["kind"]], ck.get("account"), "creem", proof, ck.get("amount"))
+        elif "credits" in creem.CATALOG.get(ck["kind"], {}):
             store["credits"][ck["account"]] = store["credits"].get(ck["account"], 0) + creem.CATALOG[ck["kind"]]["credits"]
         save()
     return ck
@@ -92,8 +123,19 @@ async def confirm_with_creem(job: dict) -> None:
         try:
             if (await creem.get_checkout(ck_id)).get("status") == "completed":
                 settle(ck_id, "lookup")
-        except RuntimeError:
+        except (RuntimeError, httpx.HTTPError):
             pass
+
+
+async def confirm_training_with_creem(scene_id: str) -> None:
+    """Same fallback for the training checkouts: ask Creem about every unsettled one of this studio."""
+    for ck_id, ck in list(store["checkouts"].items()):
+        if ck["kind"] in _TRAINING_PARTS and ck.get("scene_id") == scene_id and not ck["settled"]:
+            try:
+                if (await creem.get_checkout(ck_id)).get("status") == "completed":
+                    settle(ck_id, "lookup")
+            except (RuntimeError, httpx.HTTPError):
+                pass
 
 
 async def run_job(job: dict) -> None:

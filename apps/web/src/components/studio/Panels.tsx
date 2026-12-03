@@ -2,12 +2,12 @@ import type { ReactNode } from "react";
 import { money, when, words, type Bom, type Brief, type Credits, type Config, type Job, type Quote, type Report, type RobotCard, type ServoSpec } from "@/lib/api";
 
 export const Card = ({ tag, title, aside, children }: { tag: string; title: ReactNode; aside?: ReactNode; children?: ReactNode }) => (
-  <section className="rounded-[6px] bg-white p-4 shadow-[0_0_0_1px_rgb(7_9_16/0.06)]">
+  <section className="rounded-[6px] bg-white p-4 shadow-[0_0_0_1px_rgb(12_33_38/0.06)]">
     <div className="flex items-center justify-between">
       <span className="label text-[10px] text-accent">{tag}</span>
       {aside && <span className="label text-[9px] text-neutral-400">{aside}</span>}
     </div>
-    <h3 className="mt-1 text-[17px] tracking-tight">{title}</h3>
+    <h3 className="mt-1 text-[16px] tracking-tight text-ink">{title}</h3>
     {children}
   </section>
 );
@@ -119,9 +119,20 @@ export function ReportCard({ report }: { report: Report | null }) {
         <Note>{report.error}</Note>
       </Card>
     );
+  const rates = report.tests.filter((t) => t.metric === "success_rate");
   return (
     <Card tag="Proof" title={report.overall_pass ? "Test report: passed" : "Test report: not passed"} aside={`${report.episodes_per_test} runs per test`}>
-      <table className="mt-2 w-full">
+      {rates.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-x-8 gap-y-3">
+          {rates.map((t) => (
+            <div key={t.test_id}>
+              <div className={`text-[30px] leading-none tracking-tight tabular-nums ${t.pass ? "text-ink" : "text-accent"}`}>{Math.round(t.value * 100)}%</div>
+              <div className="label mt-1.5 text-[9px] text-neutral-400">{words(t.test_id)}</div>
+            </div>
+          ))}
+        </div>
+      )}
+      <table className="mt-3 w-full">
         <thead>
           <tr>
             <th className={th}>Test</th>
@@ -133,7 +144,7 @@ export function ReportCard({ report }: { report: Report | null }) {
           {report.tests.map((t) => (
             <tr key={t.test_id}>
               <td className={td}>{words(t.test_id)}</td>
-              <td className={`${td} ${t.pass ? "text-emerald-600" : "text-accent"}`}>{t.metric === "success_rate" ? `${Math.round(t.value * 100)}%` : t.value}</td>
+              <td className={`${td} ${t.pass ? "text-ink" : "text-accent"}`}>{t.metric === "success_rate" ? `${Math.round(t.value * 100)}%` : t.value}</td>
               <td className={`${td} text-neutral-400`}>{t.metric === "success_rate" ? `${Math.round(t.threshold * 100)}%` : t.threshold}</td>
             </tr>
           ))}
@@ -243,6 +254,7 @@ type CheckoutProps = { quote: Quote; credits: Credits; config: Config; bom: Bom 
 export function CheckoutCard({ quote, credits, config, bom, busy, onBuy, onBuyCredits, onUseCredit }: CheckoutProps) {
   const mode = { live: "live payment", test: "test mode", off: "simulated payment" }[config.creem_mode];
   return (
+<<<<<<< HEAD
     <Card tag="Robot Pack" title={`Robot Pack · ${money(quote.price_cents, quote.currency)}`} aside={mode}>
       <Note>
         The parts list with sources, build steps, your robot's model and this test report.
@@ -256,27 +268,51 @@ export function CheckoutCard({ quote, credits, config, bom, busy, onBuy, onBuyCr
         ) : (
           <p className="text-[13px] text-accent">Not for sale: {quote.not_for_sale_reason ?? "this layout has not passed its tests."}</p>
         )}
+=======
+    <section className="overflow-hidden rounded-[6px] bg-white shadow-[0_0_0_1px_rgb(12_33_38/0.06)]">
+      <div className="lab-panel p-4 text-white">
+        <div className="flex items-center justify-between">
+          <span className="label text-[10px] text-aqua">Robot Pack</span>
+          <span className="label text-[9px] text-white/60">{mode}</span>
+        </div>
+        <h3 className="mt-3 text-[30px] leading-none tracking-tight tabular-nums">{money(quote.price_cents, quote.currency)}</h3>
+        <p className="mt-3 text-[12px] leading-relaxed text-white/70">
+          The parts list with sources, build steps, your robot's model and this test report.
+          {bom && ` With parts, about ${money(bom.total_cents + quote.price_cents)} to get started.`}
+        </p>
+>>>>>>> c1c92949adb08cd4727682f9d220ca9afbb0e3c6
       </div>
-      <div className="mt-4 border-t border-line pt-3">
-        <p className="text-[13px]">Changed your items or layout later?</p>
-        <Note>
-          You have {credits.credits} layout-change credit{credits.credits === 1 ? "" : "s"}. One credit re-tests a changed layout and issues an updated pack.
-        </Note>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {credits.credits > 0 && quote.validation_pass && (
-            <Button quiet onClick={onUseCredit} disabled={busy}>
-              Use 1 credit for this layout
+      <div className="p-4">
+        <div className="flex flex-wrap gap-2">
+          {quote.validation_pass ? (
+            <Button onClick={onBuy} disabled={busy}>
+              Buy the Robot Pack
             </Button>
-          )}
-          {config.creem_mode !== "off" && (
-            <Button quiet onClick={onBuyCredits} disabled={busy}>
-              {credits.pack.credits} credits · {money(credits.pack.price, credits.pack.currency)}
-            </Button>
+          ) : (
+            <p className="text-[13px] text-accent">Not for sale: this layout has not passed its tests.</p>
           )}
         </div>
+        <div className="mt-4 border-t border-line pt-3">
+          <p className="text-[13px]">Changed your items or layout later?</p>
+          <Note>
+            You have {credits.credits} layout-change credit{credits.credits === 1 ? "" : "s"}. One credit re-tests a changed layout and issues an updated pack.
+          </Note>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {credits.credits > 0 && quote.validation_pass && (
+              <Button quiet onClick={onUseCredit} disabled={busy}>
+                Use 1 credit for this layout
+              </Button>
+            )}
+            {config.creem_mode !== "off" && (
+              <Button quiet onClick={onBuyCredits} disabled={busy}>
+                {credits.pack.credits} credits · {money(credits.pack.price, credits.pack.currency)}
+              </Button>
+            )}
+          </div>
+        </div>
+        <p className="label mt-3 text-[9px] text-neutral-400">Payments by Creem, merchant of record</p>
       </div>
-      <p className="label mt-3 text-[9px] text-neutral-400">Payments by Creem, merchant of record</p>
-    </Card>
+    </section>
   );
 }
 

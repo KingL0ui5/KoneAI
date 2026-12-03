@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from kone_api import config, store
 from kone_api.integrations import creem
+from kone_api.jobs import orders
 from kone_api.llm.generate import finish_brief, rule_brief
 from kone_api.main import app
 from kone_sim.robots import menu
@@ -33,6 +34,7 @@ def scene(client):
     yield scene
     store.scenes.pop(scene["scene_id"], None)
     store.reports.pop(mjcf_sha256(scene), None)
+    store.store["training"].pop(scene["scene_id"], None)
 
 
 def _pass(scene):
@@ -147,3 +149,101 @@ def test_feedback_is_kept_with_the_scene(client, scene):
     assert client.post(f"/api/scene/{scene['scene_id']}/feedback", json={"text": " "}).status_code == 422
     assert client.post(f"/api/scene/{scene['scene_id']}/feedback", json={"text": "too slow"}).json() == {"saved": 1}
     assert store.store["feedback"].pop(scene["scene_id"])[0]["text"] == "too slow"
+
+
+def _report(scene, rate):
+    tests = [{"test_id": t, "metric": "success_rate", "value": rate, "threshold": th, "pass": rate >= th}
+             for t, th in (("nominal", 0.85), ("carton_shifted", 0.75))]
+    store.reports[mjcf_sha256(scene)] = {"overall_pass": all(t["pass"] for t in tests), "episodes_per_test": 1, "tests": tests}
+
+
+def _access(client, sid):
+    return client.get("/api/training/access", params={"scene_id": sid, "account": "acct_t"}).json()
+
+
+def _pay(client, sid, part):
+    order = client.post("/api/training/checkout", json={"scene_id": sid, "account": "acct_t", "part": part}).json()
+    assert order["mode"] == "dev_simulated" and order["checkout_url"].startswith(f"{config.API_URL}/api/dev/pay-training/{sid}")
+    return order, client.get(order["checkout_url"].removeprefix(config.API_URL), follow_redirects=False)
+
+
+def test_training_is_locked_until_the_compute_fee_is_paid(client, scene):
+    sid = scene["scene_id"]
+    access = _access(client, sid)
+    assert access["creem_mode"] == "off"
+    assert access["compute"] == {"price": 1800, "currency": "EUR", "est_gpu_minutes": 15, "cache_hit": False,
+                                 "unlocked": False, "method": None}
+    assert access["result"] == {"status": "testing", "price": None, "currency": "EUR", "points_above": None,
+                                "unlocked": False, "method": None, "range": [500, 3000]}
+    assert client.get("/api/training/access", params={"scene_id": "nope"}).status_code == 404
+    assert client.post("/api/session", json={"scene_id": sid, "mode": "live"}).status_code == 402
+    assert client.post("/api/training/checkout", json={"scene_id": sid}).status_code == 422
+    assert client.post("/api/training/checkout", json={"scene_id": sid, "account": "a", "part": "x"}).status_code == 422
+    assert client.post("/api/training/checkout", json={"scene_id": sid, "account": "a", "part": "result"}).status_code == 409
+
+
+def test_compute_fee_then_result_fee_open_training_then_the_live_session(client, scene):
+    sid = scene["scene_id"]
+    order, paid = _pay(client, sid, "compute")
+    assert order["amount"] == 1800
+    assert paid.status_code == 307 and paid.headers["location"] == f"{config.WEB_URL}/studio/{sid}/train?training=1"
+    assert _access(client, sid)["compute"]["unlocked"] and store.store["training"][sid]["compute"]["account"] == "acct_t"
+    again = {"scene_id": sid, "account": "acct_t", "part": "compute"}
+    assert client.post("/api/training/checkout", json=again).status_code == 409
+    # The compute fee alone does not open the live session, and there is no result fee without a passed report.
+    result = {"scene_id": sid, "account": "acct_t", "part": "result"}
+    assert client.post("/api/session", json={"scene_id": sid, "mode": "live"}).status_code == 402
+    assert client.post("/api/training/checkout", json=result).status_code == 409
+    _report(scene, 0.5)
+    assert _access(client, sid)["result"]["status"] == "not_passed"
+    assert client.post("/api/training/checkout", json=result).status_code == 409
+    assert client.get(f"/api/dev/pay-training/{sid}", params={"part": "result"}, follow_redirects=False).status_code == 409
+    # Passed, 10 and 20 points above the two pass marks: 500 + 150 * 15.
+    _report(scene, 0.95)
+    fee = _access(client, sid)["result"]
+    assert (fee["status"], fee["price"], fee["points_above"], fee["unlocked"]) == ("passed", 2750, 15.0, False)
+    order, paid = _pay(client, sid, "result")
+    assert order["amount"] == 2750 and paid.headers["location"] == f"{config.WEB_URL}/studio/{sid}/live?result=1"
+    access = _access(client, sid)
+    assert access["result"]["unlocked"] and access["result"]["price"] == 2750
+    assert store.store["training"][sid]["result"]["amount"] == 2750
+
+
+def test_result_fee_is_capped_and_never_below_its_minimum(scene):
+    from kone_api.jobs import pricing
+    _report(scene, 1.0)
+    assert pricing.result_fee(scene)["price"] == pricing.RESULT_FEE_MAX
+    store.reports[mjcf_sha256(scene)] = {"overall_pass": True, "tests": []}
+    assert pricing.result_fee(scene)["price"] == pricing.RESULT_FEE_MIN
+
+
+def test_training_checkouts_settle_once_and_a_repeat_click_reuses_the_open_checkout(client, scene, monkeypatch):
+    sid = scene["scene_id"]
+    calls = []
+
+    async def fake_checkout(product_id, request_id, success_url, metadata, custom_price=None):
+        calls.append(custom_price)
+        return {"id": f"ch_{len(calls)}", "checkout_url": f"https://creem.test/ch_{len(calls)}"}
+
+    async def not_paid(checkout_id):
+        return {"status": "pending"}
+
+    monkeypatch.setenv("CREEM_API_KEY", "creem_test_dummy")
+    monkeypatch.setattr(creem, "create_checkout", fake_checkout)
+    monkeypatch.setattr(creem, "get_checkout", not_paid)
+    monkeypatch.setitem(store.store["products"], "training", "prod_t")
+    try:
+        body = {"scene_id": sid, "account": "acct_t", "part": "compute"}
+        first = client.post("/api/training/checkout", json=body).json()
+        assert first == {"mode": "creem_test", "checkout_url": "https://creem.test/ch_1", "amount": 1800}
+        assert client.post("/api/training/checkout", json=body).json() == first and calls == [1800]
+        assert client.get(f"/api/dev/pay-training/{sid}").status_code == 404  # no simulated payment with a key
+        assert not _access(client, sid)["compute"]["unlocked"]
+        assert orders.settle("ch_1", "webhook")["settled"]
+        paid = dict(store.store["training"][sid]["compute"])
+        assert paid["method"] == "creem" and paid["proof"] == "webhook" and paid["amount"] == 1800
+        orders.settle("ch_1", "lookup")
+        assert store.store["training"][sid]["compute"] == paid and "acct_t" not in store.store["credits"]
+    finally:
+        store.store["checkouts"].pop("ch_1", None)
+        store.store["credits"].pop("acct_t", None)

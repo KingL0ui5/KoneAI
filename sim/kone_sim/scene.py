@@ -1,14 +1,17 @@
 """Brief -> scene/v1 generator and the single scene compiler ``scene_to_mjcf``.
 
-Pure Python (no MuJoCo import) so the backend, the sim server and training all share it.
+Shared by the backend, the sim server and training. MuJoCo is imported only inside the two functions that load a
+Menagerie arm (``arm_info``, ``scene_model``); everything else is pure Python.
 Units are SI, z is up, quaternions are [w, x, y, z].
 """
 
 from __future__ import annotations
 
 import copy
+import functools
 import hashlib
 import math
+from pathlib import Path
 from typing import Any
 
 from kone_sim.robots import SO101, robot_spec
@@ -63,6 +66,80 @@ BENCH_Z, BENCH_Y = 0.5, 1.2
 VIEW_ONLY_STAND_X = -1.2  # view-only robots stand this far in front of the table, facing it
 
 COLOURS = ["0.90 0.45 0.20 1", "0.25 0.60 0.90 1", "0.35 0.75 0.40 1", "0.80 0.35 0.75 1", "0.90 0.80 0.25 1"]
+
+
+DEFAULT_ROBOT = "robotstudio_so101"
+MENAGERIE = Path(__file__).resolve().parents[1] / "assets" / "menagerie"  # filled by scripts/fetch_menagerie.py
+# MuJoCo Menagerie arms the station can run in place of the built-in arm. ``ee`` is the tool frame (a site or a
+# body) whose z axis runs along the tool, ``tool`` the distance from it to the tool point, ``base`` where the arm
+# stands relative to the scene's robot base (larger arms sit further back so the tote and carton are in easy
+# reach), ``reach`` the horizontal distances from its base it is sent to.
+ARMS: dict[str, dict[str, Any]] = {
+    "franka_emika_panda": {"xml": "panda.xml", "ee": ("body", "hand"), "tool": 0.105, "base": (-0.30, 0.0), "reach": (0.30, 0.72)},
+    "universal_robots_ur5e": {"xml": "ur5e.xml", "ee": ("site", "attachment_site"), "tool": 0.03, "base": (-0.30, 0.0), "reach": (0.30, 0.75)},
+    # Gen3 loads and draws, but the controller does not complete the task with it yet (it runs into joint limits),
+    # so it is not offered: ``ready`` False keeps it out of supported_robots().
+    "kinova_gen3": {"xml": "gen3.xml", "ee": ("site", "pinch_site"), "tool": 0.0, "base": (-0.30, 0.0), "reach": (0.30, 0.75), "ready": False},
+    "ufactory_lite6": {"xml": "lite6_gripper_wide.xml", "ee": ("site", "end_effector"), "tool": 0.0, "base": (-0.12, 0.0), "reach": (0.16, 0.40)},
+}
+
+
+def robot_model(scene: dict) -> str:
+    """Which arm the scene uses: ``scene.robot.model`` when it names a Menagerie arm, else the built-in one."""
+    m = scene["robot"].get("model")
+    return m if m in ARMS else DEFAULT_ROBOT
+
+
+def supported_robots() -> list[str]:
+    """The built-in arm plus every Menagerie arm that completes the task and whose model files are on disk."""
+    return [DEFAULT_ROBOT] + [a for a, c in ARMS.items() if c.get("ready", True) and (MENAGERIE / a / c["xml"]).is_file()]
+
+
+def arm_base(scene: dict) -> list[float]:
+    """World position of the arm's base."""
+    pos = list(scene["robot"]["base_pose"]["pos"])
+    dx, dy = ARMS.get(robot_model(scene), {}).get("base", (0.0, 0.0))
+    return [pos[0] + dx, pos[1] + dy, pos[2]]
+
+
+@functools.lru_cache
+def arm_info(arm: str) -> dict:
+    """Facts read from the arm's own Menagerie model: the body that carries the tool, and its ``home`` pose."""
+    import mujoco
+    import numpy as np
+
+    cfg = ARMS[arm]
+    m = mujoco.MjModel.from_xml_path(str(MENAGERIE / arm / cfg["xml"]))
+    kind, name = cfg["ee"]
+    body = m.site_bodyid[mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_SITE, name)] if kind == "site" else mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, name)
+    key = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_KEY, "home")
+    qpos = m.key_qpos[key] if key >= 0 else m.qpos0
+    home = {mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_JOINT, j): float(qpos[m.jnt_qposadr[j]]) for j in range(m.njnt)}
+    ctrl = [float(x) for x in (m.key_ctrl[key] if key >= 0 else np.zeros(m.nu))]
+    return {"ee_body": mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, body), "home": home, "ctrl": ctrl}
+
+
+def scene_model(scene: dict) -> mujoco.MjModel:
+    """The compiled model for a scene: the station, with either the built-in arm or a Menagerie arm attached."""
+    import mujoco
+
+    arm = robot_model(scene)
+    if arm == DEFAULT_ROBOT:
+        return mujoco.MjModel.from_xml_string(scene_to_mjcf(scene))
+    rn = scene["robot"]["instance_id"]
+    spec = mujoco.MjSpec.from_string(scene_to_mjcf(scene, robot=False))
+    child = mujoco.MjSpec.from_file(str(MENAGERIE / arm / ARMS[arm]["xml"]))
+    for key in list(child.keys):  # the arm's keyframes do not fit the combined model; arm_info() reads them instead
+        child.delete(key)
+    frame = spec.worldbody.add_frame(pos=arm_base(scene), quat=scene["robot"]["base_pose"]["quat"])
+    spec.attach(child, prefix=f"{rn}/", frame=frame)
+    for o in scene["objects"]:
+        if o["asset_id"].startswith("item_"):
+            eq = spec.add_equality()
+            eq.name, eq.type, eq.objtype = f"grasp/{o['instance_id']}", mujoco.mjtEq.mjEQ_WELD, mujoco.mjtObj.mjOBJ_BODY
+            eq.name1, eq.name2, eq.active = f"{rn}/{arm_info(arm)['ee_body']}", o["instance_id"], False
+            eq.solref = [0.004, 1]
+    return spec.compile()
 
 
 def max_reach(params: dict) -> float:
@@ -291,9 +368,10 @@ def _box_container(name: str, size, wall: float, rgba: str, extra: str = "") -> 
       <geom type="box" size="{sx} {t} {wall / 2}" pos="0 {-sy} {wall / 2}" {g}/>"""
 
 
-def scene_to_mjcf(scene: dict) -> str:
-    """The one scene compiler: packing station only (scenery is never compiled)."""
-    robot = scene["robot"]
+def scene_to_mjcf(scene: dict, robot: bool = True) -> str:
+    """The one scene compiler: packing station only (scenery is never compiled). ``robot=False`` leaves the arm,
+    its actuators and the grasp welds out, for ``scene_model`` to attach a Menagerie arm instead."""
+    with_robot, robot = robot, scene["robot"]
     rn = robot["instance_id"]
     spec = robot_spec(robot.get("asset_id"))
     bodies, welds = [], []
@@ -351,15 +429,18 @@ def scene_to_mjcf(scene: dict) -> str:
   <worldbody>
     {world}
     {nl.join(bodies)}
-    {robot_mjcf(robot)}
+    {robot_mjcf(robot) if with_robot else ""}
   </worldbody>
   <equality>
-    {nl.join(welds)}
+    {nl.join(welds) if with_robot else ""}
   </equality>
-  <actuator>{acts}</actuator>
+  <actuator>{acts if with_robot else ""}</actuator>
 </mujoco>
 """
 
 
 def mjcf_sha256(scene: dict) -> str:
-    return hashlib.sha256(scene_to_mjcf(scene).encode()).hexdigest()
+    """Fingerprint of what is simulated. A Menagerie arm is identified by its id, so every arm gets its own test report."""
+    arm = robot_model(scene)
+    text = scene_to_mjcf(scene) if arm == DEFAULT_ROBOT else scene_to_mjcf(scene, robot=False) + arm
+    return hashlib.sha256(text.encode()).hexdigest()

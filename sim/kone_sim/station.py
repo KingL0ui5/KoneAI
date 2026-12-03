@@ -16,8 +16,13 @@ import math
 import mujoco
 import numpy as np
 
+<<<<<<< HEAD
 from kone_sim.robots import compile_mjcf, keyframe, robot_spec
 from kone_sim.scene import JOINT_RANGE, TABLE_Z, WORKSPACE, arm_feasible, arm_ik, check_item, item_object, scene_to_mjcf
+=======
+from kone_sim.scene import (ARMS, DEFAULT_ROBOT, JOINT_RANGE, LAYOUT_HI, LAYOUT_LO, TABLE_Z, arm_base, arm_feasible, arm_ik, arm_info,
+                            check_item, item_object, robot_model, scene_model)
+>>>>>>> c1c92949adb08cd4727682f9d220ca9afbb0e3c6
 
 CONTROL_HZ = 50
 OPEN, CLOSED = 0.9, 0.0  # gripper joint targets
@@ -26,7 +31,10 @@ _CLIP_SCALES = sorted(np.linspace(0.3, 2.0, 69), key=lambda k: abs(k - 1.0))
 _Q_LO = np.array([lo for lo, _ in JOINT_RANGE.values()]) + 0.03
 _Q_HI = np.array([hi for _, hi in JOINT_RANGE.values()]) - 0.03
 _GEOM_TYPES = {0: "plane", 2: "sphere", 3: "capsule", 5: "cylinder", 6: "box", 7: "mesh"}
+<<<<<<< HEAD
 _VISUAL_GROUPS = (0, 1, 2)  # Menagerie convention: collision-only geoms are in groups 3 and up
+=======
+>>>>>>> c1c92949adb08cd4727682f9d220ca9afbb0e3c6
 
 
 def _yaw(q) -> float:
@@ -56,6 +64,7 @@ class StationSim:
 
     # ------------------------------------------------------------------ model
     def _build(self, keep_robot: dict | None = None) -> None:
+<<<<<<< HEAD
         self.model = compile_mjcf(scene_to_mjcf(self.scene))
         self.data = mujoco.MjData(self.model)
         m = self.model
@@ -70,6 +79,23 @@ class StationSim:
         self.robot_qadr = [int(m.jnt_qposadr[j]) for j in robot_joints]
         self._mesh_blob: bytes | None = None
         self._setup_robot()
+=======
+        self.model = scene_model(self.scene)
+        self.data = mujoco.MjData(self.model)
+        m = self.model
+        self.rn = self.scene["robot"]["instance_id"]
+        self.arm = robot_model(self.scene)
+        self.menagerie = self.arm != DEFAULT_ROBOT
+        if self.menagerie:
+            self._bind_menagerie()
+        else:
+            p = self.scene["robot"]["params"]
+            self.l1, self.l2 = p["upper_arm_length"], p["forearm_length"]
+            self.base = np.array(self.scene["robot"]["base_pose"]["pos"], dtype=float)
+            self.site = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_SITE, f"{self.rn}/gripperframe")
+            self.grip_body = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, f"{self.rn}/gripper")
+            self.jadr = [m.jnt_qposadr[mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, f"{self.rn}/{j}")] for j in JOINTS]
+>>>>>>> c1c92949adb08cd4727682f9d220ca9afbb0e3c6
         self.items: dict[str, dict] = {}
         for o in self.scene["objects"]:
             n = o["instance_id"]
@@ -88,18 +114,28 @@ class StationSim:
             for a, v in zip(self.robot_qadr, keep_robot["q"]):
                 self.data.qpos[a] = v
             self.data.ctrl[:] = keep_robot["ctrl"]
+            if self.menagerie:
+                self.qcmd = self.data.qpos[self.aq].copy()
+        elif self.menagerie:  # parked in the arm's own home pose
+            self.data.ctrl[:] = self.ctrl_rest
+            self.data.ctrl[self.act] = self.qcmd
         else:
             self._home()
         if not keep_robot:  # let the items come to rest in the tote before the robot starts
             mujoco.mj_step(m, self.data, nstep=int(1.2 / m.opt.timestep))
             self.data.time = 0.0
         mujoco.mj_forward(m, self.data)
+<<<<<<< HEAD
+=======
+        self.sp = self.tcp().copy()
+>>>>>>> c1c92949adb08cd4727682f9d220ca9afbb0e3c6
         self.phase, self.target, self.held = "approach", None, None
         self.phase_t = self.data.time
         self.skip: dict[str, float] = {}
         self._start()
         self.manifest_revision += 1
 
+<<<<<<< HEAD
     # The three hooks below are the robot-specific part of a build; subclasses replace them (and ``control``).
     def _setup_robot(self) -> None:
         """Look up the robot's joints, tool site and grasp body in the freshly compiled model."""
@@ -132,10 +168,65 @@ class StationSim:
         meshes: dict[str, dict] = {}
         chunks: list[bytes] = []
         offset = 0
+=======
+    def _bind_menagerie(self) -> None:
+        """Look up what the controller needs in an attached Menagerie arm: tool frame, arm joints, actuators, home."""
+        m, d, cfg, info = self.model, self.data, ARMS[self.arm], arm_info(self.arm)
+        self.base = np.array(arm_base(self.scene), dtype=float)
+        kind, name = cfg["ee"]
+        self.ee_site = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_SITE, f"{self.rn}/{name}") if kind == "site" else None
+        self.grip_body = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, f"{self.rn}/{info['ee_body']}")
+        self.aj, b = [], self.grip_body  # the joints between the base and the tool, base first (fingers are not on this chain)
+        while b > 0:
+            self.aj[:0] = range(m.body_jntadr[b], m.body_jntadr[b] + m.body_jntnum[b])
+            b = m.body_parentid[b]
+        self.aq, self.av = [m.jnt_qposadr[j] for j in self.aj], [m.jnt_dofadr[j] for j in self.aj]
+        limited = m.jnt_limited[self.aj].astype(bool)
+        self.q_lo = np.where(limited, m.jnt_range[self.aj, 0] + 0.03, -2 * math.pi)
+        self.q_hi = np.where(limited, m.jnt_range[self.aj, 1] - 0.03, 2 * math.pi)
+        by_joint = {int(m.actuator_trnid[a, 0]): a for a in range(m.nu) if m.actuator_trntype[a] == mujoco.mjtTrn.mjTRN_JOINT}
+        self.act = [by_joint[j] for j in self.aj]
+        self.ctrl_rest = np.array(info["ctrl"], dtype=float)  # the gripper stays as in the home keyframe: grasping is the weld
+        prefix = f"{self.rn}/"
+        self.jadr = [m.jnt_qposadr[j] for j in range(m.njnt) if (mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_JOINT, j) or "").startswith(prefix)]
+        for jn, v in info["home"].items():
+            d.qpos[m.jnt_qposadr[mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, prefix + jn)]] = v
+        self.qcmd = d.qpos[self.aq].copy()
+        self.ikd = mujoco.MjData(m)
+        mujoco.mj_kinematics(m, d)
+        _, rot = self._tool(d)
+        # Hold the tool straight down, keeping the heading it has at home so the wrist starts near the middle of its range.
+        z = rot[:, 2]
+        self.tool_sign = 1.0 if z[2] <= 0 else -1.0
+        x = np.array([rot[0, 0], rot[1, 0], 0.0])
+        x = x / np.linalg.norm(x) if np.linalg.norm(x) > 0.2 else np.array([1.0, 0.0, 0.0])
+        zd = np.array([0.0, 0.0, -self.tool_sign])
+        self.rot_goal = np.column_stack([x, np.cross(zd, x), zd])
+
+    def _tool(self, d: mujoco.MjData) -> tuple[np.ndarray, np.ndarray]:
+        """Tool point and tool frame of a Menagerie arm."""
+        if self.ee_site is not None:
+            pos, rot = d.site_xpos[self.ee_site], d.site_xmat[self.ee_site].reshape(3, 3)
+        else:
+            pos, rot = d.xpos[self.grip_body], d.xmat[self.grip_body].reshape(3, 3)
+        return pos + rot[:, 2] * ARMS[self.arm]["tool"], rot
+
+    def manifest(self, meshes: bool = True) -> dict:
+        """``meshes=False`` leaves the mesh data out, for a client that already holds this robot's meshes."""
+        m = self.model
+        bodies: dict[str, list] = {}
+        with_meshes, meshes = meshes, {}
+>>>>>>> c1c92949adb08cd4727682f9d220ca9afbb0e3c6
         for g in range(m.ngeom):
             t = _GEOM_TYPES.get(int(m.geom_type[g]))
             if t is None or t == "plane" or m.geom_group[g] not in _VISUAL_GROUPS:
                 continue
+<<<<<<< HEAD
+=======
+            name = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, m.geom_bodyid[g]) or "world"
+            if self.menagerie and name.startswith(f"{self.rn}/") and m.geom_group[g] == 3:
+                continue  # Menagerie keeps collision shapes in group 3; only the visual ones are drawn
+>>>>>>> c1c92949adb08cd4727682f9d220ca9afbb0e3c6
             rgba = m.mat_rgba[m.geom_matid[g]] if m.geom_matid[g] >= 0 else m.geom_rgba[g]
             geom = {"type": t, "size": [round(float(x), 5) for x in m.geom_size[g]],
                     "pos": [round(float(x), 5) for x in m.geom_pos[g]],
@@ -143,6 +234,7 @@ class StationSim:
                     "rgba": [round(float(x), 3) for x in rgba]}
             if t == "mesh":
                 mid = int(m.geom_dataid[g])
+<<<<<<< HEAD
                 geom["mesh"] = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_MESH, mid) or f"mesh_{mid}"
                 if geom["mesh"] not in meshes:
                     va, vn, fa, fn = (int(x) for x in (m.mesh_vertadr[mid], m.mesh_vertnum[mid], m.mesh_faceadr[mid], m.mesh_facenum[mid]))
@@ -167,15 +259,56 @@ class StationSim:
         if self._mesh_blob is None:
             self.manifest()
         return self._mesh_blob
+=======
+                geom["mesh"] = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_MESH, mid)
+                if with_meshes and geom["mesh"] not in meshes:
+                    v0, f0 = m.mesh_vertadr[mid], m.mesh_faceadr[mid]
+                    meshes[geom["mesh"]] = {"vertices": np.round(m.mesh_vert[v0:v0 + m.mesh_vertnum[mid]], 4).ravel().tolist(),
+                                            "faces": m.mesh_face[f0:f0 + m.mesh_facenum[mid]].ravel().tolist()}
+            bodies.setdefault(name, []).append(geom)
+        return {"schema": "sim_manifest/v1", "session_id": self.session_id, "revision": self.manifest_revision,
+                "bodies": bodies, "meshes": meshes, "robot": self.arm, "draggable": list(self.free), "control_hz": CONTROL_HZ,
+                "mode": "live" if self.controller else "edit",
+                "controller": "scripted_motion_planner_v1" if self.controller else None, "grasp_assist": True,
+                "spawnable": [i["item_id"] for i in self.scene.get("items", []) if i.get("accepted")] if self.controller else []}
+>>>>>>> c1c92949adb08cd4727682f9d220ca9afbb0e3c6
 
     # ------------------------------------------------------------------ kinematics
     def ik(self, tcp_world: np.ndarray, roll: float, grip: float) -> np.ndarray:
         """Joint targets for a tool point in the world frame, tool pointing straight down."""
+        if self.menagerie:
+            return self._ik_menagerie(tcp_world)
         q = np.array([*arm_ik(self.l1, self.l2, *(tcp_world - self.base)), roll, grip])
         return np.clip(q, _Q_LO, _Q_HI)  # never command a joint against its end stop
 
+    def _ik_menagerie(self, tcp_world: np.ndarray) -> np.ndarray:
+        """Numerical IK (damped least squares) for any arm: tool point on the target, tool frame on ``rot_goal``.
+        Warm-started from the last command, so each control step is a small correction."""
+        m, d = self.model, self.ikd
+        d.qpos[:] = self.data.qpos
+        q = self.qcmd.copy()
+        jp, jr = np.zeros((3, m.nv)), np.zeros((3, m.nv))
+        for _ in range(6):
+            d.qpos[self.aq] = q
+            mujoco.mj_kinematics(m, d)
+            mujoco.mj_comPos(m, d)
+            pos, rot = self._tool(d)
+            ep = tcp_world - pos
+            n = np.linalg.norm(ep)
+            if n > 0.05:
+                ep *= 0.05 / n
+            er = 0.5 * sum(np.cross(rot[:, k], self.rot_goal[:, k]) for k in range(3))
+            mujoco.mj_jac(m, d, jp, jr, pos, self.grip_body)
+            jac = np.vstack([jp[:, self.av], jr[:, self.av]])
+            err = np.concatenate([ep, 0.5 * er])
+            q = np.clip(q + jac.T @ np.linalg.solve(jac @ jac.T + 1e-3 * np.eye(6), err), self.q_lo, self.q_hi)
+        self.qcmd = q
+        ctrl = self.ctrl_rest.copy()
+        ctrl[self.act] = q
+        return ctrl
+
     def tcp(self) -> np.ndarray:
-        return self.data.site_xpos[self.site]
+        return self._tool(self.data)[0] if self.menagerie else self.data.site_xpos[self.site]
 
     def item_pos(self, n: str) -> np.ndarray:
         return self.data.xpos[self.items[n]["body"]]
@@ -186,6 +319,9 @@ class StationSim:
     def reachable(self, pos) -> bool:
         """Can the tool get down to an object lying at ``pos``?"""
         x, y, z = np.asarray(pos) - self.base
+        if self.menagerie:
+            lo, hi = ARMS[self.arm]["reach"]
+            return lo < math.hypot(x, y) < hi
         return math.hypot(x, y) > 0.07 and arm_feasible(self.l1, self.l2, x, y, max(z, 0.0) + 0.01)
 
     def is_packed(self, n: str) -> bool:
@@ -212,6 +348,12 @@ class StationSim:
         d.eq_active[eq] = 1
         self.held = n
         self.grasp_z = float(self.tcp()[2])
+<<<<<<< HEAD
+=======
+        if not self.menagerie:  # a Menagerie arm keeps its tool heading fixed, so the item keeps the yaw it was picked with
+            pan = d.qpos[self.jadr[0]]
+            self.rel_yaw = _yaw(d.xquat[it["body"]]) - (pan - d.qpos[self.jadr[4]])
+>>>>>>> c1c92949adb08cd4727682f9d220ca9afbb0e3c6
 
     def _detach(self) -> None:
         if self.held:
@@ -235,6 +377,11 @@ class StationSim:
         """Nearest point at the same height, moved radially in or out from the base, that the arm can reach with
         the tool pointing down (far goals are out of reach; high goals close to the base exceed the wrist range)."""
         d = p[:2] - self.base[:2]
+        if self.menagerie:
+            lo, hi = ARMS[self.arm]["reach"]
+            r = float(np.linalg.norm(d))
+            d = d * float(np.clip(r, lo + 0.01, hi - 0.01)) / r if r > 1e-6 else np.array([lo + 0.01, 0.0])
+            return np.array([*(self.base[:2] + d), p[2]])
         for k in _CLIP_SCALES:
             q = np.array([*(self.base[:2] + d * k), p[2]])
             if arm_feasible(self.l1, self.l2, *(q - self.base)):
@@ -491,9 +638,13 @@ def run_episode(scene: dict, seed: int, test: str = "nominal", max_s: float | No
     next_d = 2.0
     limit_hits = 0
     lo, hi = sim.model.jnt_range[:, 0], sim.model.jnt_range[:, 1]
+<<<<<<< HEAD
     # Joint-limit check: the SO-101's five arm joints (other robots have continuous joints and are not checked).
     hinge = [mujoco.mj_name2id(sim.model, mujoco.mjtObj.mjOBJ_JOINT, f"{sim.rn}/{j}") for j in JOINTS[:5]] if sim.spec.role == "table_arm" else []
     tx, ty, tz = next(o for o in sim.scene["objects"] if o["asset_id"].startswith("tote"))["pose"]["pos"]
+=======
+    hinge = sim.aj if sim.menagerie else [mujoco.mj_name2id(sim.model, mujoco.mjtObj.mjOBJ_JOINT, f"{sim.rn}/{j}") for j in JOINTS[:5]]
+>>>>>>> c1c92949adb08cd4727682f9d220ca9afbb0e3c6
     t_done = None
     while sim.data.time < max_s:
         if disturb and sim.data.time >= next_d and sim.data.time < 25.0:

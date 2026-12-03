@@ -67,7 +67,7 @@ async def _run(sid: str) -> None:
             msgs = [sim.state()]
             if s["manifest_rev"] != sim.manifest_revision:
                 s["manifest_rev"] = sim.manifest_revision
-                msgs.insert(0, sim.manifest())
+                msgs.insert(0, sim.manifest(meshes=False))  # same robot as before: every client already has its meshes
             for ws in list(s["clients"]):
                 try:
                     for m in msgs:
@@ -108,13 +108,13 @@ async def meshes(sid: str, token: str = ""):
 
 
 @app.websocket("/ws/{sid}")
-async def ws(websocket: WebSocket, sid: str, token: str = ""):
+async def ws(websocket: WebSocket, sid: str, token: str = "", have: str = ""):
     if sid not in sessions or not verify(sid, token):
         await websocket.close(code=4401)
         return
     await websocket.accept()
     s = sessions[sid]
-    await websocket.send_json(s["sim"].manifest())
+    await websocket.send_json(s["sim"].manifest(meshes=s["sim"].arm not in have.split(",")))  # ``have``: robots whose meshes the client kept
     s["clients"].add(websocket)
     try:
         while True:
