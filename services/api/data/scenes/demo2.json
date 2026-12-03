@@ -1,0 +1,554 @@
+{
+ "schema": "scene/v1",
+ "scene_id": "demo2",
+ "revision": 8,
+ "prompt": "I run a 2,000 m\u00b2 warehouse. We shelve shipping cartons (40\u00d730\u00d725 cm), cable reels and boxes of A4 printer paper from inbound pallets.",
+ "brief": {
+  "schema": "warehouse_brief/v1",
+  "floor_area_m2": 2000.0,
+  "aisles": 9,
+  "shelf_rows_per_aisle": 2,
+  "items": [
+   {
+    "source_url": "https://sellercentral.amazon.com/help/hub/reference/external/200141510",
+    "source_title": "Shipping and routing requirements",
+    "retrieved_at": "2026-12-03T11:02:58Z",
+    "evidence": "Using boxes with dimensions measuring at least 6 x 4 x 1 inches and weighing at least 1 lb can reduce delays in receiving.",
+    "item_id": "shipping_carton",
+    "name": "shipping carton",
+    "shape": "box",
+    "size_m": [
+     0.4,
+     0.3,
+     0.25
+    ],
+    "mass_kg": 0.45359237,
+    "mass_estimated": false,
+    "size_source": "prompt",
+    "lookup_status": "sourced",
+    "lookup_note": null,
+    "count": 3,
+    "accepted": true,
+    "reject_reason": null
+   },
+   {
+    "source_url": "https://b2b.cleerline.com/SpecSheets/Portable%20Reel%20Specs.pdf",
+    "source_title": null,
+    "retrieved_at": "2026-12-03T11:03:01Z",
+    "evidence": "Cable Reel Dimensions 232 x 206 x 312 mm / 9 x 8 x 12 in, Weight 1.13 kg / 2.5 lb, External Reel Diameter 235 mm / 9 in",
+    "item_id": "cable_reel",
+    "name": "cable reel",
+    "shape": "cylinder",
+    "size_m": [
+     0.235,
+     0.235,
+     0.312
+    ],
+    "mass_kg": 1.13,
+    "mass_estimated": false,
+    "size_source": "keenable",
+    "lookup_status": "sourced",
+    "lookup_note": null,
+    "count": 3,
+    "accepted": true,
+    "reject_reason": null
+   },
+   {
+    "source_url": "https://www.amazon.com/Premium-Printers-Professional-Documents-Invoices/dp/B07FTXJCYF",
+    "source_title": "Amazon.com : Premium A4 Printer Paper 8.27\" x 11.69\" 28lb Bond (70lb Text/105gsm) Bright White Smooth A4 Copy Paper for Printing Professional Documents, Letters, Resumes, Invoices & Reports - 100 Sheets : Office Products",
+    "retrieved_at": "2026-12-03T11:03:05Z",
+    "evidence": "Item Dimensions L x W: 11.69\"L x 8.27\"W",
+    "item_id": "box_of_a4_printer_paper",
+    "name": "box of A4 printer paper",
+    "shape": "box",
+    "size_m": [
+     0.31,
+     0.22,
+     0.26
+    ],
+    "mass_kg": 0.7,
+    "mass_estimated": false,
+    "size_source": "estimate",
+    "lookup_status": "sourced",
+    "lookup_note": "the page states no full dimensions, so the size is still an estimate",
+    "count": 3,
+    "accepted": true,
+    "reject_reason": null
+   }
+  ],
+  "task": {
+   "template_id": "shelve_boxes_v1",
+   "source": "inbound_pallet",
+   "target": "shelf"
+  },
+  "assumptions": [
+   "one robot cell has physics; the rest of the warehouse is scenery"
+  ],
+  "parsed_by": "rules"
+ },
+ "robot": {
+  "instance_id": "robot_0",
+  "asset_id": "arm_palletiser_class",
+  "params": {
+   "upper_arm_length": 1.1,
+   "forearm_length": 1.1
+  },
+  "base_pose": {
+   "pos": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "quat": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  }
+ },
+ "objects": [
+  {
+   "source_url": null,
+   "source_title": null,
+   "retrieved_at": null,
+   "evidence": null,
+   "instance_id": "shelf_0",
+   "kind": "shelf",
+   "asset_id": "shelf_single",
+   "name": "Target shelf",
+   "pose": {
+    "pos": [
+     0.0,
+     1.5,
+     0.0
+    ],
+    "quat": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "shape": "box",
+   "size_m": [
+    2.0,
+    0.6,
+    1.0
+   ],
+   "mass_kg": null,
+   "color": "#2f4a8a"
+  },
+  {
+   "source_url": null,
+   "source_title": null,
+   "retrieved_at": null,
+   "evidence": null,
+   "instance_id": "pallet_0",
+   "kind": "pallet",
+   "asset_id": "pallet_epal1",
+   "name": "Inbound pallet",
+   "pose": {
+    "pos": [
+     1.5748,
+     -0.9735,
+     0.0
+    ],
+    "quat": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "shape": "box",
+   "size_m": [
+    0.8,
+    1.2,
+    0.144
+   ],
+   "mass_kg": null,
+   "color": "#b08d57"
+  },
+  {
+   "source_url": "https://sellercentral.amazon.com/help/hub/reference/external/200141510",
+   "source_title": "Shipping and routing requirements",
+   "retrieved_at": "2026-12-03T11:02:58Z",
+   "evidence": "Using boxes with dimensions measuring at least 6 x 4 x 1 inches and weighing at least 1 lb can reduce delays in receiving.",
+   "instance_id": "shipping_carton_0",
+   "kind": "item",
+   "asset_id": "shipping_carton",
+   "name": "shipping carton",
+   "pose": {
+    "pos": [
+     1.3948,
+     -1.4035,
+     0.144
+    ],
+    "quat": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "shape": "box",
+   "size_m": [
+    0.4,
+    0.3,
+    0.25
+   ],
+   "mass_kg": 0.45359237,
+   "color": "#c9a26b"
+  },
+  {
+   "source_url": "https://sellercentral.amazon.com/help/hub/reference/external/200141510",
+   "source_title": "Shipping and routing requirements",
+   "retrieved_at": "2026-12-03T11:02:58Z",
+   "evidence": "Using boxes with dimensions measuring at least 6 x 4 x 1 inches and weighing at least 1 lb can reduce delays in receiving.",
+   "instance_id": "shipping_carton_1",
+   "kind": "item",
+   "asset_id": "shipping_carton",
+   "name": "shipping carton",
+   "pose": {
+    "pos": [
+     1.3948,
+     -1.4035,
+     0.396
+    ],
+    "quat": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "shape": "box",
+   "size_m": [
+    0.4,
+    0.3,
+    0.25
+   ],
+   "mass_kg": 0.45359237,
+   "color": "#c9a26b"
+  },
+  {
+   "source_url": "https://sellercentral.amazon.com/help/hub/reference/external/200141510",
+   "source_title": "Shipping and routing requirements",
+   "retrieved_at": "2026-12-03T11:02:58Z",
+   "evidence": "Using boxes with dimensions measuring at least 6 x 4 x 1 inches and weighing at least 1 lb can reduce delays in receiving.",
+   "instance_id": "shipping_carton_2",
+   "kind": "item",
+   "asset_id": "shipping_carton",
+   "name": "shipping carton",
+   "pose": {
+    "pos": [
+     1.3948,
+     -1.4035,
+     0.648
+    ],
+    "quat": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "shape": "box",
+   "size_m": [
+    0.4,
+    0.3,
+    0.25
+   ],
+   "mass_kg": 0.45359237,
+   "color": "#c9a26b"
+  },
+  {
+   "source_url": "https://b2b.cleerline.com/SpecSheets/Portable%20Reel%20Specs.pdf",
+   "source_title": null,
+   "retrieved_at": "2026-12-03T11:03:01Z",
+   "evidence": "Cable Reel Dimensions 232 x 206 x 312 mm / 9 x 8 x 12 in, Weight 1.13 kg / 2.5 lb, External Reel Diameter 235 mm / 9 in",
+   "instance_id": "cable_reel_3",
+   "kind": "item",
+   "asset_id": "cable_reel",
+   "name": "cable reel",
+   "pose": {
+    "pos": [
+     1.7523,
+     -1.436,
+     0.144
+    ],
+    "quat": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "shape": "cylinder",
+   "size_m": [
+    0.235,
+    0.235,
+    0.312
+   ],
+   "mass_kg": 1.13,
+   "color": "#6f8dff"
+  },
+  {
+   "source_url": "https://b2b.cleerline.com/SpecSheets/Portable%20Reel%20Specs.pdf",
+   "source_title": null,
+   "retrieved_at": "2026-12-03T11:03:01Z",
+   "evidence": "Cable Reel Dimensions 232 x 206 x 312 mm / 9 x 8 x 12 in, Weight 1.13 kg / 2.5 lb, External Reel Diameter 235 mm / 9 in",
+   "instance_id": "cable_reel_4",
+   "kind": "item",
+   "asset_id": "cable_reel",
+   "name": "cable reel",
+   "pose": {
+    "pos": [
+     1.7523,
+     -1.436,
+     0.458
+    ],
+    "quat": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "shape": "cylinder",
+   "size_m": [
+    0.235,
+    0.235,
+    0.312
+   ],
+   "mass_kg": 1.13,
+   "color": "#6f8dff"
+  },
+  {
+   "source_url": "https://b2b.cleerline.com/SpecSheets/Portable%20Reel%20Specs.pdf",
+   "source_title": null,
+   "retrieved_at": "2026-12-03T11:03:01Z",
+   "evidence": "Cable Reel Dimensions 232 x 206 x 312 mm / 9 x 8 x 12 in, Weight 1.13 kg / 2.5 lb, External Reel Diameter 235 mm / 9 in",
+   "instance_id": "cable_reel_5",
+   "kind": "item",
+   "asset_id": "cable_reel",
+   "name": "cable reel",
+   "pose": {
+    "pos": [
+     1.3123,
+     -1.096,
+     0.144
+    ],
+    "quat": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "shape": "cylinder",
+   "size_m": [
+    0.235,
+    0.235,
+    0.312
+   ],
+   "mass_kg": 1.13,
+   "color": "#6f8dff"
+  },
+  {
+   "source_url": "https://www.amazon.com/Premium-Printers-Professional-Documents-Invoices/dp/B07FTXJCYF",
+   "source_title": "Amazon.com : Premium A4 Printer Paper 8.27\" x 11.69\" 28lb Bond (70lb Text/105gsm) Bright White Smooth A4 Copy Paper for Printing Professional Documents, Letters, Resumes, Invoices & Reports - 100 Sheets : Office Products",
+   "retrieved_at": "2026-12-03T11:03:05Z",
+   "evidence": "Item Dimensions L x W: 11.69\"L x 8.27\"W",
+   "instance_id": "box_of_a4_printer_paper_6",
+   "kind": "item",
+   "asset_id": "box_of_a4_printer_paper",
+   "name": "box of A4 printer paper",
+   "pose": {
+    "pos": [
+     1.6248,
+     -1.1035,
+     0.144
+    ],
+    "quat": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "shape": "box",
+   "size_m": [
+    0.31,
+    0.22,
+    0.26
+   ],
+   "mass_kg": 0.7,
+   "color": "#ff6a3d"
+  },
+  {
+   "source_url": "https://www.amazon.com/Premium-Printers-Professional-Documents-Invoices/dp/B07FTXJCYF",
+   "source_title": "Amazon.com : Premium A4 Printer Paper 8.27\" x 11.69\" 28lb Bond (70lb Text/105gsm) Bright White Smooth A4 Copy Paper for Printing Professional Documents, Letters, Resumes, Invoices & Reports - 100 Sheets : Office Products",
+   "retrieved_at": "2026-12-03T11:03:05Z",
+   "evidence": "Item Dimensions L x W: 11.69\"L x 8.27\"W",
+   "instance_id": "box_of_a4_printer_paper_7",
+   "kind": "item",
+   "asset_id": "box_of_a4_printer_paper",
+   "name": "box of A4 printer paper",
+   "pose": {
+    "pos": [
+     1.6248,
+     -1.1035,
+     0.406
+    ],
+    "quat": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "shape": "box",
+   "size_m": [
+    0.31,
+    0.22,
+    0.26
+   ],
+   "mass_kg": 0.7,
+   "color": "#ff6a3d"
+  },
+  {
+   "source_url": "https://www.amazon.com/Premium-Printers-Professional-Documents-Invoices/dp/B07FTXJCYF",
+   "source_title": "Amazon.com : Premium A4 Printer Paper 8.27\" x 11.69\" 28lb Bond (70lb Text/105gsm) Bright White Smooth A4 Copy Paper for Printing Professional Documents, Letters, Resumes, Invoices & Reports - 100 Sheets : Office Products",
+   "retrieved_at": "2026-12-03T11:03:05Z",
+   "evidence": "Item Dimensions L x W: 11.69\"L x 8.27\"W",
+   "instance_id": "box_of_a4_printer_paper_8",
+   "kind": "item",
+   "asset_id": "box_of_a4_printer_paper",
+   "name": "box of A4 printer paper",
+   "pose": {
+    "pos": [
+     1.6248,
+     -1.1035,
+     0.668
+    ],
+    "quat": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "shape": "box",
+   "size_m": [
+    0.31,
+    0.22,
+    0.26
+   ],
+   "mass_kg": 0.7,
+   "color": "#ff6a3d"
+  },
+  {
+   "source_url": null,
+   "source_title": null,
+   "retrieved_at": null,
+   "evidence": null,
+   "instance_id": "builtin_bollard_11",
+   "kind": "fixture",
+   "asset_id": "builtin_bollard",
+   "name": "Safety bollard",
+   "pose": {
+    "pos": [
+     1.9502,
+     -1.1735,
+     0.0
+    ],
+    "quat": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "shape": "cylinder",
+   "size_m": [
+    0.14,
+    0.14,
+    1.0
+   ],
+   "mass_kg": null,
+   "color": "#f5c518"
+  },
+  {
+   "source_url": null,
+   "source_title": null,
+   "retrieved_at": null,
+   "evidence": null,
+   "instance_id": "builtin_bollard_12",
+   "kind": "fixture",
+   "asset_id": "builtin_bollard",
+   "name": "Safety bollard",
+   "pose": {
+    "pos": [
+     1.9372,
+     -1.1815,
+     0.0
+    ],
+    "quat": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "shape": "cylinder",
+   "size_m": [
+    0.14,
+    0.14,
+    1.0
+   ],
+   "mass_kg": null,
+   "color": "#f5c518"
+  },
+  {
+   "source_url": null,
+   "source_title": null,
+   "retrieved_at": null,
+   "evidence": null,
+   "instance_id": "builtin_bollard_13",
+   "kind": "fixture",
+   "asset_id": "builtin_bollard",
+   "name": "Safety bollard",
+   "pose": {
+    "pos": [
+     0.1823,
+     -1.5508,
+     0.0
+    ],
+    "quat": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "shape": "cylinder",
+   "size_m": [
+    0.14,
+    0.14,
+    1.0
+   ],
+   "mass_kg": null,
+   "color": "#f5c518"
+  }
+ ],
+ "assets": [],
+ "task": {
+  "template_id": "shelve_boxes_v1",
+  "params": {
+   "source": "pallet_0",
+   "place_zone": "shelf_0"
+  }
+ }
+}

@@ -6,6 +6,7 @@ Units are SI, z is up, quaternions are [w, x, y, z].
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import math
 from typing import Any
@@ -49,6 +50,9 @@ SERVO_MASS = 0.055
 
 TOTE = {"pos": [0.10, 0.20], "size": [0.20, 0.16], "wall": 0.03}
 CARTON = {"pos": [0.10, -0.20], "size": [0.22, 0.18], "wall": 0.08}
+
+# The part of the table top where loose objects may be put (live drags and saved layouts are kept inside it).
+LAYOUT_LO, LAYOUT_HI = (-0.3, -0.42), (0.8, 0.42)
 
 COLOURS = ["0.90 0.45 0.20 1", "0.25 0.60 0.90 1", "0.35 0.75 0.40 1", "0.80 0.35 0.75 1", "0.90 0.80 0.25 1"]
 
@@ -158,6 +162,32 @@ def item_object(item: dict, n: int) -> dict:
                              TABLE_Z + 0.02 + h / 2 + 0.07 * n], "quat": [1, 0, 0, 0]},
             "params": {"shape": item["shape"], "size": item["size_m"], "mass": item["mass_kg"],
                        "rgba": COLOURS[n % len(COLOURS)]}}
+
+
+def apply_layout(scene: dict, poses: dict) -> dict:
+    """Copy of the scene with its loose objects (the items and the shipping carton) put where the customer left them.
+    Poses for anything else are ignored. Positions are kept on the table; the carton stays upright on the table top."""
+    scene = copy.deepcopy(scene)
+    for o in scene["objects"]:
+        pose, aid = poses.get(o["instance_id"]), o["asset_id"]
+        if pose is None or not aid.startswith(("item_", "shipping_carton")):
+            continue
+        pos, quat = [float(x) for x in pose["pos"]], [float(x) for x in pose["quat"]]
+        norm = math.sqrt(sum(q * q for q in quat))
+        if len(pos) != 3 or len(quat) != 4 or not all(math.isfinite(x) for x in pos + quat) or norm < 1e-6:
+            raise ValueError(f"bad pose for {o['instance_id']}")
+        quat = [q / norm for q in quat]
+        pos = [min(max(pos[0], LAYOUT_LO[0]), LAYOUT_HI[0]), min(max(pos[1], LAYOUT_LO[1]), LAYOUT_HI[1]),
+               min(max(pos[2], TABLE_Z), TABLE_Z + 0.4)]
+        if aid.startswith("shipping_carton"):
+            w, x, y, z = quat
+            yaw = math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
+            pos[2], quat = TABLE_Z, [math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2)]
+            for zone in scene["zones"]:
+                if zone.get("attached_to") == o["instance_id"]:
+                    zone["pos"] = [round(x, 4) for x in pos]
+        o["pose"] = {"pos": [round(x, 4) for x in pos], "quat": [round(q, 5) for q in quat]}
+    return scene
 
 
 def config_hash(scene: dict) -> str:

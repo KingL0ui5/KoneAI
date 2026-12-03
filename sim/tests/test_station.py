@@ -4,7 +4,7 @@ import mujoco
 import numpy as np
 import pytest
 
-from kone_sim.scene import ARM_ASSET, arm_feasible, brief_to_scene, check_item, config_hash, scene_to_mjcf
+from kone_sim.scene import ARM_ASSET, TABLE_Z, apply_layout, arm_feasible, brief_to_scene, check_item, config_hash, scene_to_mjcf
 from kone_sim.station import StationSim, run_episode
 
 BRIEF = {
@@ -73,6 +73,34 @@ def test_inputs_drag_spawn_reset(scene):
     assert len(sim.items) == 4  # the rejected item cannot be spawned
     sim.apply_input({"events": [{"type": "reset"}]})
     assert sim.data.time == 0.0
+
+
+def test_edit_mode_parks_the_arm_but_keeps_drags(scene):
+    sim = StationSim(scene, controller=False)
+    parked = sim.data.ctrl.copy()
+    sim.apply_input({"events": [{"type": "drag", "body": "carton_0", "target_pos": [0.3, -0.25, 0.75]},
+                                {"type": "spawn", "item_id": "cable_reel"}]})
+    for _ in range(100):
+        sim.step()
+    assert np.array_equal(sim.data.ctrl, parked) and sim.held is None
+    assert len(sim.items) == 3  # nothing is added while arranging
+    assert np.allclose(sim.carton_pos()[:2], [0.3, -0.25], atol=0.01)
+    assert sim.state()["status"]["phase"] == "parked" and sim.manifest()["mode"] == "edit"
+
+
+def test_saved_layout_moves_only_loose_objects_and_stays_on_the_table(scene):
+    moved = apply_layout(scene, {"carton_0": {"pos": [0.3, -9, 2], "quat": [0.7, 0.1, 0, 0.7]},
+                                 "part_0": {"pos": [0.3, 0.1, 0.8], "quat": [2, 0, 0, 0]},
+                                 "tote_0": {"pos": [5, 5, 5], "quat": [1, 0, 0, 0]}})
+    by_id = {o["instance_id"]: o["pose"] for o in moved["objects"]}
+    assert by_id["carton_0"]["pos"] == [0.3, -0.42, TABLE_Z] and by_id["carton_0"]["quat"][1:3] == [0, 0]
+    assert moved["zones"][0]["pos"] == by_id["carton_0"]["pos"]
+    assert by_id["part_0"] == {"pos": [0.3, 0.1, 0.8], "quat": [1, 0, 0, 0]}
+    assert by_id["tote_0"] == next(o["pose"] for o in scene["objects"] if o["instance_id"] == "tote_0")
+    assert next(o["pose"]["pos"] for o in scene["objects"] if o["instance_id"] == "carton_0")[0] == 0.1  # input untouched
+    mujoco.MjModel.from_xml_string(scene_to_mjcf(moved))
+    with pytest.raises(ValueError):
+        apply_layout(scene, {"part_0": {"pos": [0, 0, float("nan")], "quat": [1, 0, 0, 0]}})
 
 
 def test_controller_packs_everything(scene):

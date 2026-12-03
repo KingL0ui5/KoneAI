@@ -762,6 +762,7 @@
   "carton_0"
  ],
  "control_hz": 50,
+ "mode": "live",
  "controller": "scripted_motion_planner_v1",
  "grasp_assist": true,
  "spawnable": [

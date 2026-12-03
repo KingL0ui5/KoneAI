@@ -1,0 +1,18 @@
+{
+ "status": "sourced",
+ "size_m": [
+  0.1,
+  0.1,
+  0.1
+ ],
+ "mass_kg": 2.268,
+ "shape": "box",
+ "product_name": "4 x 4 x 4 small box",
+ "source_url": "https://www.portlandboxes.com/size-guide",
+ "source_title": "Complete Box Size Reference Guide",
+ "retrieved_at": "2026-12-03T11:11:03Z",
+ "evidence": "4 x 4 x 4 | Small parts, samples, jewelry | 5 lbs",
+ "note": null,
+ "pages_read": 1,
+ "extra": {}
+}

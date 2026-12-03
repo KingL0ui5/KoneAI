@@ -1,0 +1,15 @@
+---
+import Base from "@/layouts/Base.astro";
+import Studio from "@/components/studio/Studio";
+import { STAGES } from "@/lib/stages";
+
+// /studio/<id> is the Environment stage; /train, /live and /pack are the stages after it.
+const { simId, stage: path } = Astro.params;
+const stage = STAGES.find((s) => s.path === (path ? `/${path}` : ""));
+if (!stage) return Astro.redirect(`/studio/${simId}`);
+const prompt = Astro.url.searchParams.get("prompt") ?? undefined;
+---
+
+<Base title={`KoneAI Studio · ${stage.label}`}>
+  <Studio client:only="react" simId={simId!} initialStage={stage.id} initialPrompt={prompt} />
+</Base>

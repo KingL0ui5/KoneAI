@@ -1,16 +1,18 @@
 import { useEffect, useImperativeHandle, useRef, forwardRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import type { Scenery, Session } from "@/lib/api";
+import type { Pose, Scenery, Session } from "@/lib/api";
 import type { SimEvent, SimManifest, SimState, SimStatus } from "@/lib/sim";
 
-export type ViewportHandle = { send: (events: SimEvent[]) => void };
+/** `layout` is where every loose object (items, carton) currently is, in MuJoCo coordinates. */
+export type ViewportHandle = { send: (events: SimEvent[]) => void; layout: () => Record<string, Pose> };
 type Props = {
   session: Session | null;
   scenery: Scenery | null;
   onStatus: (status: SimStatus & { t: number }) => void;
   onManifest: (manifest: SimManifest) => void;
   onDisconnect: () => void;
+  onDrag?: () => void;
 };
 type BodyView = { group: THREE.Group; pos: THREE.Vector3 | null; quat: THREE.Quaternion };
 
@@ -18,7 +20,7 @@ type BodyView = { group: THREE.Group; pos: THREE.Vector3 | null; quat: THREE.Qua
  * Draws the warehouse scenery and the packing station streamed from the sim server, and sends drags back.
  * Everything under `root` is in MuJoCo coordinates (z up); `root` is the only place that converts to three's y-up.
  */
-const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ session, scenery, onStatus, onManifest, onDisconnect }, ref) {
+const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ session, scenery, onStatus, onManifest, onDisconnect, onDrag }, ref) {
   const mount = useRef<HTMLDivElement>(null);
   const world = useRef<{
     camera: THREE.PerspectiveCamera;
@@ -30,14 +32,22 @@ const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ s
   } | null>(null);
   const socket = useRef<WebSocket | null>(null);
   const sessionId = useRef<string | null>(null);
-  const callbacks = useRef({ onStatus, onManifest, onDisconnect });
-  callbacks.current = { onStatus, onManifest, onDisconnect };
+  const callbacks = useRef({ onStatus, onManifest, onDisconnect, onDrag });
+  callbacks.current = { onStatus, onManifest, onDisconnect, onDrag };
 
   const send = (events: SimEvent[]) => {
     const ws = socket.current;
     if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ schema: "sim_input/v1", session_id: sessionId.current, events }));
   };
-  useImperativeHandle(ref, () => ({ send }));
+  const layout = () => {
+    const poses: Record<string, Pose> = {};
+    for (const name of world.current?.draggable ?? []) {
+      const b = world.current!.bodies.get(name);
+      if (b?.pos) poses[name] = { pos: [b.pos.x, b.pos.y, b.pos.z], quat: [b.quat.w, b.quat.x, b.quat.y, b.quat.z] };
+    }
+    return poses;
+  };
+  useImperativeHandle(ref, () => ({ send, layout }));
 
   useEffect(() => {
     const el = mount.current!;
@@ -111,6 +121,7 @@ const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ s
       lastSend = performance.now();
       const carton = drag.body.startsWith("carton");
       send([{ type: "drag", body: drag.body, target_pos: [m.x, m.y, carton ? 0.75 : Math.max(view.pos.z, 0.81)] }]);
+      callbacks.current.onDrag?.();
     };
     const up = () => {
       drag = null;

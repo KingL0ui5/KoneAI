@@ -18,7 +18,7 @@ router = APIRouter(prefix="/api")
 
 
 def _studio(scene_id: str | None, query: str) -> str:
-    return f"{config.WEB_URL}/studio/{scene_id}?{query}" if scene_id else f"{config.WEB_URL}/?{query}"
+    return f"{config.WEB_URL}/studio/{scene_id}/pack?{query}" if scene_id else f"{config.WEB_URL}/?{query}"
 
 
 @router.post("/quote")

@@ -13,7 +13,7 @@ import math
 import mujoco
 import numpy as np
 
-from kone_sim.scene import JOINT_RANGE, TABLE_Z, arm_feasible, arm_ik, check_item, item_object, scene_to_mjcf
+from kone_sim.scene import JOINT_RANGE, LAYOUT_HI, LAYOUT_LO, TABLE_Z, arm_feasible, arm_ik, check_item, item_object, scene_to_mjcf
 
 CONTROL_HZ = 50
 OPEN, CLOSED = 0.9, 0.0  # gripper joint targets
@@ -34,9 +34,11 @@ def _wrap(a: float, period: float = 2 * math.pi) -> float:
 
 
 class StationSim:
-    def __init__(self, scene: dict, session_id: str = "local", seed: int = 0):
+    def __init__(self, scene: dict, session_id: str = "local", seed: int = 0, controller: bool = True):
+        """``controller=False`` is the layout-edit mode: physics and drags work, the arm stays parked."""
         self.scene = copy.deepcopy(scene)
         self.session_id = session_id
+        self.controller = controller
         self.rng = np.random.default_rng(seed)
         self.pushes: list[tuple[int, np.ndarray, float]] = []
         self.manifest_revision = 0
@@ -101,8 +103,9 @@ class StationSim:
                                                 "rgba": [round(float(x), 3) for x in m.geom_rgba[g]]})
         return {"schema": "sim_manifest/v1", "session_id": self.session_id, "revision": self.manifest_revision,
                 "bodies": bodies, "draggable": list(self.free), "control_hz": CONTROL_HZ,
-                "controller": "scripted_motion_planner_v1", "grasp_assist": True,
-                "spawnable": [i["item_id"] for i in self.scene.get("items", []) if i.get("accepted")]}
+                "mode": "live" if self.controller else "edit",
+                "controller": "scripted_motion_planner_v1" if self.controller else None, "grasp_assist": True,
+                "spawnable": [i["item_id"] for i in self.scene.get("items", []) if i.get("accepted")] if self.controller else []}
 
     # ------------------------------------------------------------------ kinematics
     def ik(self, tcp_world: np.ndarray, roll: float, grip: float) -> np.ndarray:
@@ -276,7 +279,8 @@ class StationSim:
 
     def step(self) -> None:
         """One 50 Hz control step."""
-        self.control()
+        if self.controller:
+            self.control()
         self.data.xfrc_applied[:] = 0
         self.pushes = [p for p in self.pushes if p[2] > self.data.time]
         for bid, force, _ in self.pushes:
@@ -290,6 +294,8 @@ class StationSim:
         for b in range(1, m.nbody):
             name = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, b)
             bodies[name] = {"pos": [round(float(x), 4) for x in d.xpos[b]], "quat": [round(float(x), 4) for x in d.xquat[b]]}
+        if not self.controller:
+            return self._state("parked", bodies)
         if self.held and self.phase == "transport" and not self.reachable(self.carton_pos()):
             return self._state("waiting_for_carton", bodies)
         phase = "idle" if (self.target is None and self.held is None and self.phase == "approach") else self.phase
@@ -312,7 +318,7 @@ class StationSim:
                     self._detach()
                 pos = np.array(ev["target_pos"], dtype=float)
                 pos[2] = max(pos[2], TABLE_Z + (0.0 if f is self.carton else f["h"] / 2))
-                pos[:2] = np.clip(pos[:2], [-0.3, -0.42], [0.8, 0.42])
+                pos[:2] = np.clip(pos[:2], LAYOUT_LO, LAYOUT_HI)
                 self.data.qpos[f["qadr"]:f["qadr"] + 3] = pos
                 if f is self.carton:
                     self.data.qpos[f["qadr"] + 3:f["qadr"] + 7] = [1, 0, 0, 0]
@@ -320,7 +326,7 @@ class StationSim:
             elif kind == "push" and body in self.free:
                 force = np.clip(np.array(ev.get("force", [0, 0, 0]), dtype=float), -30, 30)
                 self.pushes.append((self.free[body]["body"], force, self.data.time + min(float(ev.get("duration_s", 0.2)), 1.0)))
-            elif kind == "spawn":
+            elif kind == "spawn" and self.controller:
                 self.spawn(ev.get("item_id"), ev.get("pos"))
             elif kind == "reset":
                 self.reset()

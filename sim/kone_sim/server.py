@@ -2,7 +2,8 @@
 
     uv run uvicorn kone_sim.server:app --port 8100
 
-Sends ``sim_manifest/v1`` once (geometry of every body, and again after a spawn), then ``sim_state/v1`` at ~25 Hz.
+A session is either "live" (the controller drives the arm) or "edit" (the arm is parked while the customer arranges
+the station). Sends ``sim_manifest/v1`` once (geometry of every body, and again after a spawn), then ``sim_state/v1`` at ~25 Hz.
 Accepts ``sim_input/v1``. Connections need a short-lived token signed by the backend with SIM_TOKEN_SECRET.
 """
 
@@ -83,10 +84,11 @@ async def create_session(body: dict, x_internal_token: str | None = Header(None)
         sessions.pop(k, None)
     if len(sessions) >= MAX_SESSIONS:
         sessions.pop(min(sessions, key=lambda k: sessions[k]["expires"]))
-    sim = StationSim(body["scene"], session_id=sid)
+    sim = StationSim(body["scene"], session_id=sid, controller=body.get("mode") != "edit")
     sessions[sid] = {"sim": sim, "clients": set(), "inbox": [], "expires": now + SESSION_TTL_S, "manifest_rev": sim.manifest_revision}
     sessions[sid]["task"] = asyncio.create_task(_run(sid))
-    return {"session_id": sid, "expires": sessions[sid]["expires"], "controller": "scripted_motion_planner_v1"}
+    return {"session_id": sid, "expires": sessions[sid]["expires"],
+            "controller": "scripted_motion_planner_v1" if sim.controller else None}
 
 
 @app.websocket("/ws/{sid}")

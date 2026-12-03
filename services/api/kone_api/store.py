@@ -8,8 +8,9 @@ from datetime import datetime, timezone
 from kone_api.config import STORE_FILE
 
 # scenes and briefs (by scene id), quotes, jobs, reports (by MJCF hash), credits (by account),
-# checkouts (by Creem checkout id), products (Creem ids), web (cached Keenable results)
-store: dict[str, dict] = {k: {} for k in ("scenes", "briefs", "quotes", "jobs", "reports", "credits", "checkouts", "products", "web")}
+# checkouts (by Creem checkout id), products (Creem ids), web (cached Keenable results), feedback (by scene id)
+store: dict[str, dict] = {k: {} for k in ("scenes", "briefs", "quotes", "jobs", "reports", "credits", "checkouts", "products", "web",
+                                          "feedback")}
 if STORE_FILE.is_file():
     store.update(json.loads(STORE_FILE.read_text()))
 scenes, briefs, quotes, jobs, reports = (store[k] for k in ("scenes", "briefs", "quotes", "jobs", "reports"))

@@ -1,0 +1,124 @@
+{
+ "schema": "bom/v1",
+ "scene_id": "demo2",
+ "scene_revision": 8,
+ "currency": "GBP",
+ "lines": [
+  {
+   "line": 1,
+   "part": "Joint servo actuator (motor + gearbox)",
+   "qty": 5,
+   "unit_price_pence": null,
+   "listed_price": {
+    "amount": 1184.28,
+    "currency": "USD"
+   },
+   "price_confidence": "listed",
+   "supplier": "TSL MOTOR Shop",
+   "candidate": "\u00d852mm Robot Joint Module (Harmonic Gearbox) | TSL-CRA-RI40-52",
+   "source_url": "https://micronixmotor.com/shop/harmonic-drive-servo-actuator-cra-ri40-52/",
+   "source_title": "Harmonic Drive Servo Actuator | High-Precision Joint Motor",
+   "retrieved_at": "2026-12-03T11:09:26Z",
+   "note": null
+  },
+  {
+   "line": 2,
+   "part": "Vacuum suction cup gripper",
+   "qty": 1,
+   "unit_price_pence": null,
+   "listed_price": {
+    "amount": 28000,
+    "currency": "USD"
+   },
+   "price_confidence": "listed",
+   "supplier": null,
+   "candidate": "UR15 Palletizing Cobot with Suction Cup Gripper for 15 kg Loads",
+   "source_url": "https://www.robotsarms.com/sale-56018755-ur15-palletizing-cobot-with-suction-cup-gripper-for-15-kg-loads.html",
+   "source_title": "UR15 Palletizing Cobot with Suction Cup Gripper for 15 kg Loads",
+   "retrieved_at": "2026-12-03T11:09:32Z",
+   "note": null
+  },
+  {
+   "line": 3,
+   "part": "Vacuum generator (ejector)",
+   "qty": 1,
+   "unit_price_pence": null,
+   "listed_price": {
+    "amount": 99.99,
+    "currency": "USD"
+   },
+   "price_confidence": "listed",
+   "supplier": null,
+   "candidate": "Pro Grade Vacuum Generator CV-10HS Negative Venturi Air Exhaust Ejector for Pneumatic Systems, 6mm Port, Supports 15HS 20HS 25HS 30HS Variants, Tough Industrial Vacuum Ejector for Robotic Grippers and Easy Pick And Place",
+   "source_url": "https://vxb.com/products/pro-grade-vacuum-generator-cv-10hs-negative-ventur",
+   "source_title": "Industrial Pneumatic Vacuum Generator for Robotics \u2705",
+   "retrieved_at": "2026-12-03T11:09:35Z",
+   "note": null
+  },
+  {
+   "line": 4,
+   "part": "Motion controller",
+   "qty": 1,
+   "unit_price_pence": null,
+   "listed_price": {
+    "amount": 1495,
+    "currency": "USD"
+   },
+   "price_confidence": "listed",
+   "supplier": "Galil Motion Control",
+   "candidate": "DMC-52020",
+   "source_url": "https://www.galil.com/motion-controllers/multi-axis/dmc-52xx0",
+   "source_title": "DMC-52xx0 | Galil",
+   "retrieved_at": "2026-12-03T11:09:41Z",
+   "note": null
+  },
+  {
+   "line": 5,
+   "part": "Depth camera",
+   "qty": 1,
+   "unit_price_pence": null,
+   "listed_price": {
+    "amount": 189,
+    "currency": "USD"
+   },
+   "price_confidence": "listed",
+   "supplier": null,
+   "candidate": "Intel\u00ae RealSense\u2122 Depth Camera D435 Limited Edition Blue",
+   "source_url": "https://store.intelrealsense.com/buy-intel-realsense-depth-camera-d435-blue.html",
+   "source_title": "Buy Intel\u00ae RealSense\u2122 Depth Camera D435 Limited Edition Blue",
+   "retrieved_at": "2026-12-03T11:09:45Z",
+   "note": null
+  },
+  {
+   "line": 6,
+   "part": "Upper arm link, 1.10 m (fabricated to length)",
+   "qty": 1,
+   "unit_price_pence": null,
+   "listed_price": null,
+   "price_confidence": null,
+   "supplier": "fabricated",
+   "candidate": null,
+   "source_url": null,
+   "source_title": null,
+   "retrieved_at": null,
+   "note": "made to the chosen preset length; not a catalogue part"
+  },
+  {
+   "line": 7,
+   "part": "Forearm link, 1.10 m (fabricated to length)",
+   "qty": 1,
+   "unit_price_pence": null,
+   "listed_price": null,
+   "price_confidence": null,
+   "supplier": "fabricated",
+   "candidate": null,
+   "source_url": null,
+   "source_title": null,
+   "retrieved_at": null,
+   "note": "made to the chosen preset length; not a catalogue part"
+  }
+ ],
+ "total_pence": null,
+ "built_at": "2026-12-03T11:09:45Z",
+ "note": "Part categories for the simulated arm with supplier pages found by Keenable. Candidates, not a validated design; no total because listed prices are in mixed currencies or missing."
+}

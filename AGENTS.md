@@ -7,8 +7,8 @@ station, and buys a Robot Pack (parts list, build steps, test report). Product c
 ## Layout
 
 ```
-apps/web/            Astro + React + Tailwind website (landing page, /studio/[simId]). Holds no secrets.
-  src/lib/api.ts       typed client for the backend; src/lib/sim.ts: sim server wire types
+apps/web/            Astro + React + Tailwind website (landing page, /studio/[simId]/[...stage]). Holds no secrets.
+  src/lib/api.ts       typed client for the backend; src/lib/sim.ts: sim server wire types; src/lib/stages.ts: the stages
   src/components/studio/  Studio (flow), LiveViewport (three.js), Panels (cards), ChatPanel (copilot)
 services/api/kone_api/  FastAPI backend, the only holder of keys
   config.py store.py     settings + keys; JSON-file store (artifacts/store.json)
@@ -21,6 +21,19 @@ sim/kone_sim/        scene.py (brief -> scene/v1 -> MJCF, the one scene compiler
                      controller, validation), server.py (WebSocket sim server), plus RL training templates
 contracts/           one example JSON per contract; scripts/make_contract_examples.py regenerates the offline ones
 ```
+
+## Studio stages
+
+`/studio/<id>` Environment, `/train` Practice, `/live` Live, `/pack` Robot Pack (one `Studio` component, stage in the URL).
+
+- Environment: prompt -> brief -> scene, then an "edit" sim session (`StationSim(controller=False)`): the arm is
+  parked, the customer drags the items and the carton. Leaving the stage saves the poses
+  (`POST /api/scene/{id}/layout` -> `scene.apply_layout`) as a new scene revision. The tote and robot base are fixed.
+- Practice: placeholder card only; training is not built.
+- Live: a "live" session (scripted controller) on the saved layout, the test report, and a feedback box
+  (`POST /api/scene/{id}/feedback`, stored, read by nothing yet).
+- Robot Pack: test report, parts, motor check, checkout. Creem returns land here.
+- The test suite starts when the customer leaves Environment, not on every build.
 
 ## Run
 
@@ -55,6 +68,8 @@ Node 24 is expected on PATH for `apps/web`.
 
 ## Known gaps (do not present these as done)
 
+- The Practice stage is a placeholder and feedback from the Live stage is only stored.
+- Items cannot be added or removed in the Environment stage, and the tote and robot base cannot be moved.
 - No trained policy: the robot is driven by the scripted controller in `station.py`; nothing runs on Verda yet.
 - Grasping uses a weld constraint ("grasp assist"); finger grip is not simulated.
 - The path after a real Creem payment (signed return, webhook, credit grant) has not been exercised.
@@ -66,4 +81,6 @@ Node 24 is expected on PATH for `apps/web`.
 - `uv run pytest` covers the scene compiler, IK, sim contracts, controller episodes, the rule parser, pricing gates
   and Creem signatures. Tests never call Claude, Keenable or Creem.
 - Browser checks so far were Playwright scripts driving the site headlessly (not in the repo).
+- On a Mac shell without `DISPLAY`, `kone_sim/__init__.py` sets `MUJOCO_GL=egl` and the import fails; run
+  `MUJOCO_GL=cgl uv run pytest`.
 - Never use `pkill -f` with a pattern that also appears in your own command line.

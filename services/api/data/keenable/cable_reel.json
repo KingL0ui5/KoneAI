@@ -1,0 +1,18 @@
+{
+ "status": "sourced",
+ "size_m": [
+  0.235,
+  0.235,
+  0.312
+ ],
+ "mass_kg": 1.13,
+ "shape": "cylinder",
+ "product_name": "PCR-S01 SMALL REEL",
+ "source_url": "https://b2b.cleerline.com/SpecSheets/Portable%20Reel%20Specs.pdf",
+ "source_title": null,
+ "retrieved_at": "2026-12-03T11:03:01Z",
+ "evidence": "Cable Reel Dimensions 232 x 206 x 312 mm / 9 x 8 x 12 in, Weight 1.13 kg / 2.5 lb, External Reel Diameter 235 mm / 9 in",
+ "note": null,
+ "pages_read": 1,
+ "extra": {}
+}

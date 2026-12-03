@@ -1,0 +1,461 @@
+{
+ "schema": "scene/v1",
+ "scene_id": "demo",
+ "revision": 13,
+ "prompt": "I run a 2,000 m\u00b2 warehouse. We pack phone cases, cable reels and small boxes into shipping cartons.",
+ "brief": {
+  "schema": "warehouse_brief/v1",
+  "floor_area_m2": 2000.0,
+  "aisles": 9,
+  "shelf_rows_per_aisle": 2,
+  "items": [
+   {
+    "source_url": "https://www.otterbox.com/products/iphone-17-pro-profile-series-case",
+    "source_title": "Thin iPhone 18 Pro Case | Otterbox Profile Series",
+    "retrieved_at": "2026-12-03T11:10:56Z",
+    "evidence": "Dimensions: 6.10 in x 3.09 in x 0.61 in / 154.88 mm x 78.41 mm x 15.48 mm\n- Weight:\n\n0.07 lbs | 29.76 g",
+    "item_id": "phone_case",
+    "name": "phone case",
+    "shape": "box",
+    "size_m": [
+     0.1549,
+     0.0784,
+     0.0155
+    ],
+    "mass_kg": 0.02976,
+    "mass_estimated": false,
+    "size_source": "keenable",
+    "lookup_status": "sourced",
+    "lookup_note": null,
+    "count": 3,
+    "accepted": true,
+    "reject_reason": null
+   },
+   {
+    "source_url": "https://b2b.cleerline.com/SpecSheets/Portable%20Reel%20Specs.pdf",
+    "source_title": null,
+    "retrieved_at": "2026-12-03T11:03:01Z",
+    "evidence": "Cable Reel Dimensions 232 x 206 x 312 mm / 9 x 8 x 12 in, Weight 1.13 kg / 2.5 lb, External Reel Diameter 235 mm / 9 in",
+    "item_id": "cable_reel",
+    "name": "cable reel",
+    "shape": "cylinder",
+    "size_m": [
+     0.235,
+     0.235,
+     0.312
+    ],
+    "mass_kg": 1.13,
+    "mass_estimated": false,
+    "size_source": "keenable",
+    "lookup_status": "sourced",
+    "lookup_note": null,
+    "count": 3,
+    "accepted": true,
+    "reject_reason": null
+   },
+   {
+    "source_url": "https://www.portlandboxes.com/size-guide",
+    "source_title": "Complete Box Size Reference Guide",
+    "retrieved_at": "2026-12-03T11:11:03Z",
+    "evidence": "4 x 4 x 4 | Small parts, samples, jewelry | 5 lbs",
+    "item_id": "small_box",
+    "name": "small box",
+    "shape": "box",
+    "size_m": [
+     0.1,
+     0.1,
+     0.1
+    ],
+    "mass_kg": 2.268,
+    "mass_estimated": false,
+    "size_source": "keenable",
+    "lookup_status": "sourced",
+    "lookup_note": null,
+    "count": 3,
+    "accepted": true,
+    "reject_reason": null
+   }
+  ],
+  "task": {
+   "template_id": "shelve_boxes_v1",
+   "source": "inbound_pallet",
+   "target": "shelf"
+  },
+  "assumptions": [
+   "one robot cell has physics; the rest of the warehouse is scenery"
+  ],
+  "parsed_by": "rules"
+ },
+ "robot": {
+  "instance_id": "robot_0",
+  "asset_id": "arm_palletiser_class",
+  "params": {
+   "upper_arm_length": 1.1,
+   "forearm_length": 1.1
+  },
+  "base_pose": {
+   "pos": [
+    -0.9577,
+    -0.9374,
+    0.0
+   ],
+   "quat": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  }
+ },
+ "objects": [
+  {
+   "source_url": null,
+   "source_title": null,
+   "retrieved_at": null,
+   "evidence": null,
+   "instance_id": "shelf_0",
+   "kind": "shelf",
+   "asset_id": "shelf_single",
+   "name": "Target shelf",
+   "pose": {
+    "pos": [
+     -0.2649,
+     0.4071,
+     0.0
+    ],
+    "quat": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "shape": "box",
+   "size_m": [
+    2.0,
+    0.6,
+    1.0
+   ],
+   "mass_kg": null,
+   "color": "#2f4a8a"
+  },
+  {
+   "source_url": null,
+   "source_title": null,
+   "retrieved_at": null,
+   "evidence": null,
+   "instance_id": "pallet_0",
+   "kind": "pallet",
+   "asset_id": "pallet_epal1",
+   "name": "Inbound pallet",
+   "pose": {
+    "pos": [
+     1.5,
+     0.0,
+     0.0
+    ],
+    "quat": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "shape": "box",
+   "size_m": [
+    0.8,
+    1.2,
+    0.144
+   ],
+   "mass_kg": null,
+   "color": "#b08d57"
+  },
+  {
+   "source_url": "https://www.otterbox.com/products/iphone-17-pro-profile-series-case",
+   "source_title": "Thin iPhone 18 Pro Case | Otterbox Profile Series",
+   "retrieved_at": "2026-12-03T11:10:56Z",
+   "evidence": "Dimensions: 6.10 in x 3.09 in x 0.61 in / 154.88 mm x 78.41 mm x 15.48 mm\n- Weight:\n\n0.07 lbs | 29.76 g",
+   "instance_id": "phone_case_0",
+   "kind": "item",
+   "asset_id": "phone_case",
+   "name": "phone case",
+   "pose": {
+    "pos": [
+     1.1974,
+     -0.5408,
+     0.144
+    ],
+    "quat": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "shape": "box",
+   "size_m": [
+    0.1549,
+    0.0784,
+    0.0155
+   ],
+   "mass_kg": 0.02976,
+   "color": "#c9a26b"
+  },
+  {
+   "source_url": "https://www.otterbox.com/products/iphone-17-pro-profile-series-case",
+   "source_title": "Thin iPhone 18 Pro Case | Otterbox Profile Series",
+   "retrieved_at": "2026-12-03T11:10:56Z",
+   "evidence": "Dimensions: 6.10 in x 3.09 in x 0.61 in / 154.88 mm x 78.41 mm x 15.48 mm\n- Weight:\n\n0.07 lbs | 29.76 g",
+   "instance_id": "phone_case_1",
+   "kind": "item",
+   "asset_id": "phone_case",
+   "name": "phone case",
+   "pose": {
+    "pos": [
+     1.1974,
+     -0.5408,
+     0.1615
+    ],
+    "quat": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "shape": "box",
+   "size_m": [
+    0.1549,
+    0.0784,
+    0.0155
+   ],
+   "mass_kg": 0.02976,
+   "color": "#c9a26b"
+  },
+  {
+   "source_url": "https://www.otterbox.com/products/iphone-17-pro-profile-series-case",
+   "source_title": "Thin iPhone 18 Pro Case | Otterbox Profile Series",
+   "retrieved_at": "2026-12-03T11:10:56Z",
+   "evidence": "Dimensions: 6.10 in x 3.09 in x 0.61 in / 154.88 mm x 78.41 mm x 15.48 mm\n- Weight:\n\n0.07 lbs | 29.76 g",
+   "instance_id": "phone_case_2",
+   "kind": "item",
+   "asset_id": "phone_case",
+   "name": "phone case",
+   "pose": {
+    "pos": [
+     1.1974,
+     -0.5408,
+     0.179
+    ],
+    "quat": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "shape": "box",
+   "size_m": [
+    0.1549,
+    0.0784,
+    0.0155
+   ],
+   "mass_kg": 0.02976,
+   "color": "#c9a26b"
+  },
+  {
+   "source_url": "https://b2b.cleerline.com/SpecSheets/Portable%20Reel%20Specs.pdf",
+   "source_title": null,
+   "retrieved_at": "2026-12-03T11:03:01Z",
+   "evidence": "Cable Reel Dimensions 232 x 206 x 312 mm / 9 x 8 x 12 in, Weight 1.13 kg / 2.5 lb, External Reel Diameter 235 mm / 9 in",
+   "instance_id": "cable_reel_3",
+   "kind": "item",
+   "asset_id": "cable_reel",
+   "name": "cable reel",
+   "pose": {
+    "pos": [
+     1.4324,
+     -0.4625,
+     0.144
+    ],
+    "quat": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "shape": "cylinder",
+   "size_m": [
+    0.235,
+    0.235,
+    0.312
+   ],
+   "mass_kg": 1.13,
+   "color": "#6f8dff"
+  },
+  {
+   "source_url": "https://b2b.cleerline.com/SpecSheets/Portable%20Reel%20Specs.pdf",
+   "source_title": null,
+   "retrieved_at": "2026-12-03T11:03:01Z",
+   "evidence": "Cable Reel Dimensions 232 x 206 x 312 mm / 9 x 8 x 12 in, Weight 1.13 kg / 2.5 lb, External Reel Diameter 235 mm / 9 in",
+   "instance_id": "cable_reel_4",
+   "kind": "item",
+   "asset_id": "cable_reel",
+   "name": "cable reel",
+   "pose": {
+    "pos": [
+     1.4324,
+     -0.4625,
+     0.458
+    ],
+    "quat": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "shape": "cylinder",
+   "size_m": [
+    0.235,
+    0.235,
+    0.312
+   ],
+   "mass_kg": 1.13,
+   "color": "#6f8dff"
+  },
+  {
+   "source_url": "https://b2b.cleerline.com/SpecSheets/Portable%20Reel%20Specs.pdf",
+   "source_title": null,
+   "retrieved_at": "2026-12-03T11:03:01Z",
+   "evidence": "Cable Reel Dimensions 232 x 206 x 312 mm / 9 x 8 x 12 in, Weight 1.13 kg / 2.5 lb, External Reel Diameter 235 mm / 9 in",
+   "instance_id": "cable_reel_5",
+   "kind": "item",
+   "asset_id": "cable_reel",
+   "name": "cable reel",
+   "pose": {
+    "pos": [
+     1.7074,
+     -0.4625,
+     0.144
+    ],
+    "quat": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "shape": "cylinder",
+   "size_m": [
+    0.235,
+    0.235,
+    0.312
+   ],
+   "mass_kg": 1.13,
+   "color": "#6f8dff"
+  },
+  {
+   "source_url": "https://www.portlandboxes.com/size-guide",
+   "source_title": "Complete Box Size Reference Guide",
+   "retrieved_at": "2026-12-03T11:11:03Z",
+   "evidence": "4 x 4 x 4 | Small parts, samples, jewelry | 5 lbs",
+   "instance_id": "small_box_6",
+   "kind": "item",
+   "asset_id": "small_box",
+   "name": "small box",
+   "pose": {
+    "pos": [
+     1.17,
+     -0.255,
+     0.144
+    ],
+    "quat": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "shape": "box",
+   "size_m": [
+    0.1,
+    0.1,
+    0.1
+   ],
+   "mass_kg": 2.268,
+   "color": "#ff6a3d"
+  },
+  {
+   "source_url": "https://www.portlandboxes.com/size-guide",
+   "source_title": "Complete Box Size Reference Guide",
+   "retrieved_at": "2026-12-03T11:11:03Z",
+   "evidence": "4 x 4 x 4 | Small parts, samples, jewelry | 5 lbs",
+   "instance_id": "small_box_7",
+   "kind": "item",
+   "asset_id": "small_box",
+   "name": "small box",
+   "pose": {
+    "pos": [
+     1.17,
+     -0.255,
+     0.246
+    ],
+    "quat": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "shape": "box",
+   "size_m": [
+    0.1,
+    0.1,
+    0.1
+   ],
+   "mass_kg": 2.268,
+   "color": "#ff6a3d"
+  },
+  {
+   "source_url": "https://www.portlandboxes.com/size-guide",
+   "source_title": "Complete Box Size Reference Guide",
+   "retrieved_at": "2026-12-03T11:11:03Z",
+   "evidence": "4 x 4 x 4 | Small parts, samples, jewelry | 5 lbs",
+   "instance_id": "small_box_8",
+   "kind": "item",
+   "asset_id": "small_box",
+   "name": "small box",
+   "pose": {
+    "pos": [
+     1.17,
+     -0.255,
+     0.348
+    ],
+    "quat": [
+     1.0,
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "shape": "box",
+   "size_m": [
+    0.1,
+    0.1,
+    0.1
+   ],
+   "mass_kg": 2.268,
+   "color": "#ff6a3d"
+  }
+ ],
+ "assets": [],
+ "task": {
+  "template_id": "shelve_boxes_v1",
+  "params": {
+   "source": "pallet_0",
+   "place_zone": "shelf_0"
+  }
+ }
+}
