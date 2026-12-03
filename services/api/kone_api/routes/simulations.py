@@ -15,7 +15,7 @@ from kone_api import config, sim_client
 from kone_api.llm.generate import finish_brief
 from kone_api.jobs import orders
 from kone_api.store import briefs, now, reports, save, scenes, store
-from kone_sim.scene import ACTUATOR, ARM_ASSET, add_labware, apply_layout, brief_to_scene, max_reach, mjcf_sha256, remove_labware
+from kone_sim.scene import bench_only, ACTUATOR, ARM_ASSET, add_labware, apply_layout, brief_to_scene, max_reach, mjcf_sha256, remove_labware
 
 router = APIRouter(prefix="/api")
 _validating: dict[str, asyncio.Task] = {}
@@ -68,7 +68,8 @@ async def make_scene(body: dict):
     if not re.fullmatch(r"[A-Za-z0-9_-]{4,40}", scene_id):
         raise HTTPException(422, "bad scene id")
     old = scenes.get(scene_id)
-    scene = brief_to_scene(brief, scene_id=scene_id, revision=old["revision"] + 1 if old else 1)
+    # No packing task on the bench: the tote, the carton and the items to pack are left out.
+    scene = bench_only(brief_to_scene(brief, scene_id=scene_id, revision=old["revision"] + 1 if old else 1))
     model = old["robot"].get("model") if old else default_robot()  # a rebuild keeps the arm the customer chose
     if model and model != DEFAULT_ROBOT:
         scene["robot"]["model"] = model

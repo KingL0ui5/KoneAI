@@ -249,6 +249,17 @@ def item_object(item: dict, n: int) -> dict:
                        "rgba": COLOURS[n % len(COLOURS)]}}
 
 
+def bench_only(scene: dict) -> dict:
+    """Copy of the scene without the packing task: no tote, no shipping carton and no items to pack. What is left is
+    the table, the robot and the labware; the only task is then the one the protocol describes."""
+    scene = copy.deepcopy(scene)
+    gone = {o["instance_id"] for o in scene["objects"] if o["asset_id"].startswith(("tote", "shipping_carton", "item_"))}
+    scene["objects"] = [o for o in scene["objects"] if o["instance_id"] not in gone]
+    scene["zones"] = [z for z in scene.get("zones", []) if z.get("attached_to") not in gone]
+    scene["items"] = []
+    return scene
+
+
 def apply_layout(scene: dict, poses: dict) -> dict:
     """Copy of the scene with its loose objects (the items, the shipping carton and labware) put where the customer
     left them. Poses for anything else are ignored. Positions are kept on the table; the carton and labware stay

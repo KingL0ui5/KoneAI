@@ -63,6 +63,7 @@ class StationSim:
             self.grip_body = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, f"{self.rn}/gripper")
             self.jadr = [m.jnt_qposadr[mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, f"{self.rn}/{j}")] for j in JOINTS]
         self.items: dict[str, dict] = {}
+        self.carton = None  # a bench without the packing task has no carton, tote or items
         self.labware: dict[str, dict] = {}  # loose like the carton: dragged and pushed, never packed
         for o in self.scene["objects"]:
             n = o["instance_id"]
@@ -80,7 +81,7 @@ class StationSim:
                 jid = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, f"{n}/free")
                 self.labware[n] = {"body": bid, "qadr": m.jnt_qposadr[jid], "vadr": m.jnt_dofadr[jid],
                                    "h": o["params"]["spec"]["size_m"][2], "upright": True}
-        self.free = {**self.items, self.carton["name"]: self.carton, **self.labware}
+        self.free = {**self.items, **({self.carton["name"]: self.carton} if self.carton else {}), **self.labware}
         if keep_robot:
             for a, v in zip(self.jadr, keep_robot["q"]):
                 self.data.qpos[a] = v
@@ -460,7 +461,9 @@ class StationSim:
         while f"part_{n}" in self.items:
             n += 1
         obj = item_object(check_item(item), n)
-        tote = next(o for o in self.scene["objects"] if o["asset_id"].startswith("tote"))
+        tote = next((o for o in self.scene["objects"] if o["asset_id"].startswith("tote")), None)
+        if tote is None:
+            return False
         tp = tote["pose"]["pos"]
         obj["pose"]["pos"] = [float(x) for x in pos] if pos else [tp[0] + float(self.rng.uniform(-0.03, 0.03)),
                                                                    tp[1] + float(self.rng.uniform(-0.02, 0.02)), TABLE_Z + 0.16]
@@ -512,7 +515,7 @@ def run_episode(scene: dict, seed: int, test: str = "nominal", max_s: float = 45
                     sim.apply_input({"events": [{"type": "drag", "body": n, "target_pos": [
                         float(np.clip(p[0] + rng.uniform(-0.05, 0.05), 0.04, 0.17)),
                         float(np.clip(p[1] + rng.uniform(-0.05, 0.05), 0.15, 0.25)), TABLE_Z + 0.08]}]})
-            else:
+            elif sim.carton:
                 sim.apply_input({"events": [{"type": "push", "body": sim.carton["name"],
                                              "force": [float(rng.uniform(-4, 4)), float(rng.uniform(-4, 4)), 0], "duration_s": 0.2}]})
         sim.step()
