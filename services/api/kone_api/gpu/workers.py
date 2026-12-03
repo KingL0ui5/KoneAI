@@ -4,7 +4,8 @@
 ``GPU_PROVIDER=verda`` rents a Verda instance on first use and deletes it after GPU_IDLE_MINUTES without work:
 
     1. upload the SSH public key (VERDA_SSH_KEY + ".pub") to the Verda account, if it is not there yet
-    2. pick the instance type (VERDA_INSTANCE_TYPE, or the cheapest available within the limits) and create it
+    2. pick the instance type (VERDA_INSTANCE_TYPE, else the best-ranked GPU type no dearer: verda.choose_instance_type)
+       and create it
     3. wait until it is running and SSH answers
     4. install system packages and uv, rsync this repo's sim/ workspace, ``uv sync --package kone-sim``
     5. start the agent on the instance's localhost:GPU_AGENT_PORT and open an SSH tunnel to it
@@ -39,6 +40,8 @@ KNOWN_HOSTS = config.ARTIFACTS / "verda_known_hosts"
 # What the worker needs from this repo (relative to the repo root); everything else stays here.
 DEPLOY_PATHS = ("pyproject.toml", "uv.lock", "sim/", "services/api/pyproject.toml")
 DEPLOY_EXCLUDE = ("sim/runs/", "sim/tests/")
+# Git-ignored but needed: the Menagerie arms (scripts/fetch_menagerie.py) that customer scenes may use.
+DEPLOY_EXTRA = ("sim/assets/menagerie",)
 
 workers: dict[str, dict] = store["workers"]
 _lock = asyncio.Lock()
@@ -354,10 +357,21 @@ echo started
 """
 
 
+GPU_CHECK = (
+    "import torch, warp as wp; wp.config.quiet = True; wp.init(); assert torch.cuda.is_available(), 'no CUDA'; "
+    "p = torch.cuda.get_device_properties(0); torch.ones(1, device='cuda').sum().item(); "
+    "print(f'{torch.cuda.device_count()}x {p.name} sm_{p.major}{p.minor}, torch CUDA {torch.version.cuda}, "
+    "warp {wp.__version__}', flush=True)"
+)
+
+
 def _deploy_files() -> list[str]:
     out = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"], cwd=config.ROOT,
                          capture_output=True, text=True, check=True).stdout.splitlines()
-    return [f for f in out if f.startswith(DEPLOY_PATHS) and not f.startswith(DEPLOY_EXCLUDE) and (config.ROOT / f).is_file()]
+    files = [f for f in out if f.startswith(DEPLOY_PATHS) and not f.startswith(DEPLOY_EXCLUDE) and (config.ROOT / f).is_file()]
+    for extra in DEPLOY_EXTRA:  # absent until fetched: the scenes then only offer the built-in arm
+        files += sorted(str(p.relative_to(config.ROOT)) for p in (config.ROOT / extra).rglob("*") if p.is_file())
+    return files
 
 
 async def deploy_code(w: dict) -> None:
@@ -373,6 +387,14 @@ async def deploy_code(w: dict) -> None:
     _log(w, "code uploaded; installing Python packages (first time: a few minutes, PyTorch is large)")
     uv = '"$HOME/.local/bin/uv"'
     await ssh(w, f'cd "$HOME/{REMOTE_CODE}" && {uv} sync --package kone-sim --frozen --quiet', timeout=1800)
+    # torch cu132 and warp 1.20 need a CUDA 13 driver (>= 580) for Blackwell (sm_120). Without a working GPU the
+    # agent trains GPU presets on the CPU instead, so a bad image/driver only shows up here and in the run's state.
+    try:
+        info = await ssh(w, f'cd "$HOME/{REMOTE_CODE}/sim" && "$HOME/{REMOTE_CODE}/.venv/bin/python" -c {shlex.quote(GPU_CHECK)}',
+                         timeout=300)
+        _log(w, f"GPU check: {info.strip()[-300:]}")
+    except Exception as e:  # noqa: BLE001  (informational)
+        _log(w, f"GPU check failed, GPU practice runs will train on the CPU: {str(e)[-300:]}")
 
 
 async def start_agent(w: dict) -> None:

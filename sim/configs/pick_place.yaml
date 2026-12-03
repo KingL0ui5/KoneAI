@@ -1,0 +1,29 @@
+# Pick one item and place it in the place zone, on the customer's own station scene (KonePickPlace-v0).
+# The scene comes from env_kwargs.scene_file (a scene/v1 JSON; the backend sets it per run); without it the env uses a
+# small built-in demo brief. 50 Hz control, 300-step episodes (6 s); a scripted oracle needs ~100 steps.
+# Action: tool setpoint dx, dy, dz (0.5 m/s at 1) + gripper (>0 closes, grasp assist). Observation: 34 arm-agnostic
+# values (pick_place_obs/v1). ~2.5k env steps/s per core on the built-in SO-101 arm (resets ~6 ms).
+# Rough budget: a few million steps; untested at full length (only smoke runs so far).
+env_id: KonePickPlace-v0
+env_kwargs: {}
+seed: 0
+n_envs: 16
+total_timesteps: 5000000
+device: cpu
+normalize: {obs: true, reward: true, clip_obs: 10.0}
+eval: {freq: 100000, episodes: 20}
+checkpoint_freq: 500000
+ppo:
+  learning_rate: 0.0003
+  n_steps: 512
+  batch_size: 1024
+  n_epochs: 10
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.001
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  policy_kwargs:
+    net_arch: {pi: [256, 256], vf: [256, 256]}
+    activation_fn: tanh

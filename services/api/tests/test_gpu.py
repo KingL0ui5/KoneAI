@@ -26,22 +26,19 @@ TYPES = [
 ]
 
 
-def test_choose_instance_type_prefers_cheapest_available_with_enough_cores():
+def test_choose_instance_type_preference_list_then_best_gpu_under_the_cap():
     available = {"FIN-01": {"1V100.6V", "1A100.22V", "CPU.32V.128G"}, "FIN-03": {"1H100.80S.30V"}}
-    t, loc = verda.choose_instance_type(TYPES, available, min_vcpus=16, max_price=3.0)
-    assert (t["instance_type"], loc) == ("1A100.22V", "FIN-01")  # the V100 has too few cores, the CPU box no GPU
-    t, _ = verda.choose_instance_type(TYPES, available, min_vcpus=16, need_gpu=False)
-    assert t["instance_type"] == "CPU.32V.128G"
     t, loc = verda.choose_instance_type(TYPES, available, wanted="1H100.80S.30V")
     assert (t["instance_type"], loc) == ("1H100.80S.30V", "FIN-03")
     t, _ = verda.choose_instance_type(TYPES, available, wanted="1V100.6V, 1H100.80S.30V")
     assert t["instance_type"] == "1V100.6V"  # first available in the preference list
     t, _ = verda.choose_instance_type(TYPES, {"FIN-01": {"1A100.22V"}}, wanted="1H100.80S.30V,1A100.22V")
     assert t["instance_type"] == "1A100.22V"
-    with pytest.raises(verda.VerdaError, match="available right now"):
-        verda.choose_instance_type(TYPES, {"FIN-01": set()}, wanted="1A100.22V")
-    with pytest.raises(verda.VerdaError, match="no available instance type"):
-        verda.choose_instance_type(TYPES, available, min_vcpus=16, max_price=1.0)
+    # the H100 is gone: the best GPU type no dearer than its 2.20/h with enough cores (the V100 has 6, the CPU box no GPU)
+    t, loc = verda.choose_instance_type(TYPES, {"FIN-01": {"1V100.6V", "1A100.22V", "CPU.32V.128G"}}, wanted="1H100.80S.30V")
+    assert (t["instance_type"], loc) == ("1A100.22V", "FIN-01")
+    with pytest.raises(verda.VerdaError, match="available on Verda right now"):
+        verda.choose_instance_type(TYPES, {"FIN-01": {"CPU.32V.128G"}}, wanted="1A100.22V")
 
 
 def test_choose_image_falls_back_to_plain_ubuntu_cuda():
@@ -225,3 +222,125 @@ def test_worker_route_repairs_a_slow_ready_worker_once(monkeypatch):
     with pytest.raises(HTTPException) as e:
         asyncio.run(routes._worker())
     assert "off" in e.value.detail and calls["ensure"] == 0
+
+
+def test_practice_run_sends_the_customers_scene_with_its_layout(monkeypatch, tmp_path):
+    """Default practice run: pick_place preset, the stored scene (saved layout included) uploaded as scene.json."""
+    import io
+    import tarfile
+
+    from kone_api.llm.generate import finish_brief, rule_brief
+    from kone_sim.scene import brief_to_scene
+
+    monkeypatch.setattr(store, "STORE_FILE", tmp_path / "store.json")
+    monkeypatch.setattr(training, "ASSETS_DIR", tmp_path / "run_assets")
+    monkeypatch.setattr(training, "PRESETS", sorted({*training.PRESETS, "pick_place"}))  # until the preset lands
+    calls = []
+
+    async def ensure():
+        return {"status": "ready"}
+
+    async def call(method, path, **kw):
+        calls.append((method, path, kw))
+        if path == "/runs":
+            return httpx.Response(200, json={"run_id": kw["json"]["run_id"], "status": "queued"})
+        return httpx.Response(200, json={"files": ["scene.json"]})
+
+    monkeypatch.setattr(workers, "ensure", ensure)
+    monkeypatch.setattr(workers, "call", call)
+    brief = finish_brief(rule_brief("We pack phone cases (15x8x2 cm) and small boxes (12x10x6 cm) into cartons."), "rule_parser")
+    scene = brief_to_scene(brief, scene_id="scene_trainpy")
+    store.scenes[scene["scene_id"]] = scene
+    run_id = None
+    try:
+        with TestClient(app) as client:
+            moved = client.post(f"/api/scene/{scene['scene_id']}/layout",
+                                json={"poses": {"carton_0": {"pos": [0.25, -0.2, 0.75], "quat": [1, 0, 0, 0]}}}).json()["scene"]
+            r = client.post("/api/training", json={"scene_id": scene["scene_id"], "total_timesteps": 5000})
+            assert r.status_code == 200, r.text
+            run = r.json()
+            run_id = run["run_id"]
+            assert run["preset"] == "pick_place_gpu" and run["scene_revision"] == moved["revision"] and "assets_dir" not in run
+            deadline = time.time() + 10
+            while training.trainings[run_id]["status"] == "starting":
+                assert time.time() < deadline
+                time.sleep(0.05)
+            assert training.trainings[run_id]["status"] == "queued"
+
+            assert client.post("/api/training", json={"scene_id": "scene_nope"}).status_code == 404
+            assert client.post("/api/training", json={}).status_code == 400
+            with pytest.raises(training.TrainingError, match="scene"):
+                training.start(preset="pick_place")
+
+        (m1, p1, kw1), (m2, p2, kw2) = calls
+        assert (m1, p1) == ("POST", f"/runs/{run_id}/assets") and kw1["headers"]["Content-Type"] == "application/gzip"
+        with tarfile.open(fileobj=io.BytesIO(kw1["content"]), mode="r:gz") as tar:
+            assert tar.getnames() == ["scene.json"]
+            sent = json.loads(tar.extractfile("scene.json").read())
+        assert sent == moved  # the saved layout, not the scene as first built
+        assert next(o for o in sent["objects"] if o["instance_id"] == "carton_0")["pose"]["pos"] == [0.25, -0.2, 0.75]
+        assert (m2, p2) == ("POST", "/runs")
+        assert kw2["json"]["preset"] == "pick_place_gpu"
+        assert kw2["json"]["config"]["env_kwargs"] == {"scene_file": "scene.json"}
+        assert kw2["json"]["config"]["total_timesteps"] == 5000 and "n_envs" not in kw2["json"]["config"]  # GPU runs size num_envs themselves
+    finally:
+        store.scenes.pop(scene["scene_id"], None)
+        if run_id:
+            training.trainings.pop(run_id, None)
+
+
+def test_arm_preset_still_needs_no_scene(monkeypatch, tmp_path):
+    monkeypatch.setattr(store, "STORE_FILE", tmp_path / "store.json")
+    monkeypatch.setattr(training, "_spawn_submit", lambda run_id: None)
+    rec = training.start(preset="arm", config_overrides={"total_timesteps": 2048})
+    try:
+        assert rec["assets_dir"] is None and "env_kwargs" not in rec["config"]
+    finally:
+        training.trainings.pop(rec["run_id"], None)
+
+
+PICK_PLACE_READY = (config.ROOT / "sim" / "kone_sim" / "envs" / "pick_place.py").is_file() and \
+    (config.ROOT / "sim" / "configs" / "pick_place.yaml").is_file()
+
+
+@pytest.mark.skipif(not PICK_PLACE_READY, reason="KonePickPlace-v0 / the pick_place preset are not in the repo yet")
+def test_pick_place_practice_run_in_the_customers_scene(local_worker):
+    """A real (tiny) pick-and-place run in a customer scene on the local worker: train, watch, score."""
+    from kone_api.llm.generate import finish_brief, rule_brief
+    from kone_sim.scene import brief_to_scene
+
+    brief = finish_brief(rule_brief("We pack phone cases (15x8x2 cm) and small boxes (12x10x6 cm) into cartons."), "rule_parser")
+    scene = brief_to_scene(brief, scene_id="scene_pickpy")
+    with TestClient(app) as client:
+        async def start():
+            return training.start(preset="pick_place", scene_id=scene["scene_id"], scene=scene, config_overrides={
+                "total_timesteps": 2048, "n_envs": 2, "vec_env": "dummy", "eval": {"freq": 1024, "episodes": 1},
+                "checkpoint_freq": 0, "ppo": {"n_steps": 256, "batch_size": 128, "n_epochs": 1}})
+
+        run_id = client.portal.call(start)["run_id"]
+        try:
+            deadline = time.time() + 300
+            while True:
+                run = client.get(f"/api/training/{run_id}").json()
+                if run["status"] in ("done", "failed") and (run["local_dir"] or run["status"] == "failed"):
+                    break
+                assert time.time() < deadline, run
+                time.sleep(1)
+            assert run["status"] == "done", run
+            assert run["env_id"] == "KonePickPlace-v0"
+            home = local_worker / "runs" / run_id
+            assert json.loads((home / "assets" / "scene.json").read_text()) == scene  # the copy carries its scene
+
+            with client.stream("GET", f"/api/training/{run_id}/play.mjpg") as r:
+                data = b""
+                for chunk in r.iter_bytes():
+                    data += chunk
+                    if data.count(b"\xff\xd9") >= 3:
+                        break
+            assert data.startswith(b"--frame") and data.count(b"--frame") >= 3
+
+            score = client.get(f"/api/training/{run_id}/evaluate", params={"episodes": 1}).json()
+            assert score["env_id"] == "KonePickPlace-v0" and score["episodes"] == 1
+            assert score["successes"] in (0, 1) and score["success_rate"] in (0.0, 1.0)  # the env reports is_success
+        finally:
+            training.trainings.pop(run_id, None)

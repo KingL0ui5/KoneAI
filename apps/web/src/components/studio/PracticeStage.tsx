@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { money, type TrainingAccess, type TrainingPart } from "@/lib/api";
+import { api, money, type TrainingAccess, type TrainingPart } from "@/lib/api";
 import { smooth, startTraining, TAGS, TENSORBOARD_URL, type ScalarPoint, type TrainingRun } from "@/lib/training";
 import { Button } from "./Panels";
 
@@ -78,6 +78,14 @@ export default function PracticeStage({ sceneId, revision, itemNames, autoStart,
   const result = access?.result;
   const eur = (cents: number) => money(cents, "EUR");
   const stopRef = useRef<((stopRun?: boolean) => void) | null>(null);
+  const [hardware, setHardware] = useState<string | null>(null); // "8x NVIDIA RTX PRO 6000 (96 GB) on Verda"
+  useEffect(() => {
+    let live = true;
+    api.trainingInfo().then((i) => live && setHardware(i.hardware?.label ?? null)).catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [run.status]); // asked again when a run starts or ends: the worker may have been created meanwhile
 
   const start = () => {
     stopRef.current?.();
@@ -116,6 +124,10 @@ export default function PracticeStage({ sceneId, revision, itemNames, autoStart,
               Layout version {revision}
               {itemNames.length > 0 && `: ${itemNames.join(", ")}`}
             </p>
+            <p className="mt-1 max-w-[560px] text-[12px] leading-relaxed text-neutral-500">
+              Practice runs teach your robot's brain to pick up your items and place them, in your own scene with the layout you saved.
+            </p>
+            {hardware && <p className="mt-1 font-mono text-[11px] text-neutral-400">Runs on {hardware}</p>}
           </div>
           <div className="flex items-center gap-2">
             <span className="label mr-2 flex items-center gap-1.5 text-[10px] text-neutral-500">
@@ -165,7 +177,7 @@ export default function PracticeStage({ sceneId, revision, itemNames, autoStart,
               </div>
               <h3 className="mt-3 text-[30px] leading-none tracking-tight tabular-nums">{access.compute.price ? eur(access.compute.price) : "Free"}</h3>
               <p className="mt-3 text-[12px] leading-relaxed text-white/70">
-                {access.compute.cache_hit ? "We already have practice runs for this arm, so there is no GPU time to pay for." : `Covers about ${access.compute.est_gpu_minutes} GPU minutes of practice runs.`}
+                {access.compute.cache_hit ? "We already have practice runs for this setup, so there is no GPU time to pay for." : `Covers about ${access.compute.est_gpu_minutes} GPU minutes of practice runs.`}
               </p>
             </div>
             <div className="p-4">

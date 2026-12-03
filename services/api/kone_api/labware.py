@@ -187,8 +187,7 @@ async def suggest(prompt: str, items: list[str], robots: list[str] | None = None
             queries = []
     low = text.lower()
     if robots and robot is None:
-        hit = next(((r, why) for words, r, why in ROBOT_RULES if r in robots and any(w in low for w in words)), None)
-        robot, reason = hit or (default_robot if default_robot in robots else robots[0], "a compact arm suits light labware on a small bench")
+        robot, reason = _rule_robot(low, robots, default_robot)
     if not queries:
         by = "rules"
         queries = list(dict.fromkeys(q for word, q in SUGGEST_RULES if word in low))
@@ -202,6 +201,63 @@ async def suggest(prompt: str, items: list[str], robots: list[str] | None = None
             assets.append({**hit, "query": q})
     return {"queries": queries, "assets": assets, "by": by, "robot": {"id": robot, "reason": reason} if robot else None,
             "search_provider": "Keenable" + ("" if keenable.keyed() else " (keyless public endpoint)")}
+
+
+PLAN_PIECES, PLAN_TIMEOUT_S = 6, 12.0
+PLAN_SYSTEM = """You set up a robot at a wet-lab bench. From the user's description of their method, list the pieces
+of labware that have to stand on the bench for it: what the description names and what the method implies (pipetting
+needs a tip box, reagents need a bottle, samples in tubes need a rack). Give each a short name in the user's words and
+the catalogue entry closest to it. Only labware; no instruments, reagents or robots."""
+PLAN_TOOL = {"name": "bench_plan", "description": "The labware this method needs on the bench, and the robot arm that suits it.",
+             "input_schema": {"type": "object", "required": ["pieces"], "properties": {
+                 "pieces": {"type": "array", "maxItems": PLAN_PIECES, "items": {"type": "object", "required": ["name", "key"], "properties": {
+                     "name": {"type": "string", "description": "short name, e.g. '96-well PCR plate'"},
+                     "key": {"type": "string", "enum": list(DEFAULTS)}}}},
+                 "robot": {"type": "string", "description": "id of the arm that suits this method best, from the list given"},
+                 "robot_reason": {"type": "string", "description": "one short sentence, in plain words, on why that arm"}}}}
+
+
+def plan_key(name: str) -> str:
+    """The catalogue entry (a ``DEFAULTS`` key) a labware name stands for."""
+    kind = classify(name)
+    return "rack_50ml" if kind == "tube_rack" and re.search(r"\b50 ?ml\b", name.lower()) else KIND_DEFAULT[kind]
+
+
+def _rule_robot(low: str, robots: list[str], default_robot: str | None) -> tuple[str, str]:
+    hit = next(((r, why) for words, r, why in ROBOT_RULES if r in robots and any(w in low for w in words)), None)
+    return hit or (default_robot if default_robot in robots else robots[0], "a compact arm suits light labware on a small bench")
+
+
+async def plan_bench(text: str, robots: list[str] | None = None, default_robot: str | None = None) -> dict:
+    """What stands on a new bench and which arm works at it, from the description of the method: up to six pieces
+    (``name`` and ``key``, a ``DEFAULTS`` key or a kind ``default_spec`` takes) and one of ``robots`` with a reason.
+    One Claude call with a short timeout, the keyword rules when no model is configured or the call fails. Nothing
+    is looked up on the web, so this is fast enough to run while the scene is built."""
+    text, robots = " ".join(text.split())[:4000], robots or []
+    low = text.lower()
+    pieces, by, robot, reason = [], "rules", None, ""
+    if anthropic.configured() and text:
+        try:
+            arms = "\n".join(f"- {r}: {ROBOT_NOTES.get(r, 'robot arm')}" for r in robots)
+            catalogue = "\n".join(f"- {k}: {d['name']} ({d['kind'].replace('_', ' ')})" for k, d in DEFAULTS.items())
+            system = PLAN_SYSTEM + f"\n\nCatalogue:\n{catalogue}" + (f"\n\nAlso choose the robot arm for this method from:\n{arms}" if robots else "")
+            out = await anthropic.tool_call(system, [{"role": "user", "content": text}], PLAN_TOOL, max_tokens=500, timeout=PLAN_TIMEOUT_S)
+            for piece in out.get("pieces", []):
+                name, key = " ".join(str(piece.get("name") or "").split())[:80], piece.get("key")
+                if name and (key in DEFAULTS or key in KIND_DEFAULT):
+                    pieces.append({"name": name, "key": key})
+            if pieces:
+                by = "claude"
+            if out.get("robot") in robots:
+                robot, reason = out["robot"], str(out.get("robot_reason") or "").strip()[:300]
+        except Exception:  # noqa: BLE001 - fall back to the rules below
+            pieces = []
+    if not pieces:
+        names = list(dict.fromkeys(q for word, q in SUGGEST_RULES if word in low))
+        pieces = [{"name": n, "key": plan_key(n)} for n in names]
+    if robots and not (robot and reason):
+        robot, reason = _rule_robot(low, robots, default_robot)
+    return {"pieces": pieces[:PLAN_PIECES], "robot": {"id": robot, "reason": reason} if robot else None, "by": by}
 
 
 def catalog() -> dict:

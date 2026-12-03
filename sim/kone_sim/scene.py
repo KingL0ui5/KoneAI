@@ -77,10 +77,16 @@ MENAGERIE = Path(__file__).resolve().parents[1] / "assets" / "menagerie"  # fill
 ARMS: dict[str, dict[str, Any]] = {
     "franka_emika_panda": {"xml": "panda.xml", "ee": ("body", "hand"), "tool": 0.105, "base": (-0.30, 0.0), "reach": (0.30, 0.72)},
     "universal_robots_ur5e": {"xml": "ur5e.xml", "ee": ("site", "attachment_site"), "tool": 0.03, "base": (-0.30, 0.0), "reach": (0.30, 0.75)},
-    # Gen3 loads and draws, but the controller does not complete the task with it yet (it runs into joint limits),
-    # so it is not offered: ``ready`` False keeps it out of supported_robots().
-    "kinova_gen3": {"xml": "gen3.xml", "ee": ("site", "pinch_site"), "tool": 0.0, "base": (-0.30, 0.0), "reach": (0.30, 0.75), "ready": False},
+    "kinova_gen3": {"xml": "gen3.xml", "ee": ("site", "pinch_site"), "tool": 0.0, "base": (-0.30, 0.0), "reach": (0.30, 0.75)},
     "ufactory_lite6": {"xml": "lite6_gripper_wide.xml", "ee": ("site", "end_effector"), "tool": 0.0, "base": (-0.12, 0.0), "reach": (0.16, 0.40)},
+    "franka_fr3": {"xml": "fr3.xml", "ee": ("site", "attachment_site"), "tool": 0.03, "base": (-0.30, 0.0), "reach": (0.30, 0.72)},
+    "ufactory_xarm7": {"xml": "xarm7.xml", "ee": ("site", "link_tcp"), "tool": 0.0, "base": (-0.30, 0.0), "reach": (0.30, 0.62)},
+    "kuka_iiwa_14": {"xml": "iiwa14.xml", "ee": ("site", "attachment_site"), "tool": 0.03, "base": (-0.30, 0.0), "reach": (0.40, 0.78)},
+    "universal_robots_ur10e": {"xml": "ur10e.xml", "ee": ("site", "attachment_site"), "tool": 0.03, "base": (-0.25, 0.0), "reach": (0.35, 1.05)},
+    # Z1 is held back: its model has no frame whose z axis runs along the tool (the gripper points along link06's x), and
+    # with the axes relabelled it still held the tool straight down at only half of the reach points (none 20 cm up).
+    "unitree_z1": {"xml": "z1_gripper.xml", "ee": ("body", "link06"), "tool": 0.19, "base": (-0.12, 0.0), "reach": (0.18, 0.50), "ready": False},
+    "rethink_robotics_sawyer": {"xml": "sawyer.xml", "ee": ("site", "attachment_site"), "tool": 0.03, "base": (-0.25, 0.0), "reach": (0.35, 0.95)},
 }
 
 
@@ -133,6 +139,10 @@ def scene_model(scene: dict) -> mujoco.MjModel:
         child.delete(key)
     frame = spec.worldbody.add_frame(pos=arm_base(scene), quat=scene["robot"]["base_pose"]["quat"])
     spec.attach(child, prefix=f"{rn}/", frame=frame)
+    for b in spec.bodies:  # MuJoCo only skips parent-child contacts under a moving parent; a fixed base that overlaps its first link would brake it
+        if b.name.startswith(f"{rn}/") and b.parent.name == "world":
+            for c in b.bodies:
+                spec.add_exclude(bodyname1=b.name, bodyname2=c.name)
     for o in scene["objects"]:
         if o["asset_id"].startswith("item_"):
             eq = spec.add_equality()

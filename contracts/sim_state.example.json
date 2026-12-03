@@ -179,6 +179,9 @@
   "items_total": 3,
   "target": null,
   "held": null,
-  "manifest_revision": 1
+  "manifest_revision": 1,
+  "controller": "scripted_motion_planner_v1",
+  "policy_run_id": null,
+  "policy_note": "no practice run accepted yet"
  }
 }

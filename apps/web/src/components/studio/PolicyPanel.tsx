@@ -5,8 +5,9 @@ import { Button, Card } from "./Panels";
 const Note = ({ children }: { children: ReactNode }) => <p className="mt-2 text-[12px] leading-relaxed text-neutral-500">{children}</p>;
 
 /**
- * Live stage: the trained brain from the latest practice run of this scene, acting in simulation. It is rendered on
- * the GPU machine and streamed as MJPEG (an <img>), scored on fresh attempts, and kept or rejected by the customer.
+ * Live stage: the trained brain from the latest practice run of this scene (pick-and-place in the customer's own
+ * scene, with the saved layout), acting in simulation. It is rendered on the GPU machine and streamed as MJPEG (an
+ * <img>), scored on fresh attempts (successes come from the env's `is_success`), and kept or rejected by the customer.
  */
 export default function PolicyPanel({ sceneId, onError, onPractice }: { sceneId: string; onError: (message: string) => void; onPractice: () => void }) {
   const [run, setRun] = useState<TrainingRun | null>(null);
@@ -46,10 +47,10 @@ export default function PolicyPanel({ sceneId, onError, onPractice }: { sceneId:
   if (!run) {
     return (
       <Card tag="Your robot's brain" title="No trained brain yet">
-        <Note>Train one in Practice first; it appears here when the practice run has finished.</Note>
+        <Note>Start a practice run in Training first: your robot's brain learns to pick up your items and place them, in your own scene. It appears here once the practice run has its first result.</Note>
         <div className="mt-3">
           <Button quiet onClick={onPractice}>
-            Go to Practice
+            Go to Training
           </Button>
         </div>
       </Card>
@@ -63,9 +64,12 @@ export default function PolicyPanel({ sceneId, onError, onPractice }: { sceneId:
   return (
     <Card tag="Your robot's brain" title={run.decision ? (run.decision.accept ? "You kept this brain" : "You asked for another try") : "Is it good enough?"} aside={run.models.final ? "final brain" : "best so far"}>
       {playUrl ? (
-        <img src={playUrl} alt="The trained brain acting in simulation" className="mt-3 w-full rounded-[3px] bg-ink/[0.04]" />
+        <img src={playUrl} alt="Your robot's brain picking and placing in your scene" className="mt-3 w-full rounded-[3px] bg-ink/[0.04]" />
       ) : null}
-      <Note>Rendered on the GPU machine and streamed as video, so your computer does no simulation.</Note>
+      <Note>
+        Your robot's brain picking up and placing your items in your own scene{run.scene_revision ? ` (layout version ${run.scene_revision})` : ""}. Rendered on the GPU machine and streamed as video, so your
+        computer does no simulation.
+      </Note>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button quiet onClick={() => setPlayUrl(trainingUrls(run.run_id).play())}>
           Restart the video
@@ -76,7 +80,11 @@ export default function PolicyPanel({ sceneId, onError, onPractice }: { sceneId:
       </div>
       {score && (
         <div className="mt-3">
-          {score.success_rate !== null && <div className="text-[28px] leading-none tracking-tight">{Math.round(score.success_rate * 100)}% successful</div>}
+          {score.success_rate !== null && (
+            <div className="text-[28px] leading-none tracking-tight">
+              {score.successes ?? Math.round(score.success_rate * score.episodes)} of {score.episodes} placed
+            </div>
+          )}
           <div className="mt-1 text-[12px] text-neutral-500">
             average score {score.mean_return.toFixed(1)} ± {score.std_return.toFixed(1)} (closer to 0 is better)
           </div>

@@ -1,8 +1,8 @@
-import { useEffect, useImperativeHandle, useRef, forwardRef } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, forwardRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Pose, Scenery, Session } from "@/lib/api";
-import type { SimEvent, SimManifest, SimState, SimStatus } from "@/lib/sim";
+import { brainLabel, type SimBrain, type SimEvent, type SimManifest, type SimState, type SimStatus } from "@/lib/sim";
 
 /**
  * `layout` is where every loose object (items, carton, labware) currently is, in MuJoCo coordinates.
@@ -44,6 +44,7 @@ const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ s
     fly: { t: number; from: THREE.Vector3; to: THREE.Vector3 } | null;
   } | null>(null);
   const socket = useRef<WebSocket | null>(null);
+  const [brain, setBrain] = useState<SimBrain | null>(null); // who drives the arm, from the latest manifest
   const sessionId = useRef<string | null>(null);
   const callbacks = useRef({ onStatus, onManifest, onDisconnect, onDrag });
   callbacks.current = { onStatus, onManifest, onDisconnect, onDrag };
@@ -407,6 +408,7 @@ const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ s
           w.station.add(group);
           w.bodies.set(name, { group, pos: null, quat: new THREE.Quaternion() });
         }
+        setBrain(msg.mode === "live" ? msg : null);
         callbacks.current.onManifest(msg);
       } else if (msg.schema === "sim_state/v1") {
         for (const [name, pose] of Object.entries(msg.bodies)) {
@@ -429,11 +431,25 @@ const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ s
     };
     return () => {
       socket.current = null;
+      setBrain(null);
       ws.close();
     };
   }, [session]);
 
-  return <div ref={mount} className="h-full w-full" />;
+  const label = brain && brainLabel(brain);
+  return (
+    <div className="relative h-full w-full">
+      <div ref={mount} className="h-full w-full" />
+      {label && (
+        <span
+          className={`pointer-events-none absolute left-3 top-3 rounded-[3px] bg-white/90 px-2 py-1 font-mono text-[10px] shadow-[0_0_0_1px_var(--color-line)] ${brain?.controller === "learned_policy_v1" ? "text-accent" : "text-neutral-500"}`}
+          title={brain?.policy_note ?? undefined}
+        >
+          {label}
+        </span>
+      )}
+    </div>
+  );
 });
 
 export default LiveViewport;

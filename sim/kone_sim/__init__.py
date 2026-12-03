@@ -8,6 +8,7 @@ Importing this package registers the Gymnasium environments below:
     KoneArmReach-v0     4-DoF arm, reach a random target
     KoneLocomotion-v0   any MJCF with a "torso" root; pass xml_file=...
     KoneReach-v0        any arm MJCF with fingertip site + mocap target; pass xml_file=...
+    KonePickPlace-v0    pick an item and place it in the zone, on a customer's station scene; pass scene_file=...
 """
 
 import os
@@ -18,12 +19,13 @@ if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
 
 import gymnasium as gym  # noqa: E402
 
-from kone_sim.envs import LocomotionEnv, ReachEnv  # noqa: E402
+from kone_sim.envs import LocomotionEnv, PickPlaceEnv, ReachEnv  # noqa: E402
 
-__all__ = ["LocomotionEnv", "ReachEnv", "ENV_IDS"]
+__all__ = ["LocomotionEnv", "PickPlaceEnv", "ReachEnv", "ENV_IDS"]
 
 _LOCOMOTION = "kone_sim.envs.locomotion:LocomotionEnv"
 _REACH = "kone_sim.envs.reach:ReachEnv"
+_PICK_PLACE = "kone_sim.envs.pick_place:PickPlaceEnv"
 
 _REGISTRY: dict[str, dict] = {
     "KoneHopper-v0": dict(
@@ -47,6 +49,8 @@ _REGISTRY: dict[str, dict] = {
     "KoneArmReach-v0": dict(entry_point=_REACH, max_episode_steps=200, kwargs=dict(xml_file="arm.xml")),
     "KoneLocomotion-v0": dict(entry_point=_LOCOMOTION, max_episode_steps=1000),
     "KoneReach-v0": dict(entry_point=_REACH, max_episode_steps=200),
+    # No TimeLimit wrapper: the env truncates itself at its max_steps kwarg.
+    "KonePickPlace-v0": dict(entry_point=_PICK_PLACE),
 }
 
 ENV_IDS = tuple(_REGISTRY)

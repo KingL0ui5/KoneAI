@@ -35,7 +35,7 @@ export type TrainingRun = {
 /** Charts shown on the Practice screen. The first two are the headline numbers. */
 export const TAGS: { tag: string; title: string; hint: string; better: "up" | "down" | "none" }[] = [
   { tag: "rollout/ep_rew_mean", title: "Mean episode reward", hint: "Average score per attempt", better: "up" },
-  { tag: "eval/success_rate", title: "Success rate", hint: "Share of test attempts that reach the target", better: "up" },
+  { tag: "eval/success_rate", title: "Success rate", hint: "Share of test attempts that place the item", better: "up" },
   { tag: "rollout/ep_len_mean", title: "Episode length", hint: "Simulation steps per attempt", better: "down" },
   { tag: "eval/mean_reward", title: "Evaluation reward", hint: "Score with exploration switched off", better: "up" },
   { tag: "train/value_loss", title: "Value loss", hint: "Error of the reward prediction", better: "down" },
@@ -49,7 +49,8 @@ const POLL_MS = 5000;
 const ACTIVE = new Set(["starting", "queued", "running"]);
 
 /**
- * Starts a practice run for a scene on the GPU worker (or follows the one already running for it) and reports
+ * Starts a practice run for a scene on the GPU worker, or follows the one already running for it. The run practises
+ * pick-and-place in the customer's own scene with the saved layout (the backend's default preset, "pick_place_gpu"). Reports
  * progress every 5 s from the backend: run status (`/api/training/<run>`) and the curves the trainer logged
  * (`/api/training/<run>/scalars`). Returns a function that stops the updates; with `true` it also stops the run on
  * the worker (it keeps what it learned). Leaving the page only stops the updates: the run goes on.
@@ -103,7 +104,7 @@ export function startTraining(sceneId: string, onUpdate: (run: TrainingRun) => v
     try {
       const runs = await api.trainings(sceneId);
       const active = runs.find((r) => ACTIVE.has(r.status));
-      const rec = active ?? (await api.startTraining(sceneId, "arm"));
+      const rec = active ?? (await api.startTraining(sceneId));
       if (stopped) {
         if (!active) await api.stopTraining(rec.run_id).catch(() => undefined);
         return;
