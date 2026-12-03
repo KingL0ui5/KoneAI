@@ -239,35 +239,6 @@ export default function RunStage({ protocol, onNext }: { protocol: Protocol; onN
           This is the pipetting plan on a flat bench: a pipetting head with a scripted controller, liquid tracked as numbers. The physical simulation is the next step: a robot arm in 3D, which you then train.
         </p>
 
-        <div className="mt-5 rounded-[6px] border border-line bg-white p-4">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <div>
-              <span className="label text-[9px] text-neutral-400">Trained robot arm · learned policy</span>
-              <h3 className="mt-0.5 text-[17px] text-ink">The studio arm runs the transfers: tube → well, again and again</h3>
-            </div>
-            <span className="rounded-full bg-mint px-2.5 py-0.5 font-mono text-[11px] text-ink">learned, not scripted</span>
-          </div>
-          <video src="/videos/protocol_policy.mp4" autoPlay loop muted playsInline controls className="mt-3 w-full rounded-[4px] bg-ink" />
-          <dl className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4">
-            {[
-              ["Protocols completed", "100%", "13,346 test runs"],
-              ["Well opening", "±2.2 mm", "tip held still 3 steps"],
-              ["Practice", "85M steps", "~5 min, one GPU"],
-              ["Simulated copies", "8,192", "in parallel (MuJoCo Warp)"],
-            ].map(([k, v, s]) => (
-              <div key={k} className="rounded-[4px] bg-paper px-3 py-2">
-                <dt className="label text-[9px] text-neutral-400">{k}</dt>
-                <dd className="mt-0.5 font-mono text-[16px]">{v}</dd>
-                <dd className="text-[11px] text-neutral-400">{s}</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="mt-3 text-[12px] leading-relaxed text-neutral-500">
-            During practice the bench was never the same twice: the plate and tube rack placed and turned anywhere the arm can reach, the rack bumped
-            by up to 4 mm mid-run, the arm pushed, commands dropped or noisy, tip readings noisy. The policy sees exact labware positions from the
-            simulation; plate and tubes are positions only (no contact, no liquid), and the packing fixtures are hidden in this view.
-          </p>
-        </div>
       </section>
 
       <aside className="space-y-3 md:sticky md:top-16">
