@@ -20,6 +20,7 @@ function Thumb({ src, className }: { src: string; className: string }) {
  * `available` is the ids the simulation can run: the others are listed after them and cannot be chosen.
  * `busy` shows a spinner in the button and keeps the list closed.
  * `suggested` is the arm picked for the job: it is listed first, tagged, with the reason under its description.
+ * The button carries a "Suggested" tag while that arm is the selected one.
  */
 export default function RobotPicker({ value, onChange, available, busy = false, suggested }: { value: string; onChange: (robot: Robot) => void; available?: string[]; busy?: boolean; suggested?: { id: string; reason: string } | null }) {
   const [open, setOpen] = useState(false);
@@ -89,7 +90,10 @@ export default function RobotPicker({ value, onChange, available, busy = false, 
         <Thumb src={selected.image} className="h-7 w-7 rounded-[4px]" />
         <span className="flex flex-col justify-center">
           <span className="label text-[9px] leading-none text-ink/45">Robot</span>
-          <span className="mt-0.5 max-w-[160px] truncate text-[13px] leading-none">{selected.name}</span>
+          <span className="mt-0.5 flex items-center gap-1.5">
+            <span className="max-w-[160px] truncate text-[13px] leading-none">{selected.name}</span>
+            {suggested?.id === selected.id && <span className="label rounded-[3px] bg-mint/50 px-1 py-0.5 text-[8px] leading-none text-accent">Suggested</span>}
+          </span>
         </span>
         {busy ? (
           <span role="status" aria-label="Changing the robot" className="ml-1 h-3 w-3 shrink-0 animate-spin rounded-full border-[1.5px] border-ink/15 border-t-accent" />

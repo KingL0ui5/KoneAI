@@ -13,12 +13,13 @@ export type Item = {
 };
 export type Brief = { schema: string; floor_area_m2: number; aisles: number; shelf_rows_per_aisle: number; items: Item[]; assumptions: string[]; source: string };
 export type Scenery = { floor_size_m: [number, number]; aisles: number; shelf_rows_per_aisle: number };
-/** `robot.model` is the id of the selected arm; absent means the built-in one ("robotstudio_so101"). */
+/** `robot.model` is the id of the selected arm; absent means the built-in one ("robotstudio_so101").
+ *  `robot.suggested` is the arm the backend picked for the job when the scene was built. */
 export type Scene = {
   scene_id: string;
   revision: number;
   scenery: Scenery;
-  robot?: { model?: string };
+  robot?: { model?: string; suggested?: { id: string; reason: string } };
   objects?: { instance_id: string; asset_id: string; params?: { name?: string; source_url?: string | null; spec?: LabwareSpec } }[];
 };
 export type RobotCard = { params: { upper_arm_length: number; forearm_length: number }; reason: string; reach_m: number };
@@ -127,7 +128,7 @@ export const api = {
   config: () => call<Config>("/api/config"),
   brief: (prompt: string) => call<Brief>("/api/brief", { prompt }),
   briefChat: (brief: Brief, messages: ChatMessage[]) => call<{ reply: string; changed: boolean; brief: Brief }>("/api/brief/chat", { brief, messages }),
-  buildScene: (brief: Brief, scene_id: string) => call<SceneBundle>("/api/scene", { brief, scene_id }),
+  buildScene: (brief: Brief, scene_id: string, prompt?: string) => call<SceneBundle>("/api/scene", { brief, scene_id, prompt }),
   scene: (scene_id: string) => call<SceneBundle>(`/api/scene/${scene_id}`),
   saveLayout: (scene_id: string, poses: Record<string, Pose>) => call<SceneBundle>(`/api/scene/${scene_id}/layout`, { poses }),
   robots: () => call<{ robots: string[]; default: string }>("/api/robots"),

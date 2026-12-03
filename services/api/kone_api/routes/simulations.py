@@ -72,21 +72,36 @@ async def make_scene(body: dict):
     old = scenes.get(scene_id)
     # No packing task on the bench: the tote, the carton and the items to pack are left out.
     scene = bench_only(brief_to_scene(brief, scene_id=scene_id, revision=old["revision"] + 1 if old else 1))
-    # The bench starts with the apparatus the job names: labware already on it is kept across a rebuild; otherwise
-    # each item in the brief is stood on the bench at its kind's standard size (a web-sourced size can replace it).
+    # The bench starts with the apparatus the job needs: labware already on it is kept across a rebuild; otherwise
+    # the items in the brief and the pieces the described method implies are stood on the bench at their standard
+    # sizes (a web-sourced size can replace one). The arm for the job is decided in the same step.
     kept = [o for o in (old or {}).get("objects", []) if o["asset_id"] == "labware"]
+    suggested = (old or {}).get("robot", {}).get("suggested")
     if kept:
         scene["objects"] += copy.deepcopy(kept)
     else:
-        for item in brief["items"]:
-            if not item.get("accepted"):
-                continue
-            name = item["item_id"].replace("_", " ")
+        names = [i["item_id"].replace("_", " ") for i in brief["items"] if i.get("accepted")]
+        plan = await labware.plan_bench(" ".join([str(body.get("prompt") or ""), *names]), supported_robots(), default_robot())
+        suggested = suggested or plan["robot"]
+        own = [{"name": n, "key": labware.plan_key(n)} for n in names]
+        more = [p for p in plan["pieces"] if p["name"].lower() not in {n.lower() for n in names}]
+        fresh = [p for p in more if p["key"] not in {o["key"] for o in own}]
+        count: dict[str, int] = {}
+        for n, piece in enumerate(own + fresh + [p for p in more if p not in fresh]):  # kinds not on the bench yet go first
             try:
-                scene = add_labware(scene, labware.default_spec(labware.classify(name)), name=name)
+                spec = labware.default_spec(piece["key"])
+                if n >= len(own) and count.get(spec["id"], 0) >= 2:
+                    continue  # two of one kind are enough; the brief's own items are always placed
+                scene = add_labware(scene, spec, name=piece["name"])
+                count[spec["id"]] = count.get(spec["id"], 0) + 1
             except (ValueError, KeyError):
                 continue  # no room left, or a kind without a standard size
-    model = old["robot"].get("model") if old else default_robot()  # a rebuild keeps the arm the customer chose
+    if suggested:
+        scene["robot"]["suggested"] = {"id": suggested["id"], "reason": suggested["reason"]}
+    if old:
+        model = old["robot"].get("model")  # a rebuild keeps the arm the customer chose
+    else:
+        model = suggested["id"] if suggested and suggested["id"] in supported_robots() else default_robot()
     if model and model != DEFAULT_ROBOT:
         scene["robot"]["model"] = model
     scenes[scene_id], briefs[scene_id] = scene, brief

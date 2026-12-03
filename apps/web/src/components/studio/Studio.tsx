@@ -85,7 +85,7 @@ export default function Studio({ simId, initialStage = "environment", initialPro
           const read = await api.brief(text);
           setBrief(read);
           // Straight to the environment: no separate page to read and confirm first.
-          if (read.items.some((i) => i.accepted)) open(await api.buildScene(read, simId));
+          if (read.items.some((i) => i.accepted)) open(await api.buildScene(read, simId, text));
         } finally {
           setBusy(false);
         }
@@ -98,7 +98,7 @@ export default function Studio({ simId, initialStage = "environment", initialPro
       guard(async () => {
         setBusy(true);
         try {
-          open(await api.buildScene(from, simId));
+          open(await api.buildScene(from, simId, localStorage.getItem(`kone_prompt_${simId}`) ?? undefined));
         } finally {
           setBusy(false);
         }
@@ -172,7 +172,7 @@ export default function Studio({ simId, initialStage = "environment", initialPro
   // The suggested arm becomes the scene's arm once, unless the customer has already chosen one themselves.
   const sceneRobot = scene?.robot?.model;
   useEffect(() => {
-    if (!scene || !suggestedRobot || swapping || !robots.includes(suggestedRobot.id)) return;
+    if (!scene || scene.robot?.suggested || !suggestedRobot || swapping || !robots.includes(suggestedRobot.id)) return; // the backend already chose the arm
     if (localStorage.getItem(`kone_robot_chosen_${simId}`)) return;
     localStorage.setItem(`kone_robot_chosen_${simId}`, "suggested");
     if (suggestedRobot.id !== sceneRobot) void swapRobot({ id: suggestedRobot.id } as Robot);
@@ -461,7 +461,7 @@ export default function Studio({ simId, initialStage = "environment", initialPro
                 value={scene.robot?.model ?? DEFAULT_ROBOT_ID}
                 available={robots}
                 busy={swapping}
-                suggested={suggestedRobot}
+                suggested={scene.robot?.suggested ?? suggestedRobot}
                 onChange={(r) => {
                   localStorage.setItem(`kone_robot_chosen_${simId}`, "1"); // the customer's own choice is never overridden
                   swapRobot(r);
