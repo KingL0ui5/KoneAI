@@ -97,7 +97,15 @@ Node 24 is expected on PATH for `apps/web`.
 
 ## Protocol flow (`/protocol`)
 
-One page, `components/wetlab/ProtocolFlow.tsx`, client in `src/lib/wetlab.ts`. It is separate from the studio stages.
+One page built like the studio: `components/wetlab/ProtocolFlow.tsx` holds the state and the first screen (the
+landing page's prompt box), then one screen per stage with one forward button, reusing `Card` and `Button` from
+`studio/Panels.tsx`: `RunStage.tsx` (robot run on the left, protocol and live pipeline on the right),
+`HardwareStage.tsx` (one card per product) and `PackStage.tsx` (laid out like `SummaryStage`). Client in
+`src/lib/wetlab.ts`. It is separate from the studio stages.
+
+A dropped paper is read in the browser (`src/lib/paper.ts`): pdf.js is loaded from the jsDelivr CDN on first use, a long
+paper is cut to its first page plus the pages that talk most about the PCR set-up, and the text goes to
+`POST /api/protocol/read` as `text` with the file name as `title`. The file itself is never uploaded.
 
 1. Find: `POST /api/protocol/find`. Claude turns the request into up to three searches, Keenable runs them, code ranks
    the pages. A link or pasted protocol text skips the search.
@@ -110,7 +118,7 @@ One page, `components/wetlab/ProtocolFlow.tsx`, client in `src/lib/wetlab.ts`. I
 4. Robot demo: `POST /api/protocol/{id}/simulate` runs the plan's dilution series in `kone_sim/pipette_cell.py`
    (MuJoCo, built from simple shapes, scripted controller) and returns `pipetting_run/v1`: the head's path, where the
    tip end really was at every aspirate and dispense, and the concentration each standard ends up with. The page
-   (`components/wetlab/SimCard.tsx`) replays it from above. Inputs: a rack misplaced by some millimetres, a pipette's
+   (`components/wetlab/RunStage.tsx`) replays it from above and shows each transfer live in the pipeline panel. Inputs: a rack misplaced by some millimetres, a pipette's
    volume error and a robot's repeatability (the page offers only figures confirmed in the shortlist).
 5. Pack: `POST /api/protocol/{id}/quote` fingerprints (sha256) the protocol and shortlist exactly as shown. The
    fingerprint is in the Creem checkout metadata, the order id is the Creem `request_id`, and the paid download is only
@@ -128,6 +136,9 @@ not a measurement. The robot arm rule (repeatability within 1 mm) is our own mar
   still shows the packing station. MuJoCo simulates the head's motion only; liquid is bookkeeping, nothing collides, and
   volume errors are applied in the worst direction. The controller is scripted; no policy is trained on this cell yet.
   The head settles before it pipettes, so its speed does not change the result; a misplaced rack and volume error do.
+- The hardware cards show a drawing of the kind of device, not a photo of the product: Keenable returns page text
+  only, and we do not scrape makers' sites for images.
+- A scanned paper (no text layer) cannot be read, and a paper needs an internet connection the first time (pdf.js CDN).
 - The Protocol Pack has only been bought with the simulated payment; no Creem test or live checkout was made for it.
 - The protocol reader only understands qPCR set-ups, and the plan always lays out one 96-well plate with a standard curve.
 

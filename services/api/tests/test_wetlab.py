@@ -205,3 +205,13 @@ def test_the_dilution_series_runs_in_the_pipetting_cell(client, protocol):
     bad = client.post("/api/protocol/p_test/simulate", json={"labware_offset_mm": [3, 0], "systematic_pct": "nonsense"}).json()
     assert bad["metrics"]["missed"] > 0 and bad["params"]["systematic_pct"] == 0  # a rack 3 mm off is missed; bad input is ignored
     assert client.post("/api/protocol/p_none/simulate", json={}).status_code == 404
+
+
+def test_a_dropped_paper_keeps_its_file_name_as_the_source():
+    import asyncio
+
+    from kone_api.wetlab.protocol import read_source
+
+    source = asyncio.run(read_source(None, "Each 20 ul reaction contained 10 ul of master mix.", "Smith 2024 methods"))
+    assert source["kind"] == "uploaded_file" and source["title"] == "Smith 2024 methods" and source["url"] is None
+    assert asyncio.run(read_source(None, "Each 20 ul reaction contained 10 ul of master mix."))["kind"] == "pasted_text"

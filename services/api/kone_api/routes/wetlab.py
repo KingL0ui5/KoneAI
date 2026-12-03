@@ -42,13 +42,13 @@ async def find(body: dict):
 
 @router.post("/protocol/read")
 async def read(body: dict):
-    """A page (url) or pasted text -> checked ``protocol/v1`` with its ``run_plan/v1``."""
+    """A page (url), pasted text or the text of a dropped paper (text + title) -> checked ``protocol/v1`` with its ``run_plan/v1``."""
     _need_claude()
     url, text = str(body.get("url") or "").strip(), str(body.get("text") or "").strip()
     if not (sources.looks_like_url(url) or len(text) >= 40):
         raise HTTPException(422, "Give a web address, or paste the protocol text.")
     try:
-        protocol = await read_protocol(url=url or None, text=text or None)
+        protocol = await read_protocol(url=url or None, text=text or None, title=str(body.get("title") or "").strip()[:160] or None)
     except LookupError as e:
         raise HTTPException(422, str(e)) from e
     except (RuntimeError, httpx.HTTPError) as e:

@@ -17,6 +17,7 @@
 | ANSI/SLAS microplate standards 1-2004 and 4-2004 | https://slas.org/SLAS/assets/File/public/standards/ANSI_SLAS_1-2004_FootprintDimensions.pdf | published standard | 96-well plate footprint and well positions used by the pipetting plan |
 | Sigma-Aldrich qPCR Efficiency Determination Protocol | https://sigmaaldrich.com/US/en/technical-documents/protocol/genomics/qpcr/qpcr-efficiency-determination | cited, short quotes only | Source of the saved qPCR example in `contracts/protocol.example.json` |
 | Opentrons labware definitions | https://github.com/Opentrons/opentrons/tree/edge/shared-data/labware/definitions | Apache-2.0 | Well, tube and tip sizes behind the miss tolerances in `sim/kone_sim/pipette_cell.py` (numbers only, no files copied) |
+| PDF.js (pdfjs-dist 4.10.38, loaded from jsDelivr at run time) | https://github.com/mozilla/pdf.js | Apache-2.0 | Reads the text of a dropped paper in the browser (`apps/web/src/lib/paper.ts`) |
 | Creem API | https://docs.creem.io | service | Checkout and payment webhook, for the Robot Pack, credits and the Protocol Pack |
 
 ## Robot models and images

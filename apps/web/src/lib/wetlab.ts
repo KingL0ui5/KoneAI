@@ -77,7 +77,7 @@ export const CATEGORY_IDS = ["pipette", "liquid_handler", "qpcr_instrument", "ro
 
 export const wetlab = {
   find: (request: string) => call<Found>("/api/protocol/find", { request }),
-  read: (source: { url?: string; text?: string }) => call<Bundle>("/api/protocol/read", source),
+  read: (source: { url?: string; text?: string; title?: string }) => call<Bundle>("/api/protocol/read", source),
   demo: () => call<Bundle>("/api/protocol/demo"),
   get: (id: string) => call<Bundle>(`/api/protocol/${id}`),
   hardware: (id: string, category: string, refresh = false) => call<Category>(`/api/protocol/${id}/hardware`, { category, refresh }),
