@@ -4,7 +4,7 @@ import { draftTestCases, iteration, loadCases, saveCases, scenariosFromBrief, ty
 import { brainLabel, type SimBrain } from "@/lib/sim";
 import { Button } from "./Panels";
 
-type Live = SimBrain & { items_packed: number; items_total: number; phase: string };
+type Live = SimBrain & { items_packed: number; items_total: number; phase: string; protocol?: { reached: number } | null };
 type Props = { sceneId: string; brief: Brief | null; report: Report | null; live: Live | null; llm: string | null; onRetrain: () => void; onNext: () => void };
 
 /** Plain-English names for the validation suite's test ids (TESTS in sim/kone_sim/server.py, run by station.run_episode). */
@@ -131,7 +131,7 @@ export default function TestPanel({ sceneId, brief, report, live, onRetrain, onN
           </button>
         </div>
         <p className="mt-1 text-[15px] tracking-tight text-ink" aria-live="polite">
-          {live ? `${live.items_packed} of ${live.items_total} moved · ${words(live.phase)}` : "Connecting…"}
+          {live ? (live.protocol ? `Pipetting · ${live.protocol.reached} targets reached · ${words(live.phase)}` : `${live.items_packed} of ${live.items_total} moved · ${words(live.phase)}`) : "Connecting…"}
         </p>
         {!collapsed && live && brainLabel(live) && (
           <p className={`mt-1 font-mono text-[10px] ${live.controller === "learned_policy_v1" ? "text-accent" : "text-neutral-500"}`}>{brainLabel(live)}</p>

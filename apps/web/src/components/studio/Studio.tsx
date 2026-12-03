@@ -542,9 +542,11 @@ export default function Studio({ simId, initialStage = "environment", initialPro
         <div className="relative grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]">
           {window3d}
           <div className="pointer-events-none absolute left-1/2 top-3 w-full max-w-[420px] -translate-x-1/2 space-y-1.5 px-3">{alerts}</div>
+          {!live?.protocol && (
           <div className="absolute left-3 top-3 z-30 max-h-[calc(100%-24px)] w-[380px] space-y-3 overflow-y-auto">
             <PolicyPanel sceneId={simId} onError={setError} onPractice={() => go("practice")} />
           </div>
+          )}
           <TestPanel sceneId={simId} brief={brief} report={report} live={live} llm={config?.llm ?? null} onRetrain={() => {
               setAutoTrain(true);
               go("practice");
