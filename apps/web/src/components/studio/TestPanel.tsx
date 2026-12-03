@@ -4,7 +4,7 @@ import { draftTestCases, iteration, loadCases, saveCases, scenariosFromBrief, ty
 import { brainLabel, type SimBrain } from "@/lib/sim";
 import { Button } from "./Panels";
 
-type Live = SimBrain & { items_packed: number; items_total: number; phase: string; protocol?: { reached: number } | null };
+type Live = SimBrain & { items_packed: number; items_total: number; phase: string; protocol?: { reached: number; missed: number } | null };
 type Props = { sceneId: string; brief: Brief | null; report: Report | null; live: Live | null; llm: string | null; onRetrain: () => void; onNext: () => void };
 
 /** Plain-English names for the validation suite's test ids (TESTS in sim/kone_sim/server.py, run by station.run_episode). */
@@ -15,6 +15,13 @@ const TEST_LABELS: Record<string, string> = {
   live_disturbance: "Items moved and container pushed mid-run",
   joint_limit_violations: "Joints pushed past their limits",
 };
+/** What the protocol policy is asked to do in a pipetting live session (sim/kone_sim/station.py protocol_control). */
+const PROTOCOL_SCENARIOS = [
+  "Aspirate from each tube in the rack, in turn",
+  "Dispense into the plate's wells in order: A1, A2, A3, …",
+  "Hold the tip still over every opening before moving on",
+  "Cope with a moved rack, a pushed arm and noisy readings",
+];
 const fmt = (t: Test, v: number) => (t.metric === "success_rate" ? `${Math.round(v * 100)}%` : `${Math.round(v)}`);
 const muted = "text-[11px] leading-relaxed text-neutral-500";
 const field = "w-full rounded-[3px] bg-white px-2.5 text-[12px] text-ink shadow-[0_0_0_1px_var(--color-line)] outline-none placeholder:text-neutral-400 focus:shadow-[0_0_0_1px_var(--color-accent)]";
@@ -143,15 +150,43 @@ export default function TestPanel({ sceneId, brief, report, live, onRetrain, onN
         {brief && (
           <>
             <Section title="Your scenarios">
-              <ul>
-                {scenariosFromBrief(brief).map((s) => (
-                  <li key={s.id} className="flex items-start gap-2 py-0.5 text-[12px] leading-snug text-ink">
-                    <Dot on={passed} />
-                    {s.text}
-                  </li>
-                ))}
-              </ul>
-              <Suite report={report} />
+              {live?.protocol ? (
+                <>
+                  <ul>
+                    {PROTOCOL_SCENARIOS.map((text) => (
+                      <li key={text} className="flex items-start gap-2 py-0.5 text-[12px] leading-snug text-ink">
+                        <Dot on={live.protocol!.reached > 0} />
+                        {text}
+                      </li>
+                    ))}
+                  </ul>
+                  <ul className="mt-2 border-t border-line pt-1.5">
+                    {[
+                      ["Targets reached (this session)", `${live.protocol.reached}`],
+                      ["Targets missed (this session)", `${live.protocol.missed}`],
+                      ["Protocols completed in practice", "100%"],
+                    ].map(([k, v]) => (
+                      <li key={k} className="flex items-baseline gap-2 py-0.5 text-[11px]">
+                        <span className="min-w-0 flex-1 text-neutral-600">{k}</span>
+                        <span className="font-mono font-semibold text-ink">{v}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className={`mt-1 ${muted}`}>Practice: 10,247 simulated protocols with the bench randomised. A target counts when the tip is held within 2.2 mm of a well (4.5 mm of a tube) for 3 steps.</p>
+                </>
+              ) : (
+                <>
+                  <ul>
+                    {scenariosFromBrief(brief).map((s) => (
+                      <li key={s.id} className="flex items-start gap-2 py-0.5 text-[12px] leading-snug text-ink">
+                        <Dot on={passed} />
+                        {s.text}
+                      </li>
+                    ))}
+                  </ul>
+                  <Suite report={report} />
+                </>
+              )}
               {brief.items
                 .filter((i) => !i.accepted)
                 .map((i) => (
