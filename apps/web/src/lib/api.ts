@@ -14,7 +14,13 @@ export type Item = {
 export type Brief = { schema: string; floor_area_m2: number; aisles: number; shelf_rows_per_aisle: number; items: Item[]; assumptions: string[]; source: string };
 export type Scenery = { floor_size_m: [number, number]; aisles: number; shelf_rows_per_aisle: number };
 /** `robot.model` is the id of the selected arm; absent means the built-in one ("robotstudio_so101"). */
-export type Scene = { scene_id: string; revision: number; scenery: Scenery; robot?: { model?: string } };
+export type Scene = {
+  scene_id: string;
+  revision: number;
+  scenery: Scenery;
+  robot?: { model?: string };
+  objects?: { instance_id: string; asset_id: string; params?: { name?: string; source_url?: string | null; spec?: LabwareSpec } }[];
+};
 export type RobotCard = { params: { upper_arm_length: number; forearm_length: number }; reason: string; reach_m: number };
 export type SceneBundle = { scene: Scene; brief: Brief | null; robot_card: RobotCard };
 export type SessionMode = "edit" | "live";
@@ -80,6 +86,27 @@ export type TrainingInfo = { provider: "local" | "verda"; worker: GpuWorker | nu
 export type TrainingScalars = { run_id: string; series: Record<string, [number, number][]>; updated_at: number | string | null };
 export type Evaluation = { env_id: string; model: string; episodes: number; mean_return: number; std_return: number; mean_length: number; success_rate: number | null };
 export type ChatMessage = { role: "user" | "assistant"; content: string; changed?: boolean };
+export type LabwareSpec = {
+  schema: string;
+  id: string;
+  name: string;
+  kind: "well_plate" | "tube_rack" | "tube" | "tip_box" | "dish" | "beaker" | "bottle" | "box";
+  size_m: [number, number, number];
+  grid: { rows: number; cols: number; pitch_m: number; hole_diameter_m: number | null; depth_m: number | null } | null;
+  source: { url: string | null; title: string | null; retrieved_at: string | null; method: "structured" | "text" | "default" };
+  confidence: "read" | "partial" | "default";
+};
+export type LabwareAsset = {
+  id: string;
+  kind: "labware";
+  name: string;
+  note: string;
+  glyph: "arm" | "arm_long" | "gantry" | "mobile" | "plate" | "rack" | "dish" | "tips" | "beaker" | "bottle" | "box";
+  placeholder: true;
+  source_url: string | null;
+  spec: LabwareSpec;
+};
+export type LabwareSearch = { query: string; assets: LabwareAsset[]; search_provider: string; searched: string[]; error?: string };
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
   const res = await fetch(API_URL + path, body === undefined ? undefined : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -121,6 +148,11 @@ export const api = {
   decideTraining: (run_id: string, accept: boolean, note = "") => call<TrainingRun>(`/api/training/${run_id}/decision`, { accept, note }),
   trainingScalars: (run_id: string, since?: number) => call<TrainingScalars>(`/api/training/${run_id}/scalars${since !== undefined ? `?since=${since}` : ""}`),
   evaluateTraining: (run_id: string, episodes = 5) => call<Evaluation>(`/api/training/${run_id}/evaluate?episodes=${episodes}`),
+  labwareSearch: (q: string) => call<LabwareSearch>(`/api/labware/search?q=${encodeURIComponent(q)}`),
+  labwareSuggest: (prompt: string, items: string[]) => call<{ queries: string[]; assets: LabwareAsset[]; by: "claude" | "rules" }>("/api/labware/suggest", { prompt, items }),
+  labwareCatalog: () => call<{ assets: LabwareAsset[] }>("/api/labware/catalog"),
+  addLabware: (scene_id: string, body: { spec: LabwareSpec; name?: string; source_url?: string | null; pos?: [number, number] }) => call<SceneBundle>(`/api/scene/${scene_id}/labware`, body),
+  removeLabware: (scene_id: string, instance_id: string) => call<SceneBundle>(`/api/scene/${scene_id}/labware/${encodeURIComponent(instance_id)}/remove`, {}),
 };
 
 /** Graphs and the live view of a practice run are served (proxied from the GPU machine) by the backend. */

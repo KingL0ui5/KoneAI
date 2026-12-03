@@ -1,10 +1,20 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { LABWARE, ROBOTS, searchAssets, suggestAssets, type Asset } from "@/lib/assets";
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { LABWARE, catalogAssets, dims, searchAssets, suggestLabware, type Asset } from "@/lib/assets";
 
 type Placed = { key: number; asset: Asset; x: number; y: number };
 /** Active drag: a new tile (no key) or an existing token (key), with the grab offset from its centre. */
 type Drag = { asset: Asset; key?: number; dx: number; dy: number; x: number; y: number };
 type Down = (e: ReactPointerEvent, asset: Asset, key?: number) => void;
+type Bench = { instance_id: string; name: string; source_url: string | null };
+type Props = {
+  suggestFor: string[];
+  /** The user's first description of the job; suggestions are drawn from the method it describes. */
+  prompt?: string;
+  /** Adds a piece with a size to the simulation: at the screen point it was dropped on, or anywhere free (null). */
+  onImport?: (asset: Asset, at: { clientX: number; clientY: number } | null) => Promise<void> | void;
+  imported?: Bench[];
+  onRemove?: (instance_id: string) => void;
+};
 
 const surface = "rounded-[6px] bg-white/95 backdrop-blur shadow-[0_0_0_1px_rgb(12_33_38/0.08)]";
 const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
@@ -89,17 +99,32 @@ const Glyph = ({ glyph, className = "h-14 w-full" }: { glyph: Asset["glyph"]; cl
   </svg>
 );
 
-const Tile = ({ asset, tag, onDown }: { asset: Asset; tag?: string; onDown?: Down }) => (
+const Tile = ({ asset, tag, onDown, onAdd, busy }: { asset: Asset; tag?: string; onDown?: Down; onAdd?: (asset: Asset) => void; busy?: boolean }) => (
   <div
     title={asset.note}
+    aria-busy={busy || undefined}
     onPointerDown={onDown && ((e) => onDown(e, asset))}
-    className="relative cursor-grab touch-none select-none rounded-[3px] bg-white p-1 shadow-[0_0_0_1px_rgb(12_33_38/0.08)] hover:shadow-[0_0_0_1px_#0c9c8c] active:cursor-grabbing"
+    className="group relative cursor-grab touch-none select-none rounded-[3px] bg-white p-1 shadow-[0_0_0_1px_rgb(12_33_38/0.08)] hover:shadow-[0_0_0_1px_#0c9c8c] active:cursor-grabbing"
   >
     <Glyph glyph={asset.glyph} />
     {tag && <span className="label absolute left-2 top-2 rounded-[2px] bg-accent px-1 text-[8px] text-white">{tag}</span>}
+    {busy && <span className="label absolute inset-x-1 top-1 grid h-14 place-items-center rounded-[3px] bg-white/80 text-[9px] text-accent">adding…</span>}
+    {onAdd && asset.spec && !busy && (
+      <button
+        aria-label={`Add ${asset.name} to the bench`}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={() => onAdd(asset)}
+        className="absolute right-2 top-2 grid h-5 w-5 cursor-pointer place-items-center rounded-[3px] bg-ink text-[13px] leading-none text-white opacity-0 hover:bg-accent focus-visible:opacity-100 group-hover:opacity-100"
+      >
+        +
+      </button>
+    )}
     <p className="mt-1 truncate px-0.5 text-[12px] leading-tight">{asset.name}</p>
+    {asset.spec && <p className="label truncate px-0.5 text-[8px] normal-case text-ink/50">{dims(asset)}</p>}
   </div>
 );
+
+const SIZE_TAG = { read: "size from web", partial: "size from web", default: "standard size" } as const;
 
 const Token = ({ token, onDown, onRemove }: { token: Placed; onDown: Down; onRemove: () => void }) => (
   <div
@@ -110,7 +135,14 @@ const Token = ({ token, onDown, onRemove }: { token: Placed; onDown: Down; onRem
     <Glyph glyph={token.asset.glyph} className="h-11 w-[66px] shrink-0" />
     <div className="min-w-0">
       <p className="max-w-[120px] truncate text-[12px] leading-tight">{token.asset.name}</p>
-      <p className="label text-[8px] text-accent">placeholder</p>
+      {token.asset.spec && <p className="label text-[8px] normal-case text-ink/50">{dims(token.asset)}</p>}
+      <p className="label text-[8px] text-accent">
+        {token.asset.source_url ? (
+          <a href={token.asset.source_url} target="_blank" rel="noreferrer" onPointerDown={(e) => e.stopPropagation()} className="cursor-pointer underline underline-offset-2 hover:text-ink">
+            {token.asset.spec ? SIZE_TAG[token.asset.spec.confidence] : "placeholder"}
+          </a>
+        ) : token.asset.spec ? SIZE_TAG[token.asset.spec.confidence] : "placeholder"}
+      </p>
     </div>
     <button
       aria-label={`Remove ${token.asset.name}`}
@@ -123,19 +155,19 @@ const Token = ({ token, onDown, onRemove }: { token: Placed; onDown: Down; onRem
   </div>
 );
 
-const Section = ({ title, aside, assets, firstTag, onDown }: { title: string; aside?: string; assets: Asset[]; firstTag?: string; onDown: Down }) => (
+const Section = ({ title, aside, assets, firstTag, onDown, onAdd, busyId }: { title: string; aside?: string; assets: Asset[]; firstTag?: string; onDown: Down; onAdd?: (asset: Asset) => void; busyId?: string | null }) => (
   <section className="mt-4">
     <div className="flex items-baseline justify-between">
       <h3 className="label text-[10px] text-ink/70">{title}</h3>
       {aside && <span className="label text-[9px] text-accent">{aside}</span>}
     </div>
     <div className="mt-1.5 grid grid-cols-2 gap-1.5">
-      {assets.map((a, i) => <Tile key={a.id} asset={a} tag={i === 0 ? firstTag : undefined} onDown={onDown} />)}
+      {assets.map((a, i) => <Tile key={a.id} asset={a} tag={i === 0 ? firstTag : undefined} onDown={onDown} onAdd={onAdd} busy={!!a.spec && a.id === busyId} />)}
     </div>
   </section>
 );
 
-export default function AssetMenu({ suggestFor }: { suggestFor: string[] }) {
+export default function AssetMenu({ suggestFor, prompt = "", onImport, imported = [], onRemove }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const nextKey = useRef(1);
@@ -145,9 +177,28 @@ export default function AssetMenu({ suggestFor }: { suggestFor: string[] }) {
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [results, setResults] = useState<Asset[] | null>(null);
+  const [searchFailed, setSearchFailed] = useState(false);
+  const [labware, setLabware] = useState<Asset[]>(LABWARE);
   const [tokens, setTokens] = useState<Placed[]>([]);
   const [drag, setDrag] = useState<Drag | null>(null);
-  const suggested = useMemo(() => suggestAssets(suggestFor), [suggestFor.join("|")]);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [failure, setFailure] = useState("");
+  const importing = useRef(false);
+  const importRef = useRef(onImport);
+  importRef.current = onImport;
+  const [suggested, setSuggested] = useState<Asset[] | null>(null); // null while Keenable is being asked
+  const suggestKey = `${prompt}|${suggestFor.join("|")}`;
+  useEffect(() => {
+    let alive = true;
+    setSuggested(null);
+    suggestLabware(prompt, suggestFor)
+      .then((assets) => alive && setSuggested(assets))
+      .catch(() => alive && setSuggested([]));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [suggestKey]);
   const dragging = drag !== null;
 
   /** Pointer position relative to the root, less the grab offset; clamped so a token stays inside the container. */
@@ -158,13 +209,40 @@ export default function AssetMenu({ suggestFor }: { suggestFor: string[] }) {
     return bound ? { x: clamp(x, 80, r.width - 80), y: clamp(y, 30, r.height - 30) } : { x, y };
   };
 
+  /** Adds the piece to the simulation; one at a time. A failure is shown at the top of the panel. */
+  const add = async (asset: Asset, at: { clientX: number; clientY: number } | null) => {
+    const run = importRef.current;
+    if (!run || importing.current) return;
+    importing.current = true;
+    setFailure("");
+    setBusyId(asset.id);
+    try {
+      await run(asset, at);
+    } catch (e) {
+      setFailure(e instanceof Error ? e.message : String(e));
+      setOpen(true);
+    } finally {
+      importing.current = false;
+      setBusyId(null);
+    }
+  };
+
   const onDown: Down = (e, asset, key) => {
     if (e.button !== 0) return;
     e.preventDefault();
+    setFailure("");
     const token = tokens.find((t) => t.key === key);
     const at = locate(e, { dx: 0, dy: 0 }, false);
     setDrag((live.current = { asset, key, dx: token ? at.x - token.x : 0, dy: token ? at.y - token.y : 0, x: at.x, y: at.y }));
   };
+
+  useEffect(() => {
+    let alive = true;
+    catalogAssets().then((assets) => alive && setLabware(assets));
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!dragging) return;
@@ -182,6 +260,11 @@ export default function AssetMenu({ suggestFor }: { suggestFor: string[] }) {
       const within = (b: DOMRect) => e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom;
       // New tile: place it unless released over the panel or outside the container.
       if (d && d.key === undefined && e.type === "pointerup" && within(r) && !(p && within(p))) {
+        // A piece with a size goes into the simulation, at the point of the table it was released over.
+        if (d.asset.spec && importRef.current) {
+          setDrag((live.current = null));
+          return void add(d.asset, { clientX: e.clientX, clientY: e.clientY });
+        }
         const placed = { key: nextKey.current++, asset: d.asset, ...locate(e, d, true) };
         setTokens((ts) => [...ts, placed]);
       }
@@ -200,11 +283,13 @@ export default function AssetMenu({ suggestFor }: { suggestFor: string[] }) {
   const search = async (e: FormEvent) => {
     e.preventDefault();
     if (!query.trim()) return;
+    setFailure("");
     const run = ++searchRun.current;
     setSearching(true);
-    const found = await searchAssets(query).catch(() => []);
+    const found = await searchAssets(query).catch(() => null);
     if (run !== searchRun.current) return;
-    setResults(found);
+    setResults(found ?? []);
+    setSearchFailed(found === null);
     setSearching(false);
   };
 
@@ -231,7 +316,37 @@ export default function AssetMenu({ suggestFor }: { suggestFor: string[] }) {
               ×
             </button>
           </header>
+          {failure && <p role="alert" className="border-b border-line bg-accent/10 px-3 py-1.5 text-[11px] leading-snug text-accent">{failure}</p>}
           <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 pt-2.5">
+            {imported.length > 0 && (
+              <section className="mb-3">
+                <h3 className="label text-[10px] text-ink/70">On the bench</h3>
+                <ul className="mt-1.5 space-y-1">
+                  {imported.map((piece) => (
+                    <li key={piece.instance_id} className="flex items-center gap-2 rounded-[3px] bg-ice px-2 py-1">
+                      <span className="min-w-0 flex-1 truncate text-[12px] leading-tight">{piece.name}</span>
+                      {piece.source_url && (
+                        <a href={piece.source_url} target="_blank" rel="noreferrer" className="label text-[8px] text-accent underline underline-offset-2 hover:text-ink">
+                          source
+                        </a>
+                      )}
+                      {onRemove && (
+                        <button
+                          aria-label={`Remove ${piece.name} from the bench`}
+                          onClick={() => {
+                            setFailure("");
+                            onRemove(piece.instance_id);
+                          }}
+                          className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-ink text-[11px] leading-none text-white hover:bg-accent"
+                        >
+                          ×
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
             <form onSubmit={search}>
               <input
                 value={query}
@@ -242,12 +357,15 @@ export default function AssetMenu({ suggestFor }: { suggestFor: string[] }) {
               />
             </form>
             <p aria-live="polite" className="label mt-1 h-3 text-[9px] text-ink/50">{searching ? "searching…" : ""}</p>
-            {results && (results.length ? <Section title="Search results" aside="Placeholder" assets={results} onDown={onDown} /> : <p className="mt-3 text-[12px] text-ink/50">No results.</p>)}
-            <Section title="Suggested for your job" aside="AI-suggested" assets={suggested} onDown={onDown} />
-            <Section title="Robots" assets={ROBOTS} firstTag="in scene" onDown={onDown} />
-            <Section title="Labware" assets={LABWARE} onDown={onDown} />
+            {results && (results.length ? <Section title="Search results" aside={results.every((a) => a.spec?.confidence === "default") ? "standard size" : "read by Keenable"} assets={results} onDown={onDown} onAdd={onImport && ((a) => void add(a, null))} busyId={busyId} /> : <p className="mt-3 text-[12px] text-ink/50">{searchFailed ? "Search is unavailable right now." : "No results."}</p>)}
+            {suggested === null ? (
+              <p className="label mt-4 text-[9px] text-ink/50">Finding labware for your method with Keenable…</p>
+            ) : (
+              suggested.length > 0 && <Section title="Suggested for your method" aside="found by Keenable" assets={suggested} onDown={onDown} onAdd={onImport && ((a) => void add(a, null))} busyId={busyId} />
+            )}
+            <Section title="Labware" assets={labware} onDown={onDown} onAdd={onImport && ((a) => void add(a, null))} busyId={busyId} />
           </div>
-          <p className="label border-t border-line px-3 py-2 text-[9px] leading-relaxed text-ink/50">Placeholders. These are not in the simulation yet.</p>
+          <p className="label border-t border-line px-3 py-2 text-[9px] leading-relaxed text-ink/50">Every piece is added to the simulation at the size shown, with a link to the page it came from.</p>
         </aside>
       )}
 
