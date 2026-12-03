@@ -356,12 +356,12 @@ export default function AssetMenu({ suggestFor, prompt = "", onImport, imported 
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                aria-label="Search labware with Keenable"
-                placeholder="Search labware with Keenable"
+                aria-label="Search labware"
+                placeholder="Search labware"
                 className="h-8 w-full rounded-[3px] border border-line bg-white px-2 text-[12px] outline-none placeholder:text-ink/40 focus:border-accent"
               />
             </form>
-            <p aria-live="polite" className="label mt-1 h-3 text-[9px] text-ink/50">{searching ? "searching…" : ""}</p>
+            <p aria-live="polite" className="label mt-1.5 h-3 text-[9px] text-accent">{searching ? "searching…" : "Search powered by Keenable"}</p>
             {results && (results.length ? <Section title="Search results" aside={results.every((a) => a.spec?.confidence === "default") ? "standard size" : "read by Keenable"} assets={results} onDown={onDown} onAdd={onImport && ((a) => void add(a, null))} busyId={busyId} /> : <p className="mt-3 text-[12px] text-ink/50">{searchFailed ? "Search is unavailable right now." : "No results."}</p>)}
             <Section title="Labware" assets={labware} onDown={onDown} onAdd={onImport && ((a) => void add(a, null))} busyId={busyId} />
           </div>
