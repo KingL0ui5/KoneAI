@@ -121,9 +121,7 @@ export default function ProtocolFlow() {
     setStage("ask");
     window.history.replaceState(null, "", "/protocol");
   };
-  // Demo: open the prepared wet-lab bench (labware scene with a trained protocol policy) instead of building a new one.
-  const DEMO_SCENE = "56d52b5d";
-  const toStudio = () => bundle && (window.location.href = DEMO_SCENE ? `/studio/${DEMO_SCENE}` : studioUrl(bundle.protocol.protocol_id));
+  const toStudio = () => bundle && (window.location.href = studioUrl(bundle.protocol.protocol_id));
   const sp = standard?.protocol;
   const top = found?.results.slice(0, TOP) ?? [];
 
