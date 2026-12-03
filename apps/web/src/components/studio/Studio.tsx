@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { accountId, api, words, type Bom, type Brief, type ChatMessage, type Config, type Credits, type Job, type Quote, type Report, type Scene, type SceneBundle, type ServoSpec, type Session, type TrainingAccess, type TrainingPart } from "@/lib/api";
 import type { Asset } from "@/lib/assets";
-import { signedInEmail } from "@/lib/auth";
+import type { Suggestion } from "@/lib/assets";
 import type { SimManifest, SimStatus } from "@/lib/sim";
 import { STAGES, type Stage } from "@/lib/stages";
 import { DEFAULT_ROBOT_ID, type Robot } from "@/lib/robots";
@@ -14,15 +15,6 @@ import PracticeStage from "./PracticeStage";
 import RobotPicker from "./RobotPicker";
 import SummaryStage from "./SummaryStage";
 import TestPanel from "./TestPanel";
-
-const SITE_LINKS = [
-  ["Home", "/"],
-  ["Platform", "/#platform"],
-  ["Preview", "/#demo"],
-  ["Company", "/#company"],
-  ["Pricing", "/#pricing"],
-  ["Security", "/#security"],
-];
 
 type Live = SimStatus & { t: number };
 
@@ -39,6 +31,7 @@ export default function Studio({ simId, initialStage = "environment", initialPro
   const [session, setSession] = useState<Session | null>(null);
   const [live, setLive] = useState<Live | null>(null);
   const [connected, setConnected] = useState(false);
+  const [headerSlot] = useState(() => document.getElementById("header-status")); // the site header shows the stage and the sim status
   const [spawnable, setSpawnable] = useState<string[]>([]);
   const [carton, setCarton] = useState<string | null>(null);
   const [report, setReport] = useState<Report | null>(null);
@@ -52,6 +45,7 @@ export default function Studio({ simId, initialStage = "environment", initialPro
   const [busy, setBusy] = useState(false);
   const [robots, setRobots] = useState<string[]>([DEFAULT_ROBOT_ID]); // the arms the simulation can run
   const [swapping, setSwapping] = useState(false);
+  const [suggestedRobot, setSuggestedRobot] = useState<{ id: string; reason: string } | null>(null); // the arm picked for the job
   const [autoTrain, setAutoTrain] = useState(false); // the Environment's "Start training" button was pressed
   const [chatBusy, setChatBusy] = useState(false);
   const [error, setError] = useState("");
@@ -153,6 +147,37 @@ export default function Studio({ simId, initialStage = "environment", initialPro
         setSwapping(false);
       }
     });
+  /** The suggestion for the job arrived: its labware is put on the empty bench straight away, then
+   *  the suggested arm is offered. Pieces the bench has no room for are left in the menu. */
+  const placed = useRef(false); // the job's labware has been put on the bench during this page load
+  const applySuggestion = async (found: Suggestion) => {
+    const id = scene?.scene_id;
+    // Once per page load, and only onto an empty bench: a scene rebuilt from its prompt starts empty again.
+    if (id && !placed.current && !benchLabware.length) {
+      placed.current = true;
+      let last: SceneBundle | undefined;
+      for (const a of found.assets) {
+        if (!a.spec) continue;
+        try {
+          last = await api.addLabware(id, { spec: a.spec, name: a.name, source_url: a.source_url ?? null });
+        } catch {
+          break; // the bench is full or has no free spot left
+        }
+      }
+      if (last) open(last);
+    }
+    setSuggestedRobot(found.robot);
+  };
+
+  // The suggested arm becomes the scene's arm once, unless the customer has already chosen one themselves.
+  const sceneRobot = scene?.robot?.model;
+  useEffect(() => {
+    if (!scene || !suggestedRobot || swapping || !robots.includes(suggestedRobot.id)) return;
+    if (localStorage.getItem(`kone_robot_chosen_${simId}`)) return;
+    localStorage.setItem(`kone_robot_chosen_${simId}`, "suggested");
+    if (suggestedRobot.id !== sceneRobot) void swapRobot({ id: suggestedRobot.id } as Robot);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [suggestedRobot, robots, scene?.scene_id]);
   /** A change to the labware on the bench. What was dragged is saved first, so the new revision keeps the layout. */
   const changeLabware = async (change: (scene_id: string) => Promise<SceneBundle>) => {
     if (!scene) return;
@@ -406,54 +431,42 @@ export default function Studio({ simId, initialStage = "environment", initialPro
   );
 
   return (
-    <div className="flex h-screen flex-col">
-      <header className="flex h-12 shrink-0 items-center justify-between border-b border-black/10 px-4">
-        <div className="flex items-center gap-3">
-          <a href="/" className="flex items-center gap-2 text-sm font-semibold">
-            <img src="/favicon.svg" alt="" className="h-5 w-5" /> <span className="font-mono tracking-[0.06em]">KONE<span className="text-accent">·</span>AI</span>
-          </a>
-          <span className="text-neutral-300">/</span>
-          {simId.startsWith("p_") ? (
-            <a href={`/protocol?id=${simId}`} title="Back to the protocol and the robot run" className="font-mono text-xs text-neutral-500 hover:text-accent">
-              ← {simId}
-            </a>
-          ) : (
-            <span className="font-mono text-xs text-neutral-500">{simId}</span>
-          )}
-          <span className="label text-[10px] text-ink/45">{STAGES.find((x) => x.id === stage)!.label}</span>
-          <nav className="label ml-4 hidden items-center gap-4 text-[10px] text-ink/60 lg:flex">
-            {SITE_LINKS.map(([label, href]) => (
-              <a key={href} href={href} className="transition-colors hover:text-ink">
-                {label}
+    <div className="flex min-h-0 flex-1 flex-col">
+      {headerSlot &&
+        createPortal(
+          <>
+            {simId.startsWith("p_") && (
+              <a href={`/protocol?id=${simId}`} title="Back to the protocol and the robot run" className="transition-colors hover:text-accent">
+                ← Protocol
               </a>
-            ))}
-          </nav>
-        </div>
-        <div className="label flex items-center gap-4 text-[10px] text-neutral-500">
-          {live && mode && (
-            <span>
-              <span className={`mr-1.5 inline-block h-1.5 w-1.5 rounded-full ${connected ? "bg-emerald-500" : "bg-neutral-300"}`} />
-              {!connected ? "disconnected" : mode === "edit" ? "layout editor" : `live simulation · ${live.t.toFixed(1)} s`}
-            </span>
-          )}
-          {config && <span>{config.llm ? "Claude" : "rules"} · Keenable · Creem {config.creem_mode}</span>}
-          {signedInEmail() ? (
-            <span className="max-w-[200px] truncate normal-case">{signedInEmail()}</span>
-          ) : (
-            <a href="/login" className="transition-colors hover:text-ink">
-              Log in
-            </a>
-          )}
-        </div>
-      </header>
+            )}
+            <span className="text-ink/60">{STAGES.find((x) => x.id === stage)!.label}</span>
+            {live && mode && (
+              <span>
+                <span className={`mr-1.5 inline-block h-1.5 w-1.5 rounded-full ${connected ? "bg-emerald-500" : "bg-neutral-300"}`} />
+                {!connected ? "disconnected" : mode === "edit" ? "layout editor" : `live simulation · ${live.t.toFixed(1)} s`}
+              </span>
+            )}
+          </>,
+          headerSlot,
+        )}
 
       {stage === "environment" && (
         <div className="relative grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]">
           {window3d}
-          {scene && <AssetMenu suggestFor={itemNames} prompt={jobPrompt} onImport={importLabware} imported={benchLabware} onRemove={removeLabware} />}
+          {scene && <AssetMenu suggestFor={itemNames} prompt={jobPrompt} onSuggestion={applySuggestion} onImport={importLabware} imported={benchLabware} onRemove={removeLabware} />}
           {scene && (
             <div className="absolute left-3 top-[84px] z-30 max-w-[340px]">
-              <RobotPicker value={scene.robot?.model ?? DEFAULT_ROBOT_ID} available={robots} busy={swapping} onChange={swapRobot} />
+              <RobotPicker
+                value={scene.robot?.model ?? DEFAULT_ROBOT_ID}
+                available={robots}
+                busy={swapping}
+                suggested={suggestedRobot}
+                onChange={(r) => {
+                  localStorage.setItem(`kone_robot_chosen_${simId}`, "1"); // the customer's own choice is never overridden
+                  swapRobot(r);
+                }}
+              />
             </div>
           )}
           {brief && (
