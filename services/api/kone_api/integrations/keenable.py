@@ -3,6 +3,7 @@ its source URL and the time it was read."""
 
 from __future__ import annotations
 
+import asyncio
 import os
 from datetime import datetime, timezone
 from urllib.parse import urlparse
@@ -130,3 +131,39 @@ async def eur_rates() -> dict:
     page = (await read_structured([FX_URL], FX_SCHEMA))[0]
     rates = {k: v for k, v in (page.get("structured") or {}).items() if isinstance(v, (int, float)) and v > 0}
     return {"rates": {"EUR": 1.0, **rates}, "source_url": FX_URL, "retrieved_at": now(), "ok": bool(rates)}
+
+
+# --- wet-lab flow: plain web search and page text ------------------------------------------------------------------
+
+_slots = asyncio.Semaphore(5)  # Keenable asks clients to send at most five calls at once
+
+
+async def web_search(query: str, n: int = 8, snippet: int = 400, site: str | None = None) -> list[dict]:
+    """Search results as {"title", "url", "snippet", "published_at"}; ``site`` limits them to one domain."""
+    url, headers = _endpoint("search")
+    body: dict = {"query": query, "max_results": n, "snippet_max_length": snippet}
+    if site:
+        body["site"] = site
+    async with _slots, httpx.AsyncClient(timeout=25) as c:
+        r = await c.post(url, headers=headers, json=body)
+        r.raise_for_status()
+    return [x for x in r.json().get("results", []) if x.get("url") and urlparse(x["url"]).netloc not in NOT_SUPPLIERS]
+
+
+async def read_pages(urls: list[str], max_chars: int = 8000, max_age_hours: float | None = 168) -> dict[str, dict]:
+    """Pages as markdown text: {url: {"title", "text"}}, only for the pages that could be read."""
+    if not urls:
+        return {}
+    url, headers = _endpoint("fetch")
+    body: dict = {"urls": urls, "content": {"max_chars": max_chars}}
+    if max_age_hours is not None:
+        body["retrieval"] = {"max_age_hours": max_age_hours}
+    async with _slots, httpx.AsyncClient(timeout=90) as c:
+        r = await c.post(url, headers=headers, json=body)
+    if r.status_code >= 400:
+        return {}
+    out = {}
+    for asked, page in zip(urls, r.json().get("results", [])):
+        if page.get("content") and not page.get("error"):
+            out[asked] = {"title": page.get("title") or "", "text": page["content"]}
+    return out

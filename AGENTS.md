@@ -16,7 +16,10 @@ services/api/kone_api/  FastAPI backend, the only holder of keys
   integrations/          anthropic.py, keenable.py, creem.py (one module per outside service)
   bom.py sim_client.py   Keenable-sourced parts list + motor check; calls to the sim server
   jobs/                  pricing.py (the only place prices are set), orders.py (payment -> job), pack.py (zip)
-  routes/                brief, simulations, assets, billing, jobs
+  routes/                brief, simulations, assets, billing, jobs, wetlab
+  wetlab/                the protocol flow: sources.py (find a protocol: Claude writes the searches, Keenable runs them),
+                         protocol.py (Claude reads the page into protocol/v1), evidence.py (the quote check), plan.py
+                         (plate map and transfers, plain code), hardware.py (sourced shortlist), orders.py (Protocol Pack)
 sim/kone_sim/        scene.py (brief -> scene/v1 -> MJCF, the one scene compiler), station.py (live sim, scripted
                      controller, validation), server.py (WebSocket sim server), plus RL training templates
 contracts/           one example JSON per contract; scripts/make_contract_examples.py regenerates the offline ones
@@ -79,7 +82,34 @@ Node 24 is expected on PATH for `apps/web`.
 - Customer-facing copy: "your robot's brain", "practice runs", "test report"; never "safety certificate".
 - Add third-party code, models and services to `CREDITS.md` as you add them.
 
+## Protocol flow (`/protocol`)
+
+One page, `components/wetlab/ProtocolFlow.tsx`, client in `src/lib/wetlab.ts`. It is separate from the studio stages.
+
+1. Find: `POST /api/protocol/find`. Claude turns the request into up to three searches, Keenable runs them, code ranks
+   the pages. A link or pasted protocol text skips the search.
+2. Read: `POST /api/protocol/read`. Keenable reads the page as text, Claude records the qPCR set-up with a quote for
+   every number, and `evidence.py` keeps a number only if its quote is in the source and the number is readable in the
+   quote. Unconfirmed values are shown grey and never reach the plan; `plan.py` then states each default it used.
+3. Shortlist: `POST /api/protocol/{id}/hardware` per category (pipette, pipetting robot, qPCR machine, bench arm).
+   Keenable searches, Claude picks products named in the results and reads their specs with quotes, code checks each
+   quote on its page, and `hardware.fit` compares only confirmed numbers with what the plan needs. Cached for six hours.
+4. Pack: `POST /api/protocol/{id}/quote` fingerprints (sha256) the protocol and shortlist exactly as shown. The
+   fingerprint is in the Creem checkout metadata, the order id is the Creem `request_id`, and the paid download is only
+   built if the stored documents still match the fingerprint. Figures older than a day must be searched again first.
+
+`contracts/protocol.example.json` and `contracts/hardware_shortlist.example.json` are a real saved run (the page's
+"saved qPCR example"); `scripts/make_wetlab_example.py` regenerates them and calls Keenable and Claude.
+
+The "effect on your last standard" row is our own calculation from the maker's stated error (`plan.dilution_error`),
+not a measurement. The robot arm rule (repeatability within 1 mm) is our own margin.
+
 ## Known gaps (do not present these as done)
+
+- The protocol flow is not connected to the simulation: the studio still shows the packing station, and the run plan
+  (`plan["steps"]`, well positions in mm) is not executed by any robot model yet.
+- The Protocol Pack has only been bought with the simulated payment; no Creem test or live checkout was made for it.
+- The protocol reader only understands qPCR set-ups, and the plan always lays out one 96-well plate with a standard curve.
 
 - Training shows synthetic metrics only, and feedback and added test cases from the Test stage are only stored.
 - Items cannot be added or removed in the Environment stage, and the tote and robot base cannot be moved.

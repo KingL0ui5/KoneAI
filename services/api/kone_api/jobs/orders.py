@@ -46,7 +46,7 @@ def new_job(scene: dict, quote_id: str | None, account: str | None) -> dict:
 
 async def start_checkout(kind: str, ref: dict) -> dict:
     """Create a hosted Creem checkout and remember what it pays for."""
-    request_id = ref.get("job_id") or f"cred_{uuid.uuid4().hex[:8]}"
+    request_id = ref.get("job_id") or ref.get("order_id") or f"cred_{uuid.uuid4().hex[:8]}"
     data = await creem.create_checkout(await product_id(kind), request_id, f"{config.API_URL}/api/creem/return",
                                        {"kind": kind, **{k: v for k, v in ref.items() if v}})
     store["checkouts"][data["id"]] = {"kind": kind, **ref, "settled": False, "created_at": now()}
@@ -76,6 +76,10 @@ def settle(checkout_id: str, proof: str) -> dict | None:
             job = jobs.get(ck["job_id"])
             if job and job["status"] == "awaiting_payment":
                 start_job(job)
+        elif ck["kind"] == "protocol_pack":
+            from kone_api.wetlab import orders as protocol_orders  # late import: that module starts its checkouts here
+
+            protocol_orders.mark_paid(ck["order_id"], proof)
         else:
             store["credits"][ck["account"]] = store["credits"].get(ck["account"], 0) + creem.CATALOG[ck["kind"]]["credits"]
         save()

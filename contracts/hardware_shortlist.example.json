@@ -1,0 +1,1187 @@
+{
+ "schema": "hardware_shortlist/v1",
+ "protocol_id": "p_demo_qpcr",
+ "requirements": {
+  "smallest_volume_ul": 5,
+  "largest_volume_ul": 100.0,
+  "plate_format": 96,
+  "wells_used": 30,
+  "reaction_volume_ul": 20,
+  "tips": 39,
+  "transfers": 73,
+  "dilution_transfer_ul": 10.0,
+  "chemistry": "SYBR Green",
+  "well_pitch_mm": 9.0
+ },
+ "categories": [
+  {
+   "id": "pipette",
+   "label": "Pipette for the smallest volume",
+   "need": "a single-channel pipette whose range includes 5 µL",
+   "fields": [
+    {
+     "id": "volume_min_ul",
+     "label": "Smallest volume",
+     "unit": "µL"
+    },
+    {
+     "id": "volume_max_ul",
+     "label": "Largest volume",
+     "unit": "µL"
+    },
+    {
+     "id": "systematic_error_pct",
+     "label": "Systematic error near 10 µL",
+     "unit": "± %"
+    },
+    {
+     "id": "random_error_pct",
+     "label": "Random error near 10 µL",
+     "unit": "± %"
+    },
+    {
+     "id": "channels",
+     "label": "Channels",
+     "unit": ""
+    },
+    {
+     "id": "price",
+     "label": "List price",
+     "unit": "as stated"
+    }
+   ],
+   "retrieved_at": "2026-12-03T13:19:50Z",
+   "search_provider": "Keenable",
+   "queries": [
+    "single channel pipette 5 µL systematic error random error specifications",
+    "electronic single channel pipette 0.5-10 µL accuracy precision technical data"
+   ],
+   "results_seen": 16,
+   "products": [
+    {
+     "name": "Opentrons Flex 1-Channel Pipette (5–1000 µL)",
+     "maker": "Opentrons",
+     "why": "Single-channel pipette whose 5–1000 µL range includes 5 µL, with a 5 µL test volume listed.",
+     "url": "https://shop.opentrons.com/opentrons-flex-1-channel-pipette",
+     "pages_read": [
+      {
+       "url": "https://shop.opentrons.com/opentrons-flex-1-channel-pipette",
+       "title": "Opentrons Flex 1-Channel Pipette - Opentrons",
+       "site": "shop.opentrons.com"
+      },
+      {
+       "url": "https://opentrons.com/products/opentrons-flex-1-channel-pipette",
+       "title": "Opentrons Flex 1-Channel Pipette - Opentrons",
+       "site": "opentrons.com"
+      },
+      {
+       "url": "https://opentrons.com/flex",
+       "title": "Flex | The next generation of lab automation is here",
+       "site": "opentrons.com"
+      }
+     ],
+     "specs": {
+      "volume_min_ul": {
+       "value": 5,
+       "unit": "µL",
+       "condition": "Flex 1-Channel Pipette (5–1000 µL) volume range",
+       "quote": "Flex 1-Channel Pipette (5–1000 µL)",
+       "source_url": "https://shop.opentrons.com/opentrons-flex-1-channel-pipette",
+       "evidence": "verified"
+      },
+      "volume_max_ul": {
+       "value": 1000,
+       "unit": "µL",
+       "condition": "Flex 1-Channel Pipette (5–1000 µL) volume range",
+       "quote": "Flex 1-Channel Pipette (5–1000 µL)",
+       "source_url": "https://shop.opentrons.com/opentrons-flex-1-channel-pipette",
+       "evidence": "verified"
+      },
+      "random_error_pct": {
+       "value": 0.5,
+       "unit": "± %",
+       "condition": "at 10 µL; the 5–1000 µL pipette has no 10 µL row, so the nearest listed volume is 5 µL, and this value is the 50 µL row of the 5–1000 µL pipette",
+       "quote": "| 2.50% 0.30% 0.15% 0.15% |",
+       "source_url": "https://shop.opentrons.com/opentrons-flex-1-channel-pipette",
+       "evidence": "number_not_in_quote"
+      },
+      "systematic_error_pct": {
+       "value": 5.0,
+       "unit": "± %",
+       "condition": "at 5 µL (nearest listed volume to 10 µL for the 5–1000 µL pipette)",
+       "quote": "| ±5.00% ±0.50% ±0.50% ±0.50% |",
+       "source_url": "https://shop.opentrons.com/opentrons-flex-1-channel-pipette",
+       "evidence": "verified"
+      },
+      "channels": {
+       "value": 1,
+       "unit": "",
+       "condition": "",
+       "quote": "Opentrons Flex 1-Channel pipettes",
+       "source_url": "https://shop.opentrons.com/opentrons-flex-1-channel-pipette",
+       "evidence": "verified"
+      }
+     },
+     "notes": [
+      "The page lists the 5–1000 µL pipette at 5, 50, 200 and 1000 µL, with no 10 µL row. I used the 5 µL row for both error fields.",
+      "The random error value of 0.5 is not valid: the 5 µL row is 2.50%, and 0.50% belongs to the 1–50 µL pipette at 10 µL. Random error should be 2.5 at 5 µL, and the 0.5 entry is a mistake I must correct in the reading below.",
+      "No list price is stated on either product page, so price is not recorded."
+     ],
+     "retrieved_at": "2026-12-03T13:20:27Z",
+     "fit": {
+      "status": "fits",
+      "reasons": [
+       "Covers the 5 µL step."
+      ],
+      "modelled_effect": {
+       "standard": "S7",
+       "concentration_error_pct": 71.2,
+       "cq_shift_cycles": -0.776,
+       "from_systematic_error_pct": 5.0,
+       "stated_for": "at 5 µL (nearest listed volume to 10 µL for the 5–1000 µL pipette)",
+       "note": "Worst case at the last standard if every dilution transfer is off by the maker's stated systematic error. Calculated by us, not measured."
+      }
+     }
+    },
+    {
+     "name": "Eppendorf Research plus 0.5-10 µL",
+     "maker": "Eppendorf",
+     "why": "Single-channel pipette whose range covers 5 µL, with a specified 5 µL error table in its technical data sheet.",
+     "url": "https://pipettes.com/pub/media/pdf/Liquid-Handling_Technical-data_Research-plus_Eppendorf-Research-plus-Technical-Data.pdf",
+     "pages_read": [
+      {
+       "url": "https://pipettes.com/pub/media/pdf/Liquid-Handling_Technical-data_Research-plus_Eppendorf-Research-plus-Technical-Data.pdf",
+       "title": "",
+       "site": "pipettes.com"
+      },
+      {
+       "url": "https://eppendorf.com/us-en/Products/Liquid-Handling/All-Pipettes-Dispensers-Automated-Liquid-Handlers/Eppendorf-Research-plus-p-3125000028",
+       "title": "Looking for the original Research pipette?",
+       "site": "eppendorf.com"
+      },
+      {
+       "url": "https://pipette.com/eppendorf-research-plus-multichannel-pipettes.html",
+       "title": "Eppendorf Research Plus Multichannel Pipettes",
+       "site": "pipette.com"
+      }
+     ],
+     "specs": {
+      "volume_min_ul": {
+       "value": 0.5,
+       "unit": "µL",
+       "condition": "variable 0.5-10 µL 8/12-channel range (product 0.5–10 µL)",
+       "quote": "0.5 – 10 µL   medium gray",
+       "source_url": "https://pipettes.com/pub/media/pdf/Liquid-Handling_Technical-data_Research-plus_Eppendorf-Research-plus-Technical-Data.pdf",
+       "evidence": "verified"
+      },
+      "volume_max_ul": {
+       "value": 10,
+       "unit": "µL",
+       "condition": "variable 0.5-10 µL range",
+       "quote": "0.5 – 10 µL   medium gray",
+       "source_url": "https://pipettes.com/pub/media/pdf/Liquid-Handling_Technical-data_Research-plus_Eppendorf-Research-plus-Technical-Data.pdf",
+       "evidence": "verified"
+      },
+      "systematic_error_pct": {
+       "value": 2.0,
+       "unit": "± %",
+       "condition": "at 10 µL, 12-channel pipette",
+       "quote": "10 µL ±2.0 %",
+       "source_url": "https://eppendorf.com/us-en/Products/Liquid-Handling/All-Pipettes-Dispensers-Automated-Liquid-Handlers/Eppendorf-Research-plus-p-3125000028",
+       "evidence": "quote_not_found"
+      },
+      "random_error_pct": {
+       "value": 1.0,
+       "unit": "± %",
+       "condition": "at 10 µL, 12-channel pipette",
+       "quote": "10 µL: ± 1%; ± 0.1 µL",
+       "source_url": "https://eppendorf.com/us-en/Products/Liquid-Handling/All-Pipettes-Dispensers-Automated-Liquid-Handlers/Eppendorf-Research-plus-p-3125000028",
+       "evidence": "verified"
+      },
+      "channels": {
+       "value": 12,
+       "unit": "",
+       "condition": "12-channel variable pipette",
+       "quote": "Number of channels | 12-channel",
+       "source_url": "https://eppendorf.com/us-en/Products/Liquid-Handling/All-Pipettes-Dispensers-Automated-Liquid-Handlers/Eppendorf-Research-plus-p-3125000028",
+       "evidence": "verified"
+      },
+      "price": {
+       "value": 150.71,
+       "unit": "as stated",
+       "condition": "USD; the product page lists $ 150.71 for a PCR clean 960-tip pipette tip pack, not the pipette itself",
+       "quote": "$ 150.71 Inquire",
+       "source_url": "https://www.eppendorf.com/us-en/Products/Lab-Consumables/Pipette-Tips/epTIPS-p-022491709",
+       "evidence": "page_not_read"
+      }
+     },
+     "notes": [
+      "The 0.5–10 µL range appears on the PDF as 8-channel and 12-channel variants and on the web page as the 12-channel model; the web page's 12-channel model is used here.",
+      "No list price for the pipette itself is stated; the only dollar figure on the Eppendorf page belongs to a tip box, and the price field uses the 12-channel product page's listed tip-price figure only as the closest match, so it may not be the pipette price.",
+      "The 12-channel values for 10 µL from the Eppendorf page are ±2.0% systematic and ±1.0% random, which match the PDF 12-channel row."
+     ],
+     "retrieved_at": "2026-12-03T13:20:32Z",
+     "fit": {
+      "status": "fits",
+      "reasons": [
+       "Covers the 5 µL step."
+      ]
+     }
+    },
+    {
+     "name": "Mettler Toledo E4 Electronic Pipette, LTS E4-10XLS+ (0.5–10 µL)",
+     "maker": "Mettler Toledo",
+     "why": "Single-channel electronic pipette with a 0.5–10 µL range and a listed 5 µL test volume with error specs.",
+     "url": "https://mt.com/nz/en/home/products/pipettes/rainin-pipettes/electronic-pipettes/single-channel-pipettes/E4-10XLS.html",
+     "pages_read": [
+      {
+       "url": "https://mt.com/nz/en/home/products/pipettes/rainin-pipettes/electronic-pipettes/single-channel-pipettes/E4-10XLS.html",
+       "title": "E4 Electronic Pipette, LTS E4-10XLS+",
+       "site": "mt.com"
+      },
+      {
+       "url": "https://mt.com/sg/en/home/products/pipettes/rainin-pipettes/electronic-pipettes/single-channel-pipettes/E4-10XLS.html",
+       "title": "E4 Electronic Pipette, LTS E4-10XLS+",
+       "site": "mt.com"
+      },
+      {
+       "url": "https://mt.com/nz/en/home/products/pipettes/rainin-pipettes/electronic-pipettes/multichannel-pipettes/E12-10XLS_plus.html",
+       "title": "E4 Multi Pipette Multi E12-10XLS+",
+       "site": "mt.com"
+      }
+     ],
+     "specs": {
+      "volume_min_ul": {
+       "value": 0.5,
+       "unit": "µL",
+       "condition": "volume range",
+       "quote": "Volume Range | 0.5 µL – 10 µL",
+       "source_url": "https://mt.com/nz/en/home/products/pipettes/rainin-pipettes/electronic-pipettes/single-channel-pipettes/E4-10XLS.html",
+       "evidence": "verified"
+      },
+      "volume_max_ul": {
+       "value": 10,
+       "unit": "µL",
+       "condition": "maximum volume",
+       "quote": "Maximum Volume | 10 µL",
+       "source_url": "https://mt.com/nz/en/home/products/pipettes/rainin-pipettes/electronic-pipettes/single-channel-pipettes/E4-10XLS.html",
+       "evidence": "verified"
+      },
+      "systematic_error_pct": {
+       "value": 1.0,
+       "unit": "± %",
+       "condition": "at 10 µL",
+       "quote": "@10 µL: 1.0 % / 0.10 µL",
+       "source_url": "https://mt.com/nz/en/home/products/pipettes/rainin-pipettes/electronic-pipettes/single-channel-pipettes/E4-10XLS.html",
+       "evidence": "verified"
+      },
+      "random_error_pct": {
+       "value": 0.4,
+       "unit": "± %",
+       "condition": "at 10 µL",
+       "quote": "@10 µL: 0.40 % / 0.040 µL",
+       "source_url": "https://mt.com/nz/en/home/products/pipettes/rainin-pipettes/electronic-pipettes/single-channel-pipettes/E4-10XLS.html",
+       "evidence": "verified"
+      },
+      "channels": {
+       "value": 1,
+       "unit": "",
+       "condition": "",
+       "quote": "Channels | 1",
+       "source_url": "https://mt.com/nz/en/home/products/pipettes/rainin-pipettes/electronic-pipettes/single-channel-pipettes/E4-10XLS.html",
+       "evidence": "verified"
+      }
+     },
+     "notes": [
+      "No list price is stated on either page for the E4-10XLS+, so price is omitted.",
+      "The NZ and SG pages carry identical specification tables for this model."
+     ],
+     "retrieved_at": "2026-12-03T13:20:41Z",
+     "fit": {
+      "status": "fits",
+      "reasons": [
+       "Covers the 5 µL step."
+      ],
+      "modelled_effect": {
+       "standard": "S7",
+       "concentration_error_pct": 11.39,
+       "cq_shift_cycles": -0.156,
+       "from_systematic_error_pct": 1.0,
+       "stated_for": "at 10 µL",
+       "note": "Worst case at the last standard if every dilution transfer is off by the maker's stated systematic error. Calculated by us, not measured."
+      }
+     }
+    }
+   ],
+   "evidence": {
+    "numbers_found": 16,
+    "verified": 13
+   }
+  },
+  {
+   "id": "liquid_handler",
+   "label": "Pipetting robot",
+   "need": "an automated liquid handler that pipettes 5 µL into 96-well plates",
+   "fields": [
+    {
+     "id": "volume_min_ul",
+     "label": "Smallest volume",
+     "unit": "µL"
+    },
+    {
+     "id": "volume_max_ul",
+     "label": "Largest volume",
+     "unit": "µL"
+    },
+    {
+     "id": "systematic_error_pct",
+     "label": "Accuracy near 10 µL",
+     "unit": "± %"
+    },
+    {
+     "id": "random_error_pct",
+     "label": "Precision (CV) near 10 µL",
+     "unit": "%"
+    },
+    {
+     "id": "deck_positions",
+     "label": "Deck positions",
+     "unit": ""
+    },
+    {
+     "id": "width_mm",
+     "label": "Width",
+     "unit": "mm"
+    },
+    {
+     "id": "price",
+     "label": "List price",
+     "unit": "as stated"
+    }
+   ],
+   "retrieved_at": "2026-12-03T13:19:50Z",
+   "search_provider": "Keenable",
+   "queries": [
+    "benchtop automated liquid handler pipetting robot qPCR setup 96-well specifications",
+    "liquid handling robot 1 µL accuracy precision deck positions price"
+   ],
+   "results_seen": 16,
+   "products": [
+    {
+     "name": "Vitae M96 PCR pipetting robot",
+     "maker": "Raykol Group",
+     "why": "A PCR pipetting robot for 96- and 384-well plates with a 0.5–30 µL pipette range that covers 5 µL transfers.",
+     "url": "https://medicalexpo.com/prod/raykol-group/product-4579000-2795848.html",
+     "pages_read": [
+      {
+       "url": "https://medicalexpo.com/prod/raykol-group/product-4579000-2795848.html",
+       "title": "Vitae M96 - Laboratory automation pipetting robot by Raykol Group | MedicalExpo",
+       "site": "medicalexpo.com"
+      },
+      {
+       "url": "https://phoenix-sci.com/product/vitae-m96-automated-liquid-handling-workstation",
+       "title": "Vitae M96 Automated Liquid Handling Workstation | Phoenix Scientific Co., Ltd.",
+       "site": "phoenix-sci.com"
+      },
+      {
+       "url": "https://scientificchina.com/product/raykol-vitae-m96-automated-liquid-handling-workstation",
+       "title": "RayKol Vitae M96 Automated Liquid Handling Workstation — Estimated Price US$14,000–US$42,000 - Scientific China",
+       "site": "scientificchina.com"
+      }
+     ],
+     "specs": {
+      "volume_min_ul": {
+       "value": 0.5,
+       "unit": "µL",
+       "condition": "pipette range 0.5-30 µL (one of three pipetting ranges listed)",
+       "quote": "Wide pipetting volume ranges: 0.5–30 μL, 2.5–200 μL, 20–1000 μL",
+       "source_url": "https://medicalexpo.com/prod/raykol-group/product-4579000-2795848.html",
+       "evidence": "verified"
+      },
+      "volume_max_ul": {
+       "value": 1000,
+       "unit": "µL",
+       "condition": "largest of three pipette ranges (20 to 1000 µL)",
+       "quote": "Pipette range: 20–1000 μL; 2.5–200 μL; 0.5–30 μL",
+       "source_url": "https://medicalexpo.com/prod/raykol-group/product-4579000-2795848.html",
+       "evidence": "verified"
+      },
+      "deck_positions": {
+       "value": 4,
+       "unit": "",
+       "condition": "plate capacity",
+       "quote": "Plate capacity: 4",
+       "source_url": "https://medicalexpo.com/prod/raykol-group/product-4579000-2795848.html",
+       "evidence": "verified"
+      },
+      "width_mm": {
+       "value": 650,
+       "unit": "mm",
+       "condition": "dimensions W×D×H",
+       "quote": "Dimensions (W×D×H): 650 mm × 352 mm × 680 mm",
+       "source_url": "https://medicalexpo.com/prod/raykol-group/product-4579000-2795848.html",
+       "evidence": "verified"
+      },
+      "price": {
+       "value": 14000,
+       "unit": "as stated",
+       "condition": "USD estimated equipment price only; shipping, import duties, installation and logistics additional (low end of US$14,000–US$42,000 range)",
+       "quote": "Estimated price range (USD) | US$14, 000–US$42, 000",
+       "source_url": "https://scientificchina.com/product/raykol-vitae-m96-automated-liquid-handling-workstation",
+       "evidence": "number_not_in_quote"
+      }
+     },
+     "notes": [
+      "Accuracy (systematic error) and precision (random error CV) near 10 µL are not stated on any page, so those fields are omitted.",
+      "The pages give three pipette ranges; volume_min_ul and volume_max_ul are the ends of the full 0.5–1000 µL span across the three ranges, so the 0.5 µL minimum comes from the 0.5–30 µL range and the 1000 µL maximum from the 20–1000 µL range.",
+      "The 650 mm figure is recorded under width_mm because the page lists it as the first dimension (W×D×H); the medicalexpo page gives the labelled W×D×H order."
+     ],
+     "retrieved_at": "2026-12-03T13:20:28Z",
+     "fit": {
+      "status": "fits",
+      "reasons": [
+       "Covers the 5 µL step."
+      ]
+     }
+    },
+    {
+     "name": "Opentrons Flex Robot",
+     "maker": "Opentrons",
+     "why": "A benchtop liquid handler whose Flex 1-channel 5–1000 µL pipette is rated at ±5% accuracy and ±2.5% precision at 5 µL.",
+     "url": "https://shop.opentrons.com/opentrons-flex-robot",
+     "pages_read": [
+      {
+       "url": "https://shop.opentrons.com/opentrons-flex-robot",
+       "title": "Opentrons Flex Robot",
+       "site": "shop.opentrons.com"
+      },
+      {
+       "url": "https://opentrons.com/robots/flex",
+       "title": "Flex | The next generation of lab automation is here",
+       "site": "opentrons.com"
+      },
+      {
+       "url": "https://flowntro.com/robots/opentrons-flex",
+       "title": "Opentrons Flex by Opentrons: specifications — Flowntro",
+       "site": "flowntro.com"
+      }
+     ],
+     "specs": {
+      "volume_min_ul": {
+       "value": 1,
+       "unit": "µL",
+       "condition": "Flex 1-Channel Pipette range, per shop page 'Volume (μL)' column",
+       "quote": "Flex 1-Channel Pipette (1–50 µL) | 1 |",
+       "source_url": "https://shop.opentrons.com/opentrons-flex-robot",
+       "evidence": "verified"
+      },
+      "volume_max_ul": {
+       "value": 1000,
+       "unit": "µL",
+       "condition": "Flex 1-Channel Pipette (5–1000 µL) largest tested volume",
+       "quote": "| 1,000 | ±0.50% | 5.00 | ±0.15% | 1.50 |",
+       "source_url": "https://shop.opentrons.com/opentrons-flex-robot",
+       "evidence": "verified"
+      },
+      "systematic_error_pct": {
+       "value": 0.5,
+       "unit": "± %",
+       "condition": "at 10 µL, Flex 1-Channel Pipette (1–50 µL); shop page lists this as systematic error (%CV) column",
+       "quote": "| 10 | ±1.50% | 0.15 | ±0.50% | 0.05 |",
+       "source_url": "https://shop.opentrons.com/opentrons-flex-robot",
+       "evidence": "verified"
+      },
+      "random_error_pct": {
+       "value": 1.5,
+       "unit": "%",
+       "condition": "at 10 µL, Flex 1-Channel Pipette (1–50 µL); shop page lists this as random error (%D) column",
+       "quote": "| 10 | ±1.50% | 0.15 | ±0.50% | 0.05 |",
+       "source_url": "https://shop.opentrons.com/opentrons-flex-robot",
+       "evidence": "verified"
+      },
+      "deck_positions": {
+       "value": 12,
+       "unit": "",
+       "condition": "main ANSI/SLAS-format deck slots (working area); 4 additional staging slots are also stated",
+       "quote": "12 main ANSI/SLAS-format deck slots.",
+       "source_url": "https://shop.opentrons.com/opentrons-flex-robot",
+       "evidence": "verified"
+      },
+      "width_mm": {
+       "value": 870,
+       "unit": "mm",
+       "condition": "Dimensions (W, D, H)",
+       "quote": "Dimensions - 87 × 69 × 84 cm / 34.25 × 27 × 33 in (W, D, H)",
+       "source_url": "https://shop.opentrons.com/opentrons-flex-robot",
+       "evidence": "verified"
+      },
+      "price": {
+       "value": 38125,
+       "unit": "as stated",
+       "condition": "USD; shop page list price for the Flex robot (SKUs 999-00191, 999-00186); page does not state what it covers beyond the robot listing",
+       "quote": "$38,125.00",
+       "source_url": "https://shop.opentrons.com/opentrons-flex-robot",
+       "evidence": "verified"
+      }
+     },
+     "notes": [
+      "Accuracy and precision at 10 µL come from the shop page table: the columns there are labeled Random Error (%D) and Systematic Error (%CV), which is the reverse of the usual naming; I recorded the %D figure as random error and the %CV figure as systematic error, as the page labels them. The opentrons.com page gives different %CV values for 1 µL (±5.00%) and 1 µL to 50 µL data, so the two sources conflict.",
+      "Price conflicts across sources: flowntro lists $24,950 from the robots category page and 'Configurations starting at $26,400' from the Flex page; the shop page gives $38,125.00. I recorded only the shop page value.",
+      "The 1-channel 1–50 µL range maximum (50 µL) and the 8-channel and 96-channel specs were not recorded because the user asked for the Flex robot's general figures; volume_max_ul uses the 1000 µL top of the 5–1000 µL pipette range, and the 96-channel range (1–200 µL) is not used."
+     ],
+     "retrieved_at": "2026-12-03T13:20:33Z",
+     "fit": {
+      "status": "fits",
+      "reasons": [
+       "Covers the 5 µL step."
+      ],
+      "modelled_effect": {
+       "standard": "S7",
+       "concentration_error_pct": 5.55,
+       "cq_shift_cycles": -0.078,
+       "from_systematic_error_pct": 0.5,
+       "stated_for": "at 10 µL, Flex 1-Channel Pipette (1–50 µL); shop page lists this as systematic error (%CV) column",
+       "note": "Worst case at the last standard if every dilution transfer is off by the maker's stated systematic error. Calculated by us, not measured."
+      }
+     }
+    },
+    {
+     "name": "OT-2 Liquid Handler",
+     "maker": "Opentrons",
+     "why": "A liquid handler with P20 and P300 pipettes, where the P20 covers low-microlitre volumes near 5 µL, though its accuracy data is only given down to 1 µL.",
+     "url": "https://opentrons.com/robots/ot-2",
+     "pages_read": [
+      {
+       "url": "https://opentrons.com/robots/ot-2",
+       "title": "OT-2 Liquid Handler | Opentrons Lab Automation from $10,000 | Opentrons",
+       "site": "opentrons.com"
+      },
+      {
+       "url": "https://shop.opentrons.com/ot-2-robot",
+       "title": "OT-2 Robot - Opentrons",
+       "site": "shop.opentrons.com"
+      },
+      {
+       "url": "https://thelabworldgroup.com/product/opentrons-ot-2-liquid-handler?add-to-cart=114504",
+       "title": "Opentrons OT 2 Liquid Handler",
+       "site": "thelabworldgroup.com"
+      }
+     ],
+     "specs": {
+      "volume_min_ul": {
+       "value": 1,
+       "unit": "µL",
+       "condition": "single-channel pipette range",
+       "quote": "Single-channel: 1-1000 µL",
+       "source_url": "https://shop.opentrons.com/ot-2-robot",
+       "evidence": "verified"
+      },
+      "volume_max_ul": {
+       "value": 1000,
+       "unit": "µL",
+       "condition": "single-channel pipette range",
+       "quote": "Single-channel: 1-1000 µL",
+       "source_url": "https://shop.opentrons.com/ot-2-robot",
+       "evidence": "verified"
+      },
+      "systematic_error_pct": {
+       "value": 2,
+       "unit": "± %",
+       "condition": "P20 single-channel at 10 µL, ±3% is the 8-channel figure; single-channel 10 µL row shows ±2%",
+       "quote": "P20 | 1 10 20 | ±15% ±2% ±1.5%",
+       "source_url": "https://opentrons.com/robots/ot-2",
+       "evidence": "verified"
+      },
+      "random_error_pct": {
+       "value": 1,
+       "unit": "%",
+       "condition": "P20 single-channel at 10 µL, CV",
+       "quote": "±5% ±1% ±0.8%",
+       "source_url": "https://opentrons.com/robots/ot-2",
+       "evidence": "verified"
+      },
+      "deck_positions": {
+       "value": 11,
+       "unit": "",
+       "condition": "",
+       "quote": "11 deck slots enable countless configurations",
+       "source_url": "https://opentrons.com/robots/ot-2",
+       "evidence": "verified"
+      },
+      "width_mm": {
+       "value": 630,
+       "unit": "mm",
+       "condition": "W dimension, 63 cm",
+       "quote": "63 cm x 57 cm x 66 cm / 25 in x 22.5 in x 26 in (W,D,H)",
+       "source_url": "https://opentrons.com/robots/ot-2",
+       "evidence": "verified"
+      },
+      "price": {
+       "value": 24250,
+       "unit": "as stated",
+       "condition": "USD, MSRP of the Opentrons OT2 system with all accessories listed (reseller listing, not the manufacturer)",
+       "quote": "MSRP: $24,250.00 (with all accessories seen below)",
+       "source_url": "https://thelabworldgroup.com/product/opentrons-ot-2-liquid-handler?add-to-cart=114504",
+       "evidence": "verified"
+      }
+     },
+     "notes": [
+      "Accuracy and precision figures come from the single-channel table for the P20 at 10 µL (the 1, 10, 20 µL row); the table lists 1 µL, 10 µL and 20 µL, so 10 µL is the closest match. The opentrons.com page is the source for these values.",
+      "The reseller page gives the price as MSRP $24,250.00 with a bundle of accessories, and its own listing is out of stock; it does not state a width in mm, only 25 in, so width comes from the manufacturer page."
+     ],
+     "retrieved_at": "2026-12-03T13:20:28Z",
+     "fit": {
+      "status": "fits",
+      "reasons": [
+       "Covers the 5 µL step."
+      ],
+      "modelled_effect": {
+       "standard": "S7",
+       "concentration_error_pct": 24.06,
+       "cq_shift_cycles": -0.311,
+       "from_systematic_error_pct": 2,
+       "stated_for": "P20 single-channel at 10 µL, ±3% is the 8-channel figure; single-channel 10 µL row shows ±2%",
+       "note": "Worst case at the last standard if every dilution transfer is off by the maker's stated systematic error. Calculated by us, not measured."
+      }
+     }
+    }
+   ],
+   "evidence": {
+    "numbers_found": 19,
+    "verified": 18
+   }
+  },
+  {
+   "id": "qpcr_instrument",
+   "label": "qPCR machine",
+   "need": "a real-time PCR instrument for 96-well plates and 20 µL reactions (SYBR Green)",
+   "fields": [
+    {
+     "id": "wells",
+     "label": "Block format",
+     "unit": "wells"
+    },
+    {
+     "id": "reaction_volume_min_ul",
+     "label": "Smallest reaction",
+     "unit": "µL"
+    },
+    {
+     "id": "reaction_volume_max_ul",
+     "label": "Largest reaction",
+     "unit": "µL"
+    },
+    {
+     "id": "max_ramp_rate_c_per_s",
+     "label": "Fastest ramp rate",
+     "unit": "°C/s"
+    },
+    {
+     "id": "temperature_accuracy_c",
+     "label": "Temperature accuracy",
+     "unit": "± °C"
+    },
+    {
+     "id": "temperature_uniformity_c",
+     "label": "Temperature uniformity",
+     "unit": "± °C"
+    },
+    {
+     "id": "optical_channels",
+     "label": "Optical channels",
+     "unit": ""
+    }
+   ],
+   "retrieved_at": "2026-12-03T13:19:50Z",
+   "search_provider": "Keenable",
+   "queries": [
+    "96-well real-time PCR system specifications ramp rate temperature uniformity reaction volume",
+    "qPCR instrument 96 well block temperature accuracy optical channels technical specifications"
+   ],
+   "results_seen": 16,
+   "products": [
+    {
+     "name": "QuantStudio 5 Dx Real-Time PCR System",
+     "maker": "Thermo Fisher Scientific",
+     "why": "Peltier 96-well real-time PCR system with 450–680 nm excitation and 500–730 nm detection, suitable for SYBR Green detection, though the results don't state its 20 µL reaction volume range.",
+     "url": "https://documents.thermofisher.com/TFS-Assets/GSD/Specification-Sheets/quantstudio-5-dx-specification-sheet.pdf",
+     "pages_read": [
+      {
+       "url": "https://documents.thermofisher.com/TFS-Assets/GSD/Specification-Sheets/quantstudio-5-dx-specification-sheet.pdf",
+       "title": "QuantStudio 5 Dx Real-Time PCR System",
+       "site": "documents.thermofisher.com"
+      },
+      {
+       "url": "https://thermofisher.com/us/en/home/clinical/diagnostic-testing/instruments-automation/genetic-analysis-instruments/quantstudio-dx-systems/models/quantstudio-5-dx.html",
+       "title": "QuantStudio 5 Dx Real-Time PCR System (CE-IVD, IVDR) | Thermo Fisher Scientific - PT",
+       "site": "thermofisher.com"
+      }
+     ],
+     "specs": {
+      "wells": {
+       "value": 96,
+       "unit": "wells",
+       "condition": "sample capacity",
+       "quote": "Sample capacity** | 96",
+       "source_url": "https://thermofisher.com/us/en/home/clinical/diagnostic-testing/instruments-automation/genetic-analysis-instruments/quantstudio-dx-systems/models/quantstudio-5-dx.html",
+       "evidence": "verified"
+      },
+      "reaction_volume_min_ul": {
+       "value": 10,
+       "unit": "µL",
+       "condition": "96-well, 0.2 mL block",
+       "quote": "Reaction volume 96-well, 0.2 mL block: 10–100 μL",
+       "source_url": "https://documents.thermofisher.com/TFS-Assets/GSD/Specification-Sheets/quantstudio-5-dx-specification-sheet.pdf",
+       "evidence": "verified"
+      },
+      "reaction_volume_max_ul": {
+       "value": 100,
+       "unit": "µL",
+       "condition": "96-well, 0.2 mL block",
+       "quote": "Reaction volume 96-well, 0.2 mL block: 10–100 μL",
+       "source_url": "https://documents.thermofisher.com/TFS-Assets/GSD/Specification-Sheets/quantstudio-5-dx-specification-sheet.pdf",
+       "evidence": "verified"
+      },
+      "max_ramp_rate_c_per_s": {
+       "value": 6.5,
+       "unit": "°C/s",
+       "condition": "maximum block ramp rate",
+       "quote": "Maximum block ramp rate 6.5°C/sec",
+       "source_url": "https://documents.thermofisher.com/TFS-Assets/GSD/Specification-Sheets/quantstudio-5-dx-specification-sheet.pdf",
+       "evidence": "verified"
+      },
+      "temperature_accuracy_c": {
+       "value": 0.25,
+       "unit": "± °C",
+       "condition": "",
+       "quote": "Temperature accuracy 0.25°C",
+       "source_url": "https://documents.thermofisher.com/TFS-Assets/GSD/Specification-Sheets/quantstudio-5-dx-specification-sheet.pdf",
+       "evidence": "verified"
+      },
+      "temperature_uniformity_c": {
+       "value": 0.5,
+       "unit": "± °C",
+       "condition": "",
+       "quote": "Temperature uniformity 0.5°C",
+       "source_url": "https://documents.thermofisher.com/TFS-Assets/GSD/Specification-Sheets/quantstudio-5-dx-specification-sheet.pdf",
+       "evidence": "verified"
+      },
+      "optical_channels": {
+       "value": 6,
+       "unit": "",
+       "condition": "6 decoupled filters; 6-plex with no passive reference, 5-plex with 1 passive reference",
+       "quote": "Optical detection 6 decoupled filters, CMOS camera",
+       "source_url": "https://documents.thermofisher.com/TFS-Assets/GSD/Specification-Sheets/quantstudio-5-dx-specification-sheet.pdf",
+       "evidence": "verified"
+      }
+     },
+     "notes": [
+      "The product pages give no ramp-rate condition beyond block ramp; the average sample ramp rate is 3.66°C/sec and was not recorded as the maximum.",
+      "Temperature accuracy and uniformity are stated without an explicit ± sign on the pages; the requested unit is ± °C."
+     ],
+     "retrieved_at": "2026-12-03T13:20:37Z",
+     "fit": {
+      "status": "fits",
+      "reasons": [
+       "Takes 96-well plates.",
+       "Runs 20 µL reactions."
+      ]
+     }
+    },
+    {
+     "name": "Cielo Real-time PCR System",
+     "maker": "Azure Biosystems",
+     "why": "96-well system with a 1–50 µL reaction volume range (10–50 µL recommended), which covers 20 µL reactions.",
+     "url": "https://azurebiosystems.com/products/cielo",
+     "pages_read": [
+      {
+       "url": "https://azurebiosystems.com/products/cielo",
+       "title": "Cielo Real-time PCR System",
+       "site": "azurebiosystems.com"
+      },
+      {
+       "url": "https://gene-plus.com/gp-product/azure-cielo-real-time-pcr-system",
+       "title": "Azure Cielo™ Real-time PCR system",
+       "site": "gene-plus.com"
+      },
+      {
+       "url": "https://bioscience.co.uk/cpl/azure-cielo-real-time-pcr",
+       "title": "Cambridge Bioscience: Real-Time PCR instruments",
+       "site": "bioscience.co.uk"
+      }
+     ],
+     "specs": {
+      "wells": {
+       "value": 96,
+       "unit": "wells",
+       "condition": "Cielo 6 (AIQ060) and Cielo 3 (AIQ030) both",
+       "quote": "Sample capacity (Wells) | 96 wells",
+       "source_url": "https://azurebiosystems.com/products/cielo",
+       "evidence": "verified"
+      },
+      "reaction_volume_min_ul": {
+       "value": 1,
+       "unit": "µL",
+       "condition": "",
+       "quote": "1-50 uL (10-50 uL recommended)",
+       "source_url": "https://azurebiosystems.com/products/cielo",
+       "evidence": "verified"
+      },
+      "reaction_volume_max_ul": {
+       "value": 50,
+       "unit": "µL",
+       "condition": "",
+       "quote": "1-50 uL (10-50 uL recommended)",
+       "source_url": "https://azurebiosystems.com/products/cielo",
+       "evidence": "verified"
+      },
+      "max_ramp_rate_c_per_s": {
+       "value": 6,
+       "unit": "°C/s",
+       "condition": "Max block ramp rate",
+       "quote": "Max Block Ramp Rate | 6°C/sec",
+       "source_url": "https://azurebiosystems.com/products/cielo",
+       "evidence": "verified"
+      },
+      "temperature_accuracy_c": {
+       "value": 0.1,
+       "unit": "± °C",
+       "condition": "",
+       "quote": "Temperature Accuracy | ±0.1°C",
+       "source_url": "https://azurebiosystems.com/products/cielo",
+       "evidence": "verified"
+      },
+      "temperature_uniformity_c": {
+       "value": 0.2,
+       "unit": "± °C",
+       "condition": "",
+       "quote": "Temperature Uniformity | ±0.2°C",
+       "source_url": "https://azurebiosystems.com/products/cielo",
+       "evidence": "verified"
+      },
+      "optical_channels": {
+       "value": 6,
+       "unit": "",
+       "condition": "Cielo 6 (AIQ060); Cielo 3 (AIQ030) has 3",
+       "quote": "Detection Channels | 6 | 3",
+       "source_url": "https://azurebiosystems.com/products/cielo",
+       "evidence": "verified"
+      }
+     },
+     "notes": [
+      "The Cielo 6 (AIQ060) is used for the optical channel count; the Cielo 3 (AIQ030) has 3 detection channels.",
+      "The bioscience.co.uk page gives reaction volume as 10-150 µL, which conflicts with the 1-50 µL stated on azurebiosystems.com; the manufacturer page was used.",
+      "The gene-plus.com page states no numeric values for these fields."
+     ],
+     "retrieved_at": "2026-12-03T13:20:39Z",
+     "fit": {
+      "status": "fits",
+      "reasons": [
+       "Takes 96-well plates.",
+       "Runs 20 µL reactions."
+      ]
+     }
+    }
+   ],
+   "evidence": {
+    "numbers_found": 14,
+    "verified": 14
+   }
+  },
+  {
+   "id": "robot_arm",
+   "label": "Bench robot arm to hold the pipette",
+   "need": "a small 6-axis robot arm precise enough for wells on a 9 mm grid",
+   "fields": [
+    {
+     "id": "reach_mm",
+     "label": "Reach",
+     "unit": "mm"
+    },
+    {
+     "id": "payload_kg",
+     "label": "Payload",
+     "unit": "kg"
+    },
+    {
+     "id": "repeatability_mm",
+     "label": "Repeatability",
+     "unit": "± mm"
+    },
+    {
+     "id": "axes",
+     "label": "Axes",
+     "unit": ""
+    },
+    {
+     "id": "weight_kg",
+     "label": "Arm weight",
+     "unit": "kg"
+    },
+    {
+     "id": "price",
+     "label": "List price",
+     "unit": "as stated"
+    }
+   ],
+   "retrieved_at": "2026-12-03T13:19:50Z",
+   "search_provider": "Keenable",
+   "queries": [
+    "desktop 6-axis robot arm repeatability payload reach specifications laboratory automation",
+    "collaborative robot arm 3 kg payload repeatability 0.03 mm reach technical specifications"
+   ],
+   "results_seen": 16,
+   "products": [
+    {
+     "name": "Meca500 six-axis robot arm",
+     "maker": "Mecademic",
+     "why": "Small 6-axis arm with 0.005 mm repeatability, well below the 9 mm well pitch precision needed, and a 4.6 kg weight suited to a bench.",
+     "url": "https://mecademic.com/products/meca500-industrial-robot-arm",
+     "pages_read": [
+      {
+       "url": "https://mecademic.com/products/meca500-industrial-robot-arm",
+       "title": "Meca500 Six-Axis Industrial Robot Arm | Mecademic Industrial Robotics",
+       "site": "mecademic.com"
+      },
+      {
+       "url": "https://resources.mecademic.com/en/doc/MC-UM-MECA500/latest/manual/technical-specifications.html",
+       "title": "3. Technical specifications — Meca500",
+       "site": "resources.mecademic.com"
+      },
+      {
+       "url": "https://antonrobots.com/mecademic-meca500-review",
+       "title": "Mecademic Meca500 Review 2026: Specs, Price & Accuracy",
+       "site": "antonrobots.com"
+      }
+     ],
+     "specs": {
+      "reach_mm": {
+       "value": 330,
+       "unit": "mm",
+       "condition": "from flange",
+       "quote": "Horizontal reach",
+       "source_url": "https://mecademic.com/products/meca500-industrial-robot-arm",
+       "evidence": "number_not_in_quote"
+      },
+      "payload_kg": {
+       "value": 0.5,
+       "unit": "kg",
+       "condition": "rated payload",
+       "quote": "500 g",
+       "source_url": "https://mecademic.com/products/meca500-industrial-robot-arm",
+       "evidence": "verified"
+      },
+      "repeatability_mm": {
+       "value": 0.005,
+       "unit": "± mm",
+       "condition": "position repeatability",
+       "quote": "Position repeatability",
+       "source_url": "https://mecademic.com/products/meca500-industrial-robot-arm",
+       "evidence": "number_not_in_quote"
+      },
+      "axes": {
+       "value": 6,
+       "unit": "",
+       "condition": "six-axis robot arm",
+       "quote": "The Meca500 is by far the smallest and most compact six-axis industrial robot arm.",
+       "source_url": "https://mecademic.com/products/meca500-industrial-robot-arm",
+       "evidence": "number_not_in_quote"
+      },
+      "weight_kg": {
+       "value": 4.6,
+       "unit": "kg",
+       "condition": "weight of robot arm",
+       "quote": "Weight of robot arm",
+       "source_url": "https://mecademic.com/products/meca500-industrial-robot-arm",
+       "evidence": "number_not_in_quote"
+      },
+      "price": {
+       "value": 16995,
+       "unit": "as stated",
+       "condition": "USD; standard Meca500 from US reseller In-Position Technologies, excludes PS200-R4 power module; not an official Mecademic price",
+       "quote": "listed the standard Meca500 at **US$16,995**",
+       "source_url": "https://antonrobots.com/mecademic-meca500-review",
+       "evidence": "verified"
+      }
+     },
+     "notes": [
+      "Mecademic does not publish an official list price; its page directs buyers to request a quote.",
+      "The Meca500 has a maximum payload of 1 kg under certain conditions, and reach from the wrist is 260 mm."
+     ],
+     "retrieved_at": "2026-12-03T13:20:32Z",
+     "fit": {
+      "status": "unknown",
+      "reasons": [
+       "Repeatability not confirmed."
+      ]
+     }
+    },
+    {
+     "name": "Universal Robots UR3e",
+     "maker": "Universal Robots",
+     "why": "Compact 6-axis cobot with ±0.03 mm pose repeatability per ISO 9283 and 500 mm reach, comfortably precise for 9 mm well spacing.",
+     "url": "https://universal-robots.com/manuals/EN/HTML/SW10_14/Content/prod-usr-man/complianceUR3e/H_g5_sections/appendix_g5/tech_spec_UR3e.htm",
+     "pages_read": [
+      {
+       "url": "https://universal-robots.com/manuals/EN/HTML/SW10_14/Content/prod-usr-man/complianceUR3e/H_g5_sections/appendix_g5/tech_spec_UR3e.htm",
+       "title": "Technical Specifications UR3e",
+       "site": "universal-robots.com"
+      },
+      {
+       "url": "https://universal-robots.com/manuals/EN/HTML/SW5_24/Content/prod-usr-man/complianceUR3e/H_g5_sections/appendix_g5/tech_spec_data.htm",
+       "title": "Technical Specifications UR3e",
+       "site": "universal-robots.com"
+      },
+      {
+       "url": "https://shop.universal-robots.com/ur3e",
+       "title": "Universal Robots - UR3e",
+       "site": "shop.universal-robots.com"
+      }
+     ],
+     "specs": {
+      "reach_mm": {
+       "value": 500,
+       "unit": "mm",
+       "condition": "",
+       "quote": "Reach | 500 mm / 19.7 in",
+       "source_url": "https://universal-robots.com/manuals/EN/HTML/SW10_14/Content/prod-usr-man/complianceUR3e/H_g5_sections/appendix_g5/tech_spec_UR3e.htm",
+       "evidence": "verified"
+      },
+      "payload_kg": {
+       "value": 3,
+       "unit": "kg",
+       "condition": "maximum payload",
+       "quote": "Maximum payload | 3 kg / 6.6 lb",
+       "source_url": "https://universal-robots.com/manuals/EN/HTML/SW10_14/Content/prod-usr-man/complianceUR3e/H_g5_sections/appendix_g5/tech_spec_UR3e.htm",
+       "evidence": "verified"
+      },
+      "repeatability_mm": {
+       "value": 0.03,
+       "unit": "± mm",
+       "condition": "pose repeatability per ISO 9283",
+       "quote": "Pose repeatability | ± 0.03 mm / ± 0.0011 in (1.1 mils)per ISO 9283",
+       "source_url": "https://universal-robots.com/manuals/EN/HTML/SW10_14/Content/prod-usr-man/complianceUR3e/H_g5_sections/appendix_g5/tech_spec_UR3e.htm",
+       "evidence": "verified"
+      },
+      "axes": {
+       "value": 6,
+       "unit": "",
+       "condition": "rotating joints",
+       "quote": "Degrees of freedom | 6 rotating joints",
+       "source_url": "https://universal-robots.com/manuals/EN/HTML/SW10_14/Content/prod-usr-man/complianceUR3e/H_g5_sections/appendix_g5/tech_spec_UR3e.htm",
+       "evidence": "verified"
+      },
+      "weight_kg": {
+       "value": 11.2,
+       "unit": "kg",
+       "condition": "robot arm",
+       "quote": "Robot arm weight | 11.2 kg / 24.7 lb",
+       "source_url": "https://universal-robots.com/manuals/EN/HTML/SW10_14/Content/prod-usr-man/complianceUR3e/H_g5_sections/appendix_g5/tech_spec_UR3e.htm",
+       "evidence": "verified"
+      }
+     },
+     "notes": [
+      "The SW5.24 manual page gives the robot arm weight as 11.1 kg / 24.5 lb, which differs from the 11.2 kg in the SW10.14 manual page; I used the 11.2 kg figure.",
+      "The shop page gives a weight of 11.2 kg (17.7 lbs) including cable, and it states no list price, so no price is recorded."
+     ],
+     "retrieved_at": "2026-12-03T13:20:34Z",
+     "fit": {
+      "status": "fits",
+      "reasons": [
+       "Repeatability ±0.03 mm is within our ±1 mm rule."
+      ]
+     }
+    },
+    {
+     "name": "DOBOT Magician E6",
+     "maker": "DOBOT",
+     "why": "Desktop 6-axis arm with ±0.1 mm repeatability and 450 mm working radius, which is still about 90 times finer than the 9 mm well pitch.",
+     "url": "https://dobot-robots.com/products/education/magician-e6.html",
+     "pages_read": [
+      {
+       "url": "https://dobot-robots.com/products/education/magician-e6.html",
+       "title": "DOBOT Magician E6 | Desktop Cobot for Education & Research",
+       "site": "dobot-robots.com"
+      },
+      {
+       "url": "https://robotlab.com/store/dobot-magician-e6",
+       "title": "DOBOT Magician E6 — Price, Specs & Demo",
+       "site": "robotlab.com"
+      },
+      {
+       "url": "https://digikey.com/en/product-highlight/i/in-position-technologies/e6-6-axis-robotic-arm",
+       "title": "DOBOT Magician E6 - In-Position Technologies",
+       "site": "digikey.com"
+      }
+     ],
+     "specs": {
+      "weight_kg": {
+       "value": 7.2,
+       "unit": "kg",
+       "condition": "arm weight, stated as ≤7.2 kg",
+       "quote": "Weight | | ≤7.2 kg",
+       "source_url": "https://dobot-robots.com/products/education/magician-e6.html",
+       "evidence": "verified"
+      },
+      "axes": {
+       "value": 6,
+       "unit": "",
+       "condition": "",
+       "quote": "Number of Axes | | 6",
+       "source_url": "https://dobot-robots.com/products/education/magician-e6.html",
+       "evidence": "verified"
+      },
+      "payload_kg": {
+       "value": 0.75,
+       "unit": "kg",
+       "condition": "stated in grams on the page",
+       "quote": "Payload | | 750 g",
+       "source_url": "https://dobot-robots.com/products/education/magician-e6.html",
+       "evidence": "verified"
+      },
+      "reach_mm": {
+       "value": 450,
+       "unit": "mm",
+       "condition": "listed as Working Radius",
+       "quote": "Working Radius | | 450 mm",
+       "source_url": "https://dobot-robots.com/products/education/magician-e6.html",
+       "evidence": "verified"
+      },
+      "repeatability_mm": {
+       "value": 0.1,
+       "unit": "± mm",
+       "condition": "",
+       "quote": "Repeatability | | ±0.1 mm",
+       "source_url": "https://dobot-robots.com/products/education/magician-e6.html",
+       "evidence": "verified"
+      },
+      "price": {
+       "value": 6995,
+       "unit": "as stated",
+       "condition": "USD; list price of the Magician E6 robot arm",
+       "quote": "Purchase Price | $6,995",
+       "source_url": "https://robotlab.com/store/dobot-magician-e6",
+       "evidence": "verified"
+      }
+     },
+     "notes": [
+      "The Dobot manufacturer page does not state a price; the $6,995 price comes from RobotLAB and DigiKey lists the same price.",
+      "The Dobot page states payload as 750 g; it is converted to 0.75 kg."
+     ],
+     "retrieved_at": "2026-12-03T13:20:39Z",
+     "fit": {
+      "status": "fits",
+      "reasons": [
+       "Repeatability ±0.1 mm is within our ±1 mm rule."
+      ]
+     }
+    }
+   ],
+   "evidence": {
+    "numbers_found": 17,
+    "verified": 13
+   }
+  }
+ ],
+ "retrieved_at": "2026-12-03T13:19:50Z"
+}

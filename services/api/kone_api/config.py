@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 import yaml
@@ -23,9 +24,11 @@ def _load_env() -> None:
     for line in env_file.read_text().splitlines() if env_file.is_file() else []:
         if "=" in line and not line.strip().startswith("#"):
             k, v = (part.strip() for part in line.split("=", 1))
-            if len(v) > 1 and v[0] == v[-1] and v[0] in "\"'":  # KEY = "value" is accepted as well as KEY=value
-                v = v[1:-1]
-            os.environ.setdefault({"CLAUDE_API_KEY": "ANTHROPIC_API_KEY"}.get(k, k), v)
+            quoted = re.match(r"""(["'])(.*?)\1""", v)  # KEY = "value" is accepted as well as KEY=value
+            # Unquoted: drop a trailing comment, so "KEY=   # note" is an empty key and not a key called "# note".
+            v = quoted.group(2) if quoted else re.sub(r"(^|\s+)#.*$", "", v)
+            if v:
+                os.environ.setdefault({"CLAUDE_API_KEY": "ANTHROPIC_API_KEY"}.get(k, k), v)
     if KEY_FILE.is_file():
         for k, v in (yaml.safe_load(KEY_FILE.read_text()) or {}).items():
             if v:
