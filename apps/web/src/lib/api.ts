@@ -64,6 +64,7 @@ export type TrainingRun = {
   provider: "local" | "verda";
   env_id?: string;
   n_envs?: number;
+  total_timesteps?: number;
   progress: TrainingProgress | null;
   models: { best: boolean; final: boolean };
   log_tail: string[];

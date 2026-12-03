@@ -76,14 +76,14 @@ export default function PracticeStage({ sceneId, revision, itemNames, autoStart,
   const canRun = !!access?.result.unlocked; // result fee paid: inference may run
   const result = access?.result;
   const eur = (cents: number) => money(cents, "EUR");
-  const stopRef = useRef<(() => void) | null>(null);
+  const stopRef = useRef<((stopRun?: boolean) => void) | null>(null);
 
   const start = () => {
     stopRef.current?.();
     stopRef.current = startTraining(sceneId, setRun);
   };
   const stop = () => {
-    stopRef.current?.();
+    stopRef.current?.(true); // stops the run on the GPU machine; leaving the page does not
     setRun((r) => ({ ...r, status: "idle" }));
   };
   const pay = (part: TrainingPart) => {
@@ -132,8 +132,8 @@ export default function PracticeStage({ sceneId, revision, itemNames, autoStart,
             step {run.step.toLocaleString("en-US")} of {run.total_steps.toLocaleString("en-US")}
           </span>
           <span className="flex gap-4">
-            {TENSORBOARD_URL && (
-              <a href={TENSORBOARD_URL} target="_blank" rel="noopener" className="underline decoration-line underline-offset-2 hover:text-accent">
+            {(run.tensorboard_url ?? TENSORBOARD_URL) && (
+              <a href={(run.tensorboard_url ?? TENSORBOARD_URL)!} target="_blank" rel="noopener" className="underline decoration-line underline-offset-2 hover:text-accent">
                 Open TensorBoard
               </a>
             )}
@@ -145,6 +145,9 @@ export default function PracticeStage({ sceneId, revision, itemNames, autoStart,
           </span>
         </div>
 
+        {run.phase === "starting" && <p className="mt-2 text-[12px] text-neutral-500">Starting the GPU machine. The first start takes a few minutes; later runs begin right away.</p>}
+        {run.phase === "queued" && <p className="mt-2 text-[12px] text-neutral-500">Waiting for a free slot on the GPU machine.</p>}
+        {run.error && <p className="mt-2 text-[12px] text-accent">{run.error}</p>}
         {alerts && <div className="mt-4 space-y-1.5">{alerts}</div>}
         {access && !unlocked && (
           <section className={`${card} mt-4 grid overflow-hidden md:grid-cols-[260px_1fr]`}>
