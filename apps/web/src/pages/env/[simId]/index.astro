@@ -1,0 +1,11 @@
+---
+import Base from "@/layouts/Base.astro";
+import EnvWorkspace from "@/components/env/EnvWorkspace";
+
+const { simId } = Astro.params;
+const prompt = Astro.url.searchParams.get("prompt") ?? undefined;
+---
+
+<Base title="KoneAI · Environment">
+  <EnvWorkspace client:only="react" simId={simId!} stage="environment" initialPrompt={prompt} />
+</Base>

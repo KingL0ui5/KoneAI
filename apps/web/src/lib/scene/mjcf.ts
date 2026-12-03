@@ -16,6 +16,7 @@ function geomXml(g: Geom, name: string, fallbackColor: string, pad: string): str
   const attrs = [`name="${name}"`, `type="${g.shape}"`, `size="${vec(g.size)}"`];
   if (g.pos) attrs.push(`pos="${vec(g.pos)}"`);
   if (g.euler) attrs.push(`euler="${vec(g.euler)}"`);
+  if (g.mass) attrs.push(`mass="${fmt(g.mass)}"`);
   attrs.push(`rgba="${rgba(g.color ?? fallbackColor)}"`);
   return `${pad}<geom ${attrs.join(" ")}/>`;
 }

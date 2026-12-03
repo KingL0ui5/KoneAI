@@ -13,6 +13,8 @@ export const Geom = z.object({
   pos: Vec3.optional(),
   euler: Vec3.optional(),
   color: z.string().optional(),
+  /** Kilograms; overrides the default density when set. */
+  mass: z.number().positive().optional(),
 });
 export type Geom = z.infer<typeof Geom>;
 

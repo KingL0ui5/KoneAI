@@ -37,7 +37,7 @@ export default function PromptBox({ showExamples = true }: { showExamples?: bool
 
   const start = (text = prompt) => {
     if (!text.trim()) return;
-    window.location.href = `/studio/${crypto.randomUUID().slice(0, 8)}?prompt=${encodeURIComponent(text.trim())}`;
+    window.location.href = `/env/${crypto.randomUUID().slice(0, 8)}?prompt=${encodeURIComponent(text.trim())}`;
   };
 
   return (

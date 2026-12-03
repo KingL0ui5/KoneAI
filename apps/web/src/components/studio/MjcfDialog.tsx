@@ -2,15 +2,16 @@ import { useMemo, useState } from "react";
 import { toMjcf } from "@/lib/scene/mjcf";
 import { useSim } from "@/lib/scene/store";
 
-export default function MjcfDialog({ onClose }: { onClose: () => void }) {
+/** Shows the Studio scene's MJCF, or `xml` when given (e.g. the warehouse packing station). */
+export default function MjcfDialog({ onClose, xml: override, fileName }: { onClose: () => void; xml?: string; fileName?: string }) {
   const objects = useSim((s) => s.objects);
   const simId = useSim((s) => s.simId);
-  const xml = useMemo(() => toMjcf(objects), [objects]);
+  const xml = useMemo(() => override ?? toMjcf(objects), [override, objects]);
   const [copied, setCopied] = useState(false);
 
   const download = () => {
     const url = URL.createObjectURL(new Blob([xml], { type: "application/xml" }));
-    Object.assign(document.createElement("a"), { href: url, download: `kone-${simId}.xml` }).click();
+    Object.assign(document.createElement("a"), { href: url, download: fileName ?? `kone-${simId}.xml` }).click();
     URL.revokeObjectURL(url);
   };
 
