@@ -2,7 +2,7 @@
 import { API_URL } from "./api";
 
 export type Evidence = "verified" | "quote_not_found" | "number_not_in_quote" | "no_quote" | "page_not_read";
-export type FoundSource = { title: string; url: string; site: string; snippet: string; kind: string; found_by: string };
+export type FoundSource = { title: string; url: string; site: string; snippet: string; kind: string; found_by: string; published_at?: string | null };
 export type Found = { request: string; queries: string[]; written_by: string; results: FoundSource[]; search_provider: string; retrieved_at: string };
 export type Component = { name: string; role: string; volume_ul: number | null; final_concentration: string; quote: string; evidence: Evidence };
 export type CycleStep = { name: string; temp_c: number | null; time_s: number | null; cycles: number | null; quote: string; evidence: Evidence };
@@ -87,6 +87,14 @@ export const wetlab = {
   checkout: (quote_id: string, account: string) => call<PackCheckout>("/api/protocol/checkout", { quote_id, account }),
   order: (order_id: string) => call<PackOrder>(`/api/protocol/orders/${order_id}`),
 };
+
+/** The saved standard protocol is served by its own route; every other protocol by its id. */
+export const loadBundle = (id: string) => (id === "p_demo_qpcr" ? wetlab.demo() : wetlab.get(id));
+/** What the arm in the 3D studio handles for a qPCR run: the plate and the tube rack. */
+export const STUDIO_PROMPT = "We move 96-well plates (12.8×8.5×1.4 cm) and 1.5 mL tube racks (9×6×4 cm) from the bench into a carrier in a 30 m² lab";
+/** A protocol's studio uses the protocol id as its simulation id, so the two stay linked. `stage` is "", "/train", "/live" or "/pack". */
+export const studioPath = (protocolId: string, stage = "") => `/studio/${protocolId.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 30)}${stage}`;
+export const studioUrl = (protocolId: string) => `${studioPath(protocolId)}?prompt=${encodeURIComponent(STUDIO_PROMPT)}`;
 
 export const isUrl = (s: string) => /^https?:\/\/\S+$/.test(s.trim());
 /** A pasted protocol rather than a search request: long, or already full of volumes. */

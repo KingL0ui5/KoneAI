@@ -180,7 +180,7 @@ async def creem_return(request: Request):
     if not ck:
         raise HTTPException(404, "unknown checkout")
     if ck["kind"] == "protocol_pack":
-        return RedirectResponse(f"{config.WEB_URL}/protocol?id={ck['protocol_id']}&order={ck['order_id']}")
+        return RedirectResponse(f"{config.WEB_URL}/studio/{ck['protocol_id']}/pack?order={ck['order_id']}")
     if ck["kind"] in orders.TRAINING_KINDS.values():
         return RedirectResponse(_training_return(ck["scene_id"], "compute" if ck["kind"] == "training" else "result"))
     return RedirectResponse(_studio(ck.get("scene_id"), f"job={ck['job_id']}" if ck["kind"] == "robot_pack" else "credits=1"))

@@ -160,4 +160,4 @@ async def dev_pay(order_id: str):
     if creem.mode() != "off" or not order:
         raise HTTPException(404)
     orders.mark_paid(order_id, "dev_simulated")
-    return RedirectResponse(f"{config.WEB_URL}/protocol?id={order['protocol_id']}&order={order_id}")
+    return RedirectResponse(f"{config.WEB_URL}/studio/{order['protocol_id']}/pack?order={order_id}")

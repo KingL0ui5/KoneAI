@@ -47,6 +47,15 @@ def current_shortlist(protocol_id: str) -> dict:
                          "products": sum(len(c["products"]) for c in cats)}}
 
 
+def sellable_shortlist(protocol_id: str) -> dict:
+    """The shortlist as it may be sold. Web figures older than a day are left out of the pack rather than sold stale."""
+    s = current_shortlist(protocol_id)
+    if s["evidence"]["products"] and _age_s(s["retrieved_at"]) > EVIDENCE_MAX_AGE_S:
+        return {**s, "categories": [], "retrieved_at": None, "evidence": {"numbers_found": 0, "verified": 0, "products": 0},
+                "left_out": "The hardware figures were read from the web more than a day ago, so they are not part of this pack."}
+    return s
+
+
 def fingerprint(protocol: dict, shortlist: dict) -> str:
     """sha256 of exactly what is being sold: the checked protocol with its plan, and the checked shortlist."""
     body = json.dumps({"protocol": protocol, "shortlist": shortlist}, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -54,15 +63,14 @@ def fingerprint(protocol: dict, shortlist: dict) -> str:
 
 
 def make_quote(protocol_id: str) -> dict:
-    protocol, shortlist = get_protocol(protocol_id), current_shortlist(protocol_id)
-    if not shortlist["evidence"]["products"]:
-        raise HTTPException(409, "Build the hardware shortlist first: there is nothing sourced to sell yet.")
-    if _age_s(shortlist["retrieved_at"]) > EVIDENCE_MAX_AGE_S:
-        raise HTTPException(409, "The hardware figures were read from the web more than a day ago. Search again, then ask for the price.")
+    # The pack is sold on the checked protocol. A hardware shortlist is included only while its web figures are fresh.
+    protocol, shortlist = get_protocol(protocol_id), sellable_shortlist(protocol_id)
+    if not protocol["evidence"]["verified"]:
+        raise HTTPException(409, "No number of this protocol could be confirmed in its source: there is nothing checked to sell.")
     spec = creem.CATALOG["protocol_pack"]
     q = {"schema": "quote/v1", "quote_id": f"q_{uuid.uuid4().hex[:6]}", "kind": "protocol_pack", "protocol_id": protocol_id,
          "price_cents": spec["price"], "currency": spec["currency"], "creem_product_id": store["products"].get("protocol_pack"),
-         "evidence_sha256": fingerprint(protocol, shortlist), "evidence_retrieved_at": shortlist["retrieved_at"],
+         "evidence_sha256": fingerprint(protocol, shortlist), "evidence_retrieved_at": shortlist["retrieved_at"] or protocol["source"].get("retrieved_at"),
          "evidence": {**shortlist["evidence"], "protocol_numbers_verified": protocol["evidence"]["verified"]},
          "expires_at": (datetime.now(timezone.utc) + timedelta(seconds=QUOTE_TTL_S)).strftime("%Y-%m-%dT%H:%M:%SZ")}
     bucket("protocol_quotes")[q["quote_id"]] = q
@@ -79,7 +87,7 @@ async def start_order(quote_id: str, account: str | None) -> dict:
         raise HTTPException(404, "unknown quote")
     if _age_s(q["expires_at"]) > 0:
         raise HTTPException(409, "This price has expired. Ask for the price again.")
-    protocol, shortlist = get_protocol(q["protocol_id"]), current_shortlist(q["protocol_id"])
+    protocol, shortlist = get_protocol(q["protocol_id"]), sellable_shortlist(q["protocol_id"])
     if fingerprint(protocol, shortlist) != q["evidence_sha256"]:
         raise HTTPException(409, "The protocol or the shortlist changed after the price was given. Ask for the price again.")
     order = {"schema": "protocol_order/v1", "order_id": f"po_{uuid.uuid4().hex[:8]}", "quote_id": quote_id, "protocol_id": q["protocol_id"],
@@ -182,11 +190,11 @@ def build_pack(order: dict) -> bytes:
 
 {protocol['title']}: {protocol['summary']}
 
-**Status: a pipetting plan and a sourced hardware comparison. Nothing here was run on a robot or checked at the bench.**
+**Status: a checked protocol and its pipetting plan{", with a sourced hardware comparison" if ev["products"] else ""}. Nothing here was run on a real robot or checked at the bench.**
 
 - Protocol source: {protocol['source'].get('url') or 'text pasted by the customer'}
 - Numbers read from the protocol and confirmed in its text: {protocol['evidence']['verified']} of {protocol['evidence']['numbers_quoted']}
-- Hardware figures confirmed on their pages: {ev['verified']} of {ev['numbers_found']}, across {ev['products']} products
+- Hardware figures confirmed on their pages: {f"{ev['verified']} of {ev['numbers_found']}, across {ev['products']} products" if ev["products"] else "no hardware was searched for this pack"}
 - Evidence fingerprint (sha256): `{order['evidence_sha256']}`. The same value is in the Creem checkout for this order.
 
 ## Values we assumed (not from the source)
@@ -199,7 +207,7 @@ def build_pack(order: dict) -> bytes:
 - `protocol.json`: the protocol as read, with the quote behind each number
 - `run_plan.csv`: every transfer in order ({plan['totals']['transfers']} transfers, {plan['totals']['tips']} tips)
 - `plate_map.csv`: what goes in each well, with well positions in millimetres
-- `hardware_shortlist.json`, `hardware_comparison.csv`: the products compared and how each fits this protocol
+- `hardware_shortlist.json`, `hardware_comparison.csv`: {"the products compared and how each fits this protocol" if ev["products"] else "empty, no hardware was searched"}
 - `SOURCES.md`: every page and quote
 - `receipt.json`: the order, the payment proof and the fingerprint
 """

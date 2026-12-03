@@ -384,7 +384,13 @@ export default function Studio({ simId, initialStage = "environment", initialPro
             <img src="/favicon.svg" alt="" className="h-5 w-5" /> <span className="font-mono tracking-[0.06em]">KONE<span className="text-accent">·</span>AI</span>
           </a>
           <span className="text-neutral-300">/</span>
-          <span className="font-mono text-xs text-neutral-500">{simId}</span>
+          {simId.startsWith("p_") ? (
+            <a href={`/protocol?id=${simId}`} title="Back to the protocol and the robot run" className="font-mono text-xs text-neutral-500 hover:text-accent">
+              ← {simId}
+            </a>
+          ) : (
+            <span className="font-mono text-xs text-neutral-500">{simId}</span>
+          )}
           <span className="label text-[10px] text-ink/45">{STAGES.find((x) => x.id === stage)!.label}</span>
           <nav className="label ml-4 hidden items-center gap-4 text-[10px] text-ink/60 lg:flex">
             {SITE_LINKS.map(([label, href]) => (
@@ -483,7 +489,7 @@ export default function Studio({ simId, initialStage = "environment", initialPro
       )}
 
       {stage === "pack" && (
-        <SummaryStage report={report} quote={quote} credits={credits} config={config} bom={bom} spec={spec} job={job} busy={busy} onBuy={buy} onBuyCredits={buyCredits} onUseCredit={useCredit} onBack={() => go("live")} alerts={alerts} />
+        <SummaryStage simId={simId} report={report} quote={quote} credits={credits} config={config} bom={bom} spec={spec} job={job} busy={busy} onBuy={buy} onBuyCredits={buyCredits} onUseCredit={useCredit} onBack={() => go("live")} alerts={alerts} />
       )}
     </div>
   );

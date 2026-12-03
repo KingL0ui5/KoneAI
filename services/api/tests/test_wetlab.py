@@ -142,9 +142,12 @@ def test_quote_refuses_stale_or_changed_evidence(client, protocol):
     orders.bucket("shortlists")["p_test"]["pipette"]["products"][0]["specs"]["volume_max_ul"]["value"] = 20
     assert client.post("/api/protocol/checkout", json={"quote_id": quote["quote_id"]}).status_code == 409
     orders.bucket("shortlists")["p_test"]["pipette"]["retrieved_at"] = "2026-11-30T10:00:00Z"
-    assert client.post("/api/protocol/p_test/quote").status_code == 409
+    stale = client.post("/api/protocol/p_test/quote")
+    assert stale.status_code == 200 and stale.json()["evidence"]["products"] == 0  # stale web figures are left out, not sold
     orders.bucket("shortlists")["p_test"] = {}
-    assert client.post("/api/protocol/p_test/quote").status_code == 409  # nothing sourced, nothing to sell
+    assert client.post("/api/protocol/p_test/quote").status_code == 200  # no hardware searched: the checked protocol is still sold
+    orders.bucket("protocols")["p_test"]["evidence"]["verified"] = 0
+    assert client.post("/api/protocol/p_test/quote").status_code == 409  # nothing confirmed, nothing to sell
 
 
 def test_creem_signed_return_settles_the_order_once(client, protocol, monkeypatch):
@@ -180,7 +183,7 @@ def test_creem_signed_return_settles_the_order_once(client, protocol, monkeypatc
     assert client.get(back(), follow_redirects=False).status_code == 409  # paid for a different set of sources
     remote["metadata"] = {"evidence_sha256": quote["evidence_sha256"]}
     r = client.get(back(), follow_redirects=False)
-    assert r.status_code == 307 and r.headers["location"].endswith(f"/protocol?id=p_test&order={out['order_id']}")
+    assert r.status_code == 307 and r.headers["location"].endswith(f"/studio/p_test/pack?order={out['order_id']}")
     order = client.get(f"/api/protocol/orders/{out['order_id']}").json()
     assert order["status"] == "paid" and order["payment"]["proof"] == "signed_redirect+lookup"
     assert client.get(back(), follow_redirects=False).status_code == 307 and store.store["checkouts"]["ch_1"]["proof"] == "signed_redirect+lookup"
