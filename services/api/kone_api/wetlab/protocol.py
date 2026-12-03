@@ -85,17 +85,51 @@ def finish_protocol(draft: dict, source: dict, protocol_id: str | None = None) -
     def ev(value, quote):
         return {"quote": quote or "", "evidence": evidence.check(value, quote or "", page)}
 
+    def rows(value):
+        """The dicts in a list from the draft; a plain string is kept as a name, anything else is dropped."""
+        out = []
+        for r in value if isinstance(value, list) else []:
+            if isinstance(r, dict):
+                out.append(r)
+            elif isinstance(r, str) and r.strip():
+                out.append({"name": r.strip()})
+        return out
+
+    def num(value):
+        if isinstance(value, bool):
+            return None
+        if isinstance(value, (int, float)):
+            return value
+        if isinstance(value, str):
+            try:
+                f = float(value.strip())
+            except ValueError:
+                return None
+            return int(f) if f.is_integer() else f
+        return None
+
+    def txt(value, default=""):
+        return value if isinstance(value, str) else default
+
+    if not isinstance(draft, dict):
+        draft = {}
+    draft = {**draft, "reaction_volume_ul": num(draft.get("reaction_volume_ul")), "replicates": num(draft.get("replicates")),
+             "reaction_volume_quote": txt(draft.get("reaction_volume_quote")), "replicates_quote": txt(draft.get("replicates_quote"))}
+    for k in ("title", "assay", "chemistry", "summary"):
+        draft[k] = txt(draft.get(k))
+    if not isinstance(draft.get("not_stated"), list):
+        draft["not_stated"] = []
     components = []
-    for c in draft.get("components") or []:
-        components.append({"name": c.get("name", ""), "role": c.get("role", "other"), "volume_ul": c.get("volume_ul"),
-                           "final_concentration": c.get("final_concentration") or "", **ev(c.get("volume_ul"), c.get("quote"))})
+    for c in rows(draft.get("components")):
+        components.append({"name": txt(c.get("name")), "role": txt(c.get("role"), "other") or "other", "volume_ul": num(c.get("volume_ul")),
+                           "final_concentration": txt(c.get("final_concentration")), **ev(num(c.get("volume_ul")), txt(c.get("quote")))})
     cycling = []
-    for s in draft.get("cycling") or []:
-        cycling.append({"name": s.get("name", ""), "temp_c": s.get("temp_c"), "time_s": s.get("time_s"), "cycles": s.get("cycles"),
-                        **ev(s.get("temp_c"), s.get("quote"))})
-    curve_in = draft.get("standard_curve") or {}
-    curve = {"stated": bool(curve_in.get("stated")), "points": curve_in.get("points"), "dilution_factor": curve_in.get("dilution_factor"),
-             **ev(None, curve_in.get("quote"))}
+    for s in rows(draft.get("cycling")):
+        cycling.append({"name": txt(s.get("name")), "temp_c": num(s.get("temp_c")), "time_s": num(s.get("time_s")), "cycles": num(s.get("cycles")),
+                        **ev(num(s.get("temp_c")), txt(s.get("quote")))})
+    curve_in = draft.get("standard_curve") if isinstance(draft.get("standard_curve"), dict) else {}
+    curve = {"stated": bool(curve_in.get("stated")), "points": num(curve_in.get("points")), "dilution_factor": num(curve_in.get("dilution_factor")),
+             **ev(None, txt(curve_in.get("quote")))}
     if curve["evidence"] != "verified":  # an unconfirmed curve is treated as not stated; the plan then uses our default
         curve.update(points=None, dilution_factor=None, stated=False)
     rv = ev(draft.get("reaction_volume_ul"), draft.get("reaction_volume_quote"))
