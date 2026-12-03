@@ -30,6 +30,8 @@ export type TrainingRun = {
   error?: string | null;
   /** Full TensorBoard for this run (proxied by the backend). */
   tensorboard_url?: string | null;
+  /** Set while a finished run is being replayed: when that run was made. Its real curves are shown again, sped up. */
+  replay_of?: string;
 };
 
 /** Charts shown on the Practice screen. The first two are the headline numbers. */
@@ -123,6 +125,32 @@ export function startTraining(sceneId: string, onUpdate: (run: TrainingRun) => v
     clearTimeout(timer);
     if (stopRun && runId) void api.stopTraining(runId).catch(() => undefined); // SIGINT: the worker saves what it learned
   };
+}
+
+/**
+ * Demo mode: replays a finished practice run instead of starting a new one, in `seconds`. The curves and the final
+ * numbers are the ones that run logged; only the pace is different. Prefers a finished run of this scene, then the
+ * latest finished protocol run. Returns null when there is nothing to replay.
+ */
+export async function replayTraining(sceneId: string, onUpdate: (run: TrainingRun) => void, seconds = 10): Promise<(() => void) | null> {
+  const done = (r: BackendRun) => r.status === "done" && !!r.local_dir;
+  const runs = await api.allTrainings();
+  const rec = runs.find((r) => done(r) && r.scene_id === sceneId) ?? runs.find((r) => done(r) && r.preset === "protocol_gpu") ?? runs.find(done);
+  if (!rec) return null;
+  const { series } = await api.trainingScalars(rec.run_id);
+  const total = rec.progress?.timesteps ?? rec.total_timesteps ?? 1;
+  const t0 = Date.now();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const tick = () => {
+    const f = Math.min(1, (Date.now() - t0) / (seconds * 1000));
+    const scalars: Scalars = {};
+    for (const { tag } of TAGS) scalars[tag] = (series[tag] ?? []).filter(([step]) => step <= f * total).map(([step, value]) => [t0 / 1000, step, value]);
+    onUpdate({ run: rec.run_id, status: f < 1 ? "running" : "done", step: Math.round(f * total), total_steps: total, scalars, placeholder: false,
+      phase: f < 1 ? "running" : "done", error: null, tensorboard_url: null, replay_of: rec.created_at });
+    if (f < 1) timer = setTimeout(tick, 200);
+  };
+  tick();
+  return () => clearTimeout(timer);
 }
 
 /** TensorBoard-style smoothing: exponential moving average with debiasing of the zero start. */

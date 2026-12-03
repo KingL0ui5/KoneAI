@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, money, type TrainingAccess, type TrainingPart } from "@/lib/api";
-import { smooth, startTraining, TAGS, TENSORBOARD_URL, type ScalarPoint, type TrainingRun } from "@/lib/training";
+import { replayTraining, smooth, startTraining, TAGS, TENSORBOARD_URL, type ScalarPoint, type TrainingRun } from "@/lib/training";
 import { Button } from "./Panels";
 
 const IDLE: TrainingRun = { run: "", status: "idle", step: 0, total_steps: 2_000_000, scalars: {}, placeholder: true };
@@ -89,7 +89,14 @@ export default function PracticeStage({ sceneId, revision, itemNames, autoStart,
 
   const start = () => {
     stopRef.current?.();
-    stopRef.current = startTraining(sceneId, setRun);
+    if (!access?.bypass) return void (stopRef.current = startTraining(sceneId, setRun));
+    // Demo mode: no new GPU run. A finished practice run is replayed in ten seconds; without one, a real run starts.
+    let cancelled = false;
+    stopRef.current = () => void (cancelled = true);
+    replayTraining(sceneId, setRun).then(
+      (stopReplay) => !cancelled && (stopRef.current = stopReplay ?? startTraining(sceneId, setRun)),
+      () => !cancelled && (stopRef.current = startTraining(sceneId, setRun)),
+    );
   };
   const stop = () => {
     stopRef.current?.(true); // stops the run on the GPU machine; leaving the page does not
@@ -248,6 +255,12 @@ export default function PracticeStage({ sceneId, revision, itemNames, autoStart,
             <p className="text-sm">Training finished. Next, watch the robot run on your bench.</p>
             <Button onClick={onNext}>Run inference</Button>
           </div>
+        )}
+        {run.replay_of && (
+          <p className="mt-4 rounded-[6px] bg-ice px-3 py-2 text-[12px] leading-relaxed text-ink/80">
+            <span className="label mr-2 text-[9px]">Replay.</span>
+            These are the curves of the practice run made on {new Date(run.replay_of).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} on the GPU machine, shown again in ten seconds.
+          </p>
         )}
         {run.placeholder && (
           <p className="mt-4 rounded-[6px] bg-ice px-3 py-2 text-[12px] leading-relaxed text-ink/80">

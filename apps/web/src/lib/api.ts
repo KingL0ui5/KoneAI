@@ -150,6 +150,7 @@ export const api = {
   job: (job_id: string) => call<Job>(`/api/jobs/${job_id}`),
   trainingInfo: () => call<TrainingInfo>("/api/training/status"),
   trainings: (scene_id: string) => call<TrainingRun[]>(`/api/training?scene_id=${scene_id}`),
+  allTrainings: () => call<TrainingRun[]>("/api/training"),
   /** Without a preset the backend's default trains (pick_place_gpu: the GPU simulation, CPU fallback on the worker). */
   startTraining: (scene_id: string, preset?: string, total_timesteps?: number) => call<TrainingRun>("/api/training", { scene_id, preset, total_timesteps }),
   training: (run_id: string) => call<TrainingRun>(`/api/training/${run_id}`),
