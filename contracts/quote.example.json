@@ -1,0 +1,16 @@
+{
+ "schema": "quote/v1",
+ "quote_id": "q_b49610",
+ "scene_id": "scene_demo",
+ "scene_revision": 1,
+ "template_id": "pick_place_v1",
+ "config_hash": "so101_u190_f210_pick_place_v1",
+ "cache_hit": false,
+ "gpu_type": "verda_on_demand",
+ "est_gpu_minutes": 15,
+ "price_cents": 4900,
+ "currency": "EUR",
+ "creem_product_id": "prod_6BbLgvTG3Atpz64wfpHNE5",
+ "validation_pass": true,
+ "expires_at": "2026-12-03T12:12:18Z"
+}

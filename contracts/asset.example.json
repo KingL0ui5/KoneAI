@@ -1,0 +1,53 @@
+{
+ "schema": "asset/v1",
+ "asset_id": "arm_so101_class",
+ "category": "robot_arm",
+ "mjcf_template": "kone_sim.scene:robot_mjcf",
+ "base_model": "mujoco_menagerie/robotstudio_so101",
+ "params": {
+  "upper_arm_length": {
+   "value": 0.11,
+   "options": [
+    0.11,
+    0.15,
+    0.19
+   ],
+   "unit": "m"
+  },
+  "forearm_length": {
+   "value": 0.13,
+   "options": [
+    0.13,
+    0.17,
+    0.21
+   ],
+   "unit": "m"
+  }
+ },
+ "fixed": {
+  "actuator_model": "sts3215_v1",
+  "camera": "cam_usb_generic",
+  "controller": "controller_generic"
+ },
+ "printed_parts": [
+  {
+   "part": "upper_arm_link",
+   "stl_template": null,
+   "length_param": "upper_arm_length"
+  },
+  {
+   "part": "forearm_link",
+   "stl_template": null,
+   "length_param": "forearm_length"
+  }
+ ],
+ "spec": {
+  "payload": {
+   "value": 0.5,
+   "unit": "kg",
+   "confidence": "vendor page, unverified",
+   "source_url": "https://www.roboticscenter.ai/en/hardware/so-101/specs",
+   "retrieved_at": null
+  }
+ }
+}

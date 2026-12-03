@@ -1,0 +1,239 @@
+{
+ "schema": "bom/v1",
+ "scene_id": "scene_demo",
+ "scene_revision": 1,
+ "currency": "EUR",
+ "lines": [
+  {
+   "line": 1,
+   "part": "Feetech STS3215 serial bus servo (12 V)",
+   "qty": 6,
+   "unit_price_cents": 2998,
+   "currency": "EUR",
+   "listed_price": {
+    "amount": 25.0,
+    "currency": "GBP",
+    "page_price": 25,
+    "pack_quantity": 1
+   },
+   "other_prices": [
+    {
+     "supplier": "armdojo.com",
+     "unit_price": 19.99,
+     "currency": "USD",
+     "source_url": "https://armdojo.com/products/feetech-sts3215-serial-bus-servo"
+    },
+    {
+     "supplier": "dfrobot.com",
+     "unit_price": 19.9,
+     "currency": "USD",
+     "source_url": "https://dfrobot.com/product-2962.html"
+    },
+    {
+     "supplier": "amazon.com",
+     "unit_price": 27.99,
+     "currency": "USD",
+     "source_url": "https://amazon.com/FEETECH-Programmable-Magnetic-Continuous-Industrial/dp/B0FMY17QRT/ref=sr_1_15?sr=8-15"
+    },
+    {
+     "supplier": "amazon.com",
+     "unit_price": 12.24,
+     "currency": "USD",
+     "source_url": "https://amazon.com/STS3215-Programmable-Magnetic-Encoder-Arduino/dp/B0FVS5HD2V"
+    }
+   ],
+   "price_confidence": "listed",
+   "supplier": "rchobby-models.co.uk",
+   "source_url": "https://rchobby-models.co.uk/feetech-sts3215-30kg-12v-ttl-serial-bus-servo",
+   "source_title": "FEETECH STS3215 30kg 12V TTL Serial Bus Smart Servo – ST-3215-C018",
+   "in_stock": true,
+   "alternatives": [
+    "https://amazon.com/FEETECH-Programmable-Magnetic-Continuous-Industrial/dp/B0FMY17QRT/ref=sr_1_15?sr=8-15",
+    "https://rchobby-models.co.uk/feetech-sts3215-30kg-12v-ttl-serial-bus-servo",
+    "https://armdojo.com/products/feetech-sts3215-serial-bus-servo",
+    "https://amazon.com/STS3215-Programmable-Magnetic-Encoder-Arduino/dp/B0FVS5HD2V",
+    "https://dfrobot.com/product-2962.html"
+   ],
+   "retrieved_at": "2026-12-03T10:15:12Z",
+   "query": "Feetech STS3215 12V 30kg serial bus servo buy"
+  },
+  {
+   "line": 2,
+   "part": "Serial bus servo driver board (USB)",
+   "qty": 1,
+   "unit_price_cents": 1565,
+   "currency": "EUR",
+   "listed_price": {
+    "amount": 16.99,
+    "currency": "USD",
+    "page_price": 16.99,
+    "pack_quantity": 1
+   },
+   "other_prices": [
+    {
+     "supplier": "amazon.com",
+     "unit_price": 12.99,
+     "currency": "USD",
+     "source_url": "https://amazon.com/Waveshare-Integrates-Control-Applicable-Integrate/dp/B0CJ6TP3TP"
+    },
+    {
+     "supplier": "amazon.com",
+     "unit_price": 32.99,
+     "currency": "USD",
+     "source_url": "https://amazon.com/DIYmall-STS3215-Magnetic-Encoder-Bracket/dp/B0FGNSRCYT/ref=sr_1_18?sr=8-18"
+    },
+    {
+     "supplier": "amazon.com",
+     "unit_price": 25.99,
+     "currency": "USD",
+     "source_url": "https://amazon.com/Waveshare-Servo-Precision-Programmable-Switchable/dp/B0G2576KKN/ref=sr_1_35?sr=8-35"
+    }
+   ],
+   "price_confidence": "listed",
+   "supplier": "waveshare.com",
+   "source_url": "https://waveshare.com/st3215-servo.htm?sku=33014",
+   "source_title": "ST3215 Series Serial Bus Servo",
+   "in_stock": null,
+   "alternatives": [
+    "https://amazon.com/Waveshare-Integrates-Control-Applicable-Integrate/dp/B0CJ6TP3TP",
+    "https://amazon.com/DIYmall-STS3215-Magnetic-Encoder-Bracket/dp/B0FGNSRCYT/ref=sr_1_18?sr=8-18",
+    "https://amazon.com/Waveshare-Servo-Precision-Programmable-Switchable/dp/B0G2576KKN/ref=sr_1_35?sr=8-35",
+    "https://waveshare.com/product/accessories/motors-servos.htm",
+    "https://waveshare.com/st3215-servo.htm?sku=33014"
+   ],
+   "retrieved_at": "2026-12-03T10:15:14Z",
+   "query": "Waveshare serial bus servo driver board STS3215 buy"
+  },
+  {
+   "line": 3,
+   "part": "USB camera module",
+   "qty": 1,
+   "unit_price_cents": 3039,
+   "currency": "EUR",
+   "listed_price": {
+    "amount": 32.99,
+    "currency": "USD",
+    "page_price": 32.99,
+    "pack_quantity": 1
+   },
+   "other_prices": [
+    {
+     "supplier": "shop.wowrobo.com",
+     "unit_price": 28.0,
+     "currency": "USD",
+     "source_url": "https://shop.wowrobo.com/products/2mp-usb-camera-module-for-so-arm100-101-30fps-3m-cable"
+    },
+    {
+     "supplier": "files.seeedstudio.com",
+     "unit_price": 30.0,
+     "currency": "USD",
+     "source_url": "https://files.seeedstudio.com/Bazaar/product_pdf/100079619.pdf"
+    }
+   ],
+   "price_confidence": "listed",
+   "supplier": "armdojo.com",
+   "source_url": "https://armdojo.com/products/usb-camera-module-1080p-wide-angle-lerobot?variant=50760955986159",
+   "source_title": "USB Camera Module 1080p 2 MP UVC, Wide-Angle M12 Lens (60°–140°), Plug-and-Play for LeRobot Wrist and Overhead Cameras",
+   "in_stock": null,
+   "alternatives": [
+    "https://armdojo.com/products/usb-camera-module-1080p-wide-angle-lerobot?variant=50760955986159",
+    "https://armdojo.com/products/lerobot-camera-kit-wrist-overhead-usb-cameras",
+    "https://eckstein-shop.de/lerobot-soarm101-pro-dual-arm-12v_1",
+    "https://shop.wowrobo.com/products/2mp-usb-camera-module-for-so-arm100-101-30fps-3m-cable",
+    "https://files.seeedstudio.com/Bazaar/product_pdf/100079619.pdf"
+   ],
+   "retrieved_at": "2026-12-03T10:15:12Z",
+   "query": "USB camera module 1080p UVC for SO-101 robot arm buy"
+  },
+  {
+   "line": 4,
+   "part": "12 V 5 A power supply for the servos",
+   "qty": 1,
+   "unit_price_cents": 1749,
+   "currency": "EUR",
+   "listed_price": {
+    "amount": 18.99,
+    "currency": "USD",
+    "page_price": 18.99,
+    "pack_quantity": 1
+   },
+   "other_prices": [
+    {
+     "supplier": "amazon.com",
+     "unit_price": 12.29,
+     "currency": "USD",
+     "source_url": "https://amazon.com/ALITOVE-Adapter-100-240V-Converter-Transformer/dp/B0C776KMTT"
+    },
+    {
+     "supplier": "amazon.com",
+     "unit_price": 15.99,
+     "currency": "USD",
+     "source_url": "https://amazon.com/Facmogu-5-5x2-1mm-Switching-Transformer-Converter/dp/B09BQBWKKT"
+    }
+   ],
+   "price_confidence": "listed",
+   "supplier": "armdojo.com",
+   "source_url": "https://armdojo.com/products/servo-power-adapter-12v-5a-dc-5-5x2-1",
+   "source_title": "Adjustable Servo Power Supply 3–12 V 5 A with Voltage Display, DC 5.5×2.1 mm, US / EU / UK Plug — for 12 V Feetech Servos (STS3215-C018, STS3250) and SO-ARM101 Follower Arm",
+   "in_stock": null,
+   "alternatives": [
+    "https://armdojo.com/products/servo-power-adapter-12v-5a-dc-5-5x2-1",
+    "https://amazon.com/ALITOVE-Adapter-100-240V-Converter-Transformer/dp/B0C776KMTT",
+    "https://amazon.com/Facmogu-5-5x2-1mm-Switching-Transformer-Converter/dp/B09BQBWKKT",
+    "https://newegg.com/p/16J-02GJ-00498",
+    "https://circuitzone.com/shop/power-protection/power-cables-extensions/sansun-12v-5a-60w-ac-dc-power-adapter-with-5-5x2-1mm-jack"
+   ],
+   "retrieved_at": "2026-12-03T10:15:14Z",
+   "query": "12V 5A DC power adapter 5.5x2.1 SO-101 STS3215 buy"
+  },
+  {
+   "line": 5,
+   "part": "Upper arm link, 19 cm (3D-printed)",
+   "qty": 1,
+   "unit_price_cents": 1140,
+   "currency": "EUR",
+   "price_confidence": "estimate",
+   "supplier": "print-on-demand or self-print",
+   "stl": "upper_arm_0190.stl"
+  },
+  {
+   "line": 6,
+   "part": "Forearm link, 21 cm (3D-printed)",
+   "qty": 1,
+   "unit_price_cents": 1260,
+   "currency": "EUR",
+   "price_confidence": "estimate",
+   "supplier": "print-on-demand or self-print",
+   "stl": "forearm_0210.stl"
+  },
+  {
+   "line": 7,
+   "part": "AprilTag labels for tote and carton (print at home)",
+   "qty": 2,
+   "unit_price_cents": 0,
+   "currency": "EUR",
+   "price_confidence": "estimate",
+   "supplier": "self-print"
+  }
+ ],
+ "total_cents": 26741,
+ "total_is_complete": true,
+ "fx": {
+  "rates_per_eur": {
+   "EUR": 1.0,
+   "AUD": 1.6386,
+   "CAD": 1.5477,
+   "CNY": 7.2306,
+   "GBP": 0.83385,
+   "JPY": 175.17,
+   "USD": 1.0856
+  },
+  "source_url": "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml",
+  "retrieved_at": "2026-12-03T10:15:11Z"
+ },
+ "prices_as_of": "2026-12-03T10:15:14Z",
+ "notes": [
+  "Printed-link prices are our own estimate. Shipping and import duty are not included."
+ ],
+ "search_provider": "Keenable"
+}

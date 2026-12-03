@@ -1,0 +1,277 @@
+{
+ "schema": "scene/v1",
+ "scene_id": "scene_demo",
+ "revision": 1,
+ "robot": {
+  "instance_id": "robot_0",
+  "asset_id": "arm_so101_class",
+  "params": {
+   "upper_arm_length": 0.19,
+   "forearm_length": 0.21
+  },
+  "params_reason": "longest arm: the shorter presets cannot reach every corner of the tote and carton with the tool pointing down",
+  "base_pose": {
+   "pos": [
+    0,
+    0,
+    0.75
+   ],
+   "quat": [
+    1,
+    0,
+    0,
+    0
+   ]
+  }
+ },
+ "objects": [
+  {
+   "instance_id": "table_0",
+   "asset_id": "table_120x60",
+   "pose": {
+    "pos": [
+     0.25,
+     0,
+     0
+    ],
+    "quat": [
+     1,
+     0,
+     0,
+     0
+    ]
+   },
+   "params": {
+    "size": [
+     1.2,
+     0.9
+    ],
+    "height": 0.75
+   }
+  },
+  {
+   "instance_id": "tote_0",
+   "asset_id": "tote_small",
+   "pose": {
+    "pos": [
+     0.1,
+     0.2,
+     0.75
+    ],
+    "quat": [
+     1,
+     0,
+     0,
+     0
+    ]
+   },
+   "params": {
+    "size": [
+     0.2,
+     0.16
+    ],
+    "wall": 0.03,
+    "fiducial_id": 3
+   }
+  },
+  {
+   "instance_id": "carton_0",
+   "asset_id": "shipping_carton",
+   "pose": {
+    "pos": [
+     0.1,
+     -0.2,
+     0.75
+    ],
+    "quat": [
+     1,
+     0,
+     0,
+     0
+    ]
+   },
+   "params": {
+    "size": [
+     0.22,
+     0.18
+    ],
+    "wall": 0.08,
+    "fiducial_id": 7,
+    "mass": 0.25
+   }
+  },
+  {
+   "instance_id": "part_0",
+   "asset_id": "item_phone_case",
+   "pose": {
+    "pos": [
+     0.08,
+     0.185,
+     0.78
+    ],
+    "quat": [
+     1,
+     0,
+     0,
+     0
+    ]
+   },
+   "params": {
+    "shape": "box",
+    "size": [
+     0.15,
+     0.08,
+     0.02
+    ],
+    "mass": 0.072,
+    "rgba": "0.90 0.45 0.20 1"
+   }
+  },
+  {
+   "instance_id": "part_1",
+   "asset_id": "item_cable_reel",
+   "pose": {
+    "pos": [
+     0.1,
+     0.21500000000000002,
+     0.8600000000000001
+    ],
+    "quat": [
+     1,
+     0,
+     0,
+     0
+    ]
+   },
+   "params": {
+    "shape": "cylinder",
+    "size": [
+     0.1,
+     0.1,
+     0.04
+    ],
+    "mass": 0.094,
+    "rgba": "0.25 0.60 0.90 1"
+   }
+  },
+  {
+   "instance_id": "part_2",
+   "asset_id": "item_small_box",
+   "pose": {
+    "pos": [
+     0.12000000000000001,
+     0.185,
+     0.9400000000000001
+    ],
+    "quat": [
+     1,
+     0,
+     0,
+     0
+    ]
+   },
+   "params": {
+    "shape": "box",
+    "size": [
+     0.12,
+     0.1,
+     0.06
+    ],
+    "mass": 0.216,
+    "rgba": "0.35 0.75 0.40 1"
+   }
+  }
+ ],
+ "zones": [
+  {
+   "zone_id": "shipping_carton",
+   "pos": [
+    0.1,
+    -0.2,
+    0.75
+   ],
+   "size": [
+    0.22,
+    0.18,
+    0.08
+   ],
+   "fiducial_id": 7,
+   "attached_to": "carton_0"
+  }
+ ],
+ "task": {
+  "template_id": "pick_place_v1",
+  "params": {
+   "pick_objects": [
+    "part_0",
+    "part_1",
+    "part_2"
+   ],
+   "place_zone": "shipping_carton"
+  }
+ },
+ "scenery": {
+  "floor_size_m": [
+   56.6,
+   35.4
+  ],
+  "aisles": 8,
+  "shelf_rows_per_aisle": 2,
+  "station_pos": [
+   0,
+   0,
+   0
+  ]
+ },
+ "items": [
+  {
+   "item_id": "phone_case",
+   "shape": "box",
+   "size_m": [
+    0.15,
+    0.08,
+    0.02
+   ],
+   "mass_kg": 0.072,
+   "mass_estimated": true,
+   "accepted": true
+  },
+  {
+   "item_id": "cable_reel",
+   "shape": "cylinder",
+   "size_m": [
+    0.1,
+    0.1,
+    0.04
+   ],
+   "mass_kg": 0.094,
+   "mass_estimated": true,
+   "accepted": true
+  },
+  {
+   "item_id": "small_box",
+   "shape": "box",
+   "size_m": [
+    0.12,
+    0.1,
+    0.06
+   ],
+   "mass_kg": 0.216,
+   "mass_estimated": true,
+   "accepted": true
+  },
+  {
+   "item_id": "large_box",
+   "shape": "box",
+   "size_m": [
+    0.4,
+    0.3,
+    0.3
+   ],
+   "mass_kg": 10.8,
+   "mass_estimated": true,
+   "accepted": false,
+   "reject_reason": "larger than the 15 cm item limit"
+  }
+ ]
+}

@@ -1,0 +1,81 @@
+{
+ "actuator_id": "sts3215_v1",
+ "readings": [
+  {
+   "gear_ratio": null,
+   "model": "STS3215",
+   "no_load_speed_rpm": null,
+   "resolution_steps_per_rev": 4096,
+   "stall_torque_kg_cm": 30,
+   "stall_torque_voltage_v": 12,
+   "weight_g": 55,
+   "stall_torque_nm": 2.94,
+   "source_url": "https://torquemicro.com/products/feetech-sts3215-servo-motor",
+   "source_title": "FEETECH STS3215 Servo Motor",
+   "retrieved_at": "2026-12-03T10:13:46Z"
+  },
+  {
+   "gear_ratio": "1/345",
+   "model": "STS3215",
+   "no_load_speed_rpm": 52,
+   "resolution_steps_per_rev": 4095,
+   "stall_torque_kg_cm": 19.5,
+   "stall_torque_voltage_v": 7.4,
+   "weight_g": null,
+   "stall_torque_nm": 1.91,
+   "source_url": "https://ay-robots.com/blog/en/safety-limits-for-an-autonomous-arm",
+   "source_title": "Safety Limits for an Autonomous Arm: Joints, Torque, Stop",
+   "retrieved_at": "2026-12-03T10:13:46Z"
+  },
+  {
+   "gear_ratio": null,
+   "model": "STS3215",
+   "no_load_speed_rpm": 52,
+   "resolution_steps_per_rev": 4096,
+   "stall_torque_kg_cm": 19.5,
+   "stall_torque_voltage_v": 7.4,
+   "weight_g": 55,
+   "stall_torque_nm": 1.91,
+   "source_url": "https://manuals.plus/m/eeac0fb6b73bf2215974d8f73fb7db0f09d59a59f5affff99aa89fee64948286",
+   "source_title": "STS3215 7.4V 19KG.CM TTL Serial Servo Technical Specification",
+   "retrieved_at": "2026-12-03T10:13:46Z"
+  },
+  {
+   "gear_ratio": "1:345, 1:191, 1:147",
+   "model": "STS3215",
+   "no_load_speed_rpm": 52,
+   "resolution_steps_per_rev": 4096,
+   "stall_torque_kg_cm": 27.4,
+   "stall_torque_voltage_v": 7.4,
+   "weight_g": 55,
+   "stall_torque_nm": 2.69,
+   "source_url": "https://mikrobotacademy.com/shop/feetech-sts3215-servo",
+   "source_title": "Feetech STS3215 Servo 7.4V",
+   "retrieved_at": "2026-12-03T10:13:46Z"
+  },
+  {
+   "gear_ratio": null,
+   "model": "STS3215",
+   "no_load_speed_rpm": null,
+   "resolution_steps_per_rev": 4096,
+   "stall_torque_kg_cm": 19,
+   "stall_torque_voltage_v": 7.4,
+   "weight_g": 55,
+   "stall_torque_nm": 1.86,
+   "source_url": "https://ftservo.github.io/ftservo-wiki/en/products/models/st-3215-c001/main",
+   "source_title": "ST-3215-C001 - FEETECH Wiki",
+   "retrieved_at": "2026-12-03T10:13:46Z"
+  }
+ ],
+ "searched": [
+  "https://torquemicro.com/products/feetech-sts3215-servo-motor",
+  "https://ay-robots.com/blog/en/safety-limits-for-an-autonomous-arm",
+  "https://manuals.plus/m/eeac0fb6b73bf2215974d8f73fb7db0f09d59a59f5affff99aa89fee64948286",
+  "https://mikrobotacademy.com/shop/feetech-sts3215-servo",
+  "https://ftservo.github.io/ftservo-wiki/en/products/models/st-3215-c001/main"
+ ],
+ "model_stall_torque_nm": 2.94,
+ "sources_agreeing": 1,
+ "sources_read": 5,
+ "note": "The simulation uses the 12 V figure. Sources quoting a lower torque refer to the 7.4 V variant; the parts list therefore specifies the 12 V servo."
+}

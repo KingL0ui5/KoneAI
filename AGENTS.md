@@ -1,0 +1,69 @@
+# KoneAI / Robot Policy Studio
+
+A small warehouse describes what it packs, watches a robot arm pack those items in a simulated copy of its packing
+station, and buys a Robot Pack (parts list, build steps, test report). Product context:
+`context/Hackathon Team Context Robot Policy Studio.md`. Contracts with examples: `contracts/`.
+
+## Layout
+
+```
+apps/web/            Astro + React + Tailwind website (landing page, /studio/[simId]). Holds no secrets.
+  src/lib/api.ts       typed client for the backend; src/lib/sim.ts: sim server wire types
+  src/components/studio/  Studio (flow), LiveViewport (three.js), Panels (cards), ChatPanel (copilot)
+services/api/kone_api/  FastAPI backend, the only holder of keys
+  config.py store.py     settings + keys; JSON-file store (artifacts/store.json)
+  llm/                   prompts, prompt -> brief (Claude, rule parser fallback), chat edits to the brief
+  integrations/          anthropic.py, keenable.py, creem.py (one module per outside service)
+  bom.py sim_client.py   Keenable-sourced parts list + motor check; calls to the sim server
+  jobs/                  pricing.py (the only place prices are set), orders.py (payment -> job), pack.py (zip)
+  routes/                brief, simulations, assets, billing, jobs
+sim/kone_sim/        scene.py (brief -> scene/v1 -> MJCF, the one scene compiler), station.py (live sim, scripted
+                     controller, validation), server.py (WebSocket sim server), plus RL training templates
+contracts/           one example JSON per contract; scripts/make_contract_examples.py regenerates the offline ones
+```
+
+## Run
+
+```bash
+make install     # uv sync --all-packages (one .venv in the repo root) + npm ci in apps/web
+make sim         # sim server, :8100
+make api         # backend, :8000
+make web         # website, http://localhost:4321  (use localhost, not 127.0.0.1)
+make check       # pytest + tsc + astro build
+```
+
+Node 24 is expected on PATH for `apps/web`.
+
+## Keys and money
+
+- Keys are read from `.venv/api.yml` (`creem`, `keenable`, `claude`) or from a `.env` file / real environment
+  variables (see `.env.example`). `.venv/api.yml` lives inside the virtualenv directory: `uv sync` keeps it, but
+  deleting or recreating `.venv` (`rm -rf .venv`, `uv venv --clear`) deletes the keys. Back the file up first.
+- The Creem key currently in use is a LIVE key: every checkout charges a real card. A `creem_test_` key switches
+  to Creem's sandbox automatically. Two products exist in the live store (Robot Pack €49, Layout change credits €29);
+  their ids are cached in `artifacts/store.json`.
+- Money is EUR cents everywhere (Creem sells in EUR or USD only).
+- Claude model: `LLM_MODEL` (default `claude-haiku-5-5`).
+
+## Conventions
+
+- SI units, z up, quaternions `[w, x, y, z]`; only `LiveViewport.tsx` converts to three.js.
+- The agent only fills in `warehouse_brief/v1`; our code checks item limits and builds the scene.
+- A Robot Pack can only be bought for a scene whose validation report passed (`jobs/orders.py::new_job`).
+- Customer-facing copy: "your robot's brain", "practice runs", "test report"; never "safety certificate".
+- Add third-party code, models and services to `CREDITS.md` as you add them.
+
+## Known gaps (do not present these as done)
+
+- No trained policy: the robot is driven by the scripted controller in `station.py`; nothing runs on Verda yet.
+- Grasping uses a weld constraint ("grasp assist"); finger grip is not simulated.
+- The path after a real Creem payment (signed return, webhook, credit grant) has not been exercised.
+- No STL files, calibration wizard or ONNX export in the Robot Pack.
+- `DeploymentDemo` and `PlatformTabs` on the landing page are illustrative animations, not real deployments.
+
+## Testing notes
+
+- `uv run pytest` covers the scene compiler, IK, sim contracts, controller episodes, the rule parser, pricing gates
+  and Creem signatures. Tests never call Claude, Keenable or Creem.
+- Browser checks so far were Playwright scripts driving the site headlessly (not in the repo).
+- Never use `pkill -f` with a pattern that also appears in your own command line.

@@ -1,0 +1,32 @@
+{
+ "schema": "sim_input/v1",
+ "session_id": "sess_demo",
+ "events": [
+  {
+   "type": "drag",
+   "body": "part_0",
+   "target_pos": [
+    0.1,
+    0.2,
+    0.85
+   ]
+  },
+  {
+   "type": "spawn",
+   "item_id": "cable_reel"
+  },
+  {
+   "type": "push",
+   "body": "carton_0",
+   "force": [
+    5,
+    0,
+    0
+   ],
+   "duration_s": 0.2
+  },
+  {
+   "type": "reset"
+  }
+ ]
+}

@@ -1,0 +1,10 @@
+{
+ "schema": "session/v1",
+ "session_id": "sess_5e31c852",
+ "scene_id": "scene_demo",
+ "scene_revision": 1,
+ "wss_url": "ws://localhost:8100/ws/sess_5e31c852",
+ "token": "<short-lived token>",
+ "expires_at": "2026-12-03T11:26:50Z",
+ "policy": "scripted_motion_planner_v1"
+}

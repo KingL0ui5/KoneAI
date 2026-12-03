@@ -1,0 +1,22 @@
+{
+ "schema": "actuator_model/v1",
+ "actuator_id": "sts3215_v1",
+ "stall_torque_nm": 2.94,
+ "position_gain": 998.22,
+ "velocity_gain": 2.731,
+ "joint_damping": 0.6,
+ "joint_frictionloss": 0.052,
+ "joint_armature": 0.028,
+ "max_speed_rad_s": null,
+ "gear_backlash_rad": null,
+ "control_latency_s": null,
+ "randomisation": null,
+ "bench_measured": false,
+ "sources": [
+  {
+   "field": "all non-null values",
+   "retrieved_at": "2026-12-03T09:46:00Z",
+   "source_url": "https://github.com/google-deepmind/mujoco_menagerie/blob/main/robotstudio_so101/so101.xml"
+  }
+ ]
+}

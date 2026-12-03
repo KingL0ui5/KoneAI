@@ -1,0 +1,68 @@
+{
+ "schema": "warehouse_brief/v1",
+ "floor_area_m2": 2000.0,
+ "aisles": 8,
+ "shelf_rows_per_aisle": 2,
+ "items": [
+  {
+   "item_id": "phone_case",
+   "shape": "box",
+   "size_m": [
+    0.15,
+    0.08,
+    0.02
+   ],
+   "mass_kg": 0.072,
+   "mass_estimated": true,
+   "accepted": true
+  },
+  {
+   "item_id": "cable_reel",
+   "shape": "cylinder",
+   "size_m": [
+    0.1,
+    0.1,
+    0.04
+   ],
+   "mass_kg": 0.094,
+   "mass_estimated": true,
+   "accepted": true
+  },
+  {
+   "item_id": "small_box",
+   "shape": "box",
+   "size_m": [
+    0.12,
+    0.1,
+    0.06
+   ],
+   "mass_kg": 0.216,
+   "mass_estimated": true,
+   "accepted": true
+  },
+  {
+   "item_id": "large_box",
+   "shape": "box",
+   "size_m": [
+    0.4,
+    0.3,
+    0.3
+   ],
+   "mass_kg": 10.8,
+   "mass_estimated": true,
+   "accepted": false,
+   "reject_reason": "larger than the 15 cm item limit"
+  }
+ ],
+ "assumptions": [
+  "masses estimated from size at 300 kg/m³",
+  "one packing station shown",
+  "cable reels: height assumed to be 40% of the diameter"
+ ],
+ "task": {
+  "template_id": "pick_place_v1",
+  "from": "tote",
+  "to": "shipping_carton"
+ },
+ "source": "rule_parser"
+}
