@@ -122,7 +122,7 @@ export default function TestPanel({ sceneId, brief, report, live, onRetrain, onN
   return (
     <aside className="absolute bottom-3 right-3 top-3 flex w-[340px] flex-col overflow-hidden rounded-[6px] bg-white/95 shadow-[0_0_0_1px_rgb(12_33_38/0.08)] backdrop-blur">
       <header className="px-4 pb-3 pt-3.5">
-        <span className="label text-[10px] text-accent">Test</span>
+        <span className="label text-[10px] text-accent">Inference</span>
         <p className="mt-1 text-[15px] tracking-tight text-ink" aria-live="polite">
           {live ? `${live.items_packed} of ${live.items_total} moved · ${words(live.phase)}` : "Connecting…"}
         </p>

@@ -94,7 +94,7 @@ export default function PracticeStage({ sceneId, revision, itemNames, autoStart,
             {run.status === "idle" && <Button onClick={start}>Start training</Button>}
             {run.status === "running" && <Button quiet onClick={stop}>Stop</Button>}
             {run.status === "done" && <Button quiet onClick={start}>Train again</Button>}
-            {run.status === "done" && <Button onClick={onNext}>Test it</Button>}
+            {run.status === "done" && <Button onClick={onNext}>Run inference</Button>}
           </div>
         </div>
 
@@ -112,11 +112,17 @@ export default function PracticeStage({ sceneId, revision, itemNames, autoStart,
               </a>
             )}
             <button onClick={onNext} className="underline decoration-line underline-offset-2 hover:text-accent">
-              Skip to testing
+              Skip to inference
             </button>
           </span>
         </div>
 
+        {run.status === "done" && (
+          <div className="mt-4 flex items-center justify-between gap-4 rounded-[6px] bg-white px-4 py-3 shadow-[0_0_0_1px_rgb(12_156_140/0.35)]">
+            <p className="text-sm">Training finished. Next, watch the robot run on your bench.</p>
+            <Button onClick={onNext}>Run inference</Button>
+          </div>
+        )}
         {run.placeholder && (
           <p className="mt-4 rounded-[6px] bg-ice px-3 py-2 text-[12px] leading-relaxed text-ink/80">
             <span className="label mr-2 text-[9px]">Placeholder data.</span>

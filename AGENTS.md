@@ -24,7 +24,7 @@ contracts/           one example JSON per contract; scripts/make_contract_exampl
 
 ## Studio stages
 
-`/studio/<id>` Environment, `/train` Training, `/live` Test, `/pack` Summary (one `Studio` component, stage in the URL).
+`/studio/<id>` Environment, `/train` Training, `/live` Inference, `/pack` Summary (one `Studio` component, stage in the URL).
 There are no stage tabs: each screen has one forward button. The landing page and studio use a clinical wet-lab look
 (tokens in `src/styles/global.css`: `paper`, `ink`, `line`, `accent` teal, `mint`, `aqua`, `sky`, `ice`).
 
