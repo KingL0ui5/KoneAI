@@ -17,8 +17,9 @@ from starlette.requests import ClientDisconnect
 from kone_api import config
 from kone_api.gpu import hardware, training, workers
 from kone_api.gpu.training import trainings
-from kone_api.store import scenes
+from kone_api.store import briefs, scenes
 from kone_sim import scalars
+from kone_sim.scene import add_labware, brief_to_scene
 
 router = APIRouter(prefix="/api/training")
 _HOP = {"connection", "keep-alive", "transfer-encoding", "content-encoding", "content-length", "host", "cookie"}
@@ -44,6 +45,24 @@ async def status():
             "hardware": hardware.describe(workers.record())}
 
 
+def _practice_scene(scene: dict, brief: dict) -> dict:
+    """The scene a practice run trains on. The bench no longer shows the packing task, but pick-and-place still needs
+    something to pick and somewhere to put it: for a bench without items, the tote, the items and the carton are
+    built from the brief again, on the customer's arm, and the labware is stood back on the space that is left."""
+    if scene.get("items") or not brief.get("items"):
+        return scene
+    full = brief_to_scene(brief, scene_id=scene["scene_id"], revision=scene.get("revision", 1))
+    full["robot"] = {**full["robot"], **{k: v for k, v in scene["robot"].items() if k in ("model", "suggested")}}
+    for o in scene["objects"]:
+        if o["asset_id"] != "labware":
+            continue
+        try:
+            full = add_labware(full, o["params"]["spec"], name=o["params"].get("name"), source_url=o["params"].get("source_url"))
+        except (ValueError, KeyError):
+            continue  # no room beside the tote and the carton
+    return full
+
+
 @router.post("")
 async def start(body: dict):
     """Body: ``{"scene_id", "preset"?: "pick_place_gpu", "total_timesteps"?}``.
@@ -61,6 +80,8 @@ async def start(body: dict):
         scene = scenes.get(scene_id or "")
         if not scene:
             raise HTTPException(404 if scene_id else 400, "unknown scene" if scene_id else "scene_id is required")
+        if config.GPU_PROVIDER == "local":  # no CUDA here: the protocol task cannot train, so practise pick-and-place
+            scene = _practice_scene(scene, briefs.get(scene_id) or {})
     try:
         rec = training.start(preset=preset, config_overrides=overrides, scene_id=scene_id, scene=scene)
     except training.TrainingError as e:

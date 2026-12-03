@@ -247,7 +247,6 @@ export default function RunStage({ protocol, onNext }: { protocol: Protocol; onN
             </div>
             <span className="rounded-full bg-mint px-2.5 py-0.5 font-mono text-[11px] text-ink">learned, not scripted</span>
           </div>
-          <video src="/videos/protocol_policy.mp4" autoPlay loop muted playsInline controls className="mt-3 w-full rounded-[4px] bg-ink" />
           <dl className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4">
             {[
               ["Protocols completed", "100%", "13,346 test runs"],

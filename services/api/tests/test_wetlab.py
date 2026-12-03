@@ -220,3 +220,23 @@ def test_a_dropped_paper_keeps_its_file_name_as_the_source():
     source = asyncio.run(read_source(None, "Each 20 ul reaction contained 10 ul of master mix.", "Smith 2024 methods"))
     assert source["kind"] == "uploaded_file" and source["title"] == "Smith 2024 methods" and source["url"] is None
     assert asyncio.run(read_source(None, "Each 20 ul reaction contained 10 ul of master mix."))["kind"] == "pasted_text"
+
+
+def test_finish_protocol_survives_entries_that_are_not_objects():
+    from kone_api.wetlab.protocol import finish_protocol
+
+    text = "Each 20 ul reaction contained 10 ul of master mix. 95 C for 15 s, 40 cycles."
+    source = {"kind": "pasted_text", "url": None, "title": "Pasted protocol", "text": text, "retrieved_at": "2025-01-01T00:00:00Z"}
+    draft = {"title": "Test", "is_qpcr": True, "reaction_volume_ul": 20, "reaction_volume_quote": "Each 20 ul reaction",
+             "components": ["water", None, 7, {"name": "master mix", "role": "master_mix", "volume_ul": 10, "final_concentration": "",
+                                               "quote": "10 ul of master mix"}],
+             "cycling": ["denaturation", {"name": "denaturation", "temp_c": 95, "time_s": 15, "cycles": 40, "quote": "95 C for 15 s"}, 3],
+             "standard_curve": "none", "replicates": "three", "replicates_quote": None, "not_stated": "nothing"}
+    protocol = finish_protocol(draft, source)
+    assert protocol["schema"] == "protocol/v1" and protocol["plan"]
+    assert [c["name"] for c in protocol["components"]] == ["water", "master mix"]
+    assert protocol["components"][0]["volume_ul"] is None and protocol["components"][0]["role"] == "other"
+    assert protocol["components"][1]["volume_ul"] == 10
+    assert [s["temp_c"] for s in protocol["cycling"]] == [None, 95]
+    assert protocol["standard_curve"]["stated"] is False and protocol["replicates"] is None and protocol["not_stated"] == []
+    assert finish_protocol({"components": None, "cycling": "x"}, source)["components"] == []
