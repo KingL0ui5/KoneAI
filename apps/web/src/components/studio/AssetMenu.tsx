@@ -365,7 +365,6 @@ export default function AssetMenu({ suggestFor, prompt = "", onImport, imported 
             {results && (results.length ? <Section title="Search results" aside={results.every((a) => a.spec?.confidence === "default") ? "standard size" : "read by Keenable"} assets={results} onDown={onDown} onAdd={onImport && ((a) => void add(a, null))} busyId={busyId} /> : <p className="mt-3 text-[12px] text-ink/50">{searchFailed ? "Search is unavailable right now." : "No results."}</p>)}
             <Section title="Labware" assets={labware} onDown={onDown} onAdd={onImport && ((a) => void add(a, null))} busyId={busyId} />
           </div>
-          <p className="label border-t border-line px-3 py-2 text-[9px] leading-relaxed text-ink/50">Every piece is added to the simulation at the size shown, with a link to the page it came from.</p>
         </aside>
       )}
 
