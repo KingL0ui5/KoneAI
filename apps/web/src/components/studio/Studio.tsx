@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { accountId, api, words, type Bom, type Brief, type ChatMessage, type Config, type Credits, type Job, type Quote, type Report, type Scene, type SceneBundle, type ServoSpec, type Session, type TrainingAccess, type TrainingPart } from "@/lib/api";
 import type { Asset } from "@/lib/assets";
 import type { Suggestion } from "@/lib/assets";
-import { signedInEmail } from "@/lib/auth";
 import type { SimManifest, SimStatus } from "@/lib/sim";
 import { STAGES, type Stage } from "@/lib/stages";
 import { DEFAULT_ROBOT_ID, type Robot } from "@/lib/robots";
@@ -15,15 +15,6 @@ import PracticeStage from "./PracticeStage";
 import RobotPicker from "./RobotPicker";
 import SummaryStage from "./SummaryStage";
 import TestPanel from "./TestPanel";
-
-const SITE_LINKS = [
-  ["Home", "/"],
-  ["Platform", "/#platform"],
-  ["Preview", "/#demo"],
-  ["Company", "/#company"],
-  ["Pricing", "/#pricing"],
-  ["Security", "/#security"],
-];
 
 type Live = SimStatus & { t: number };
 
@@ -40,6 +31,7 @@ export default function Studio({ simId, initialStage = "environment", initialPro
   const [session, setSession] = useState<Session | null>(null);
   const [live, setLive] = useState<Live | null>(null);
   const [connected, setConnected] = useState(false);
+  const [headerSlot] = useState(() => document.getElementById("header-status")); // the site header shows the stage and the sim status
   const [spawnable, setSpawnable] = useState<string[]>([]);
   const [carton, setCarton] = useState<string | null>(null);
   const [report, setReport] = useState<Report | null>(null);
@@ -438,40 +430,20 @@ export default function Studio({ simId, initialStage = "environment", initialPro
   );
 
   return (
-    <div className="flex h-screen flex-col">
-      <header className="flex h-12 shrink-0 items-center justify-between border-b border-black/10 px-4">
-        <div className="flex items-center gap-3">
-          <a href="/" className="flex items-center gap-2 text-sm font-semibold">
-            <img src="/favicon.svg" alt="" className="h-5 w-5" /> <span className="font-mono tracking-[0.06em]">KONE<span className="text-accent">·</span>AI</span>
-          </a>
-          <span className="text-neutral-300">/</span>
-          <span className="font-mono text-xs text-neutral-500">{simId}</span>
-          <span className="label text-[10px] text-ink/45">{STAGES.find((x) => x.id === stage)!.label}</span>
-          <nav className="label ml-4 hidden items-center gap-4 text-[10px] text-ink/60 lg:flex">
-            {SITE_LINKS.map(([label, href]) => (
-              <a key={href} href={href} className="transition-colors hover:text-ink">
-                {label}
-              </a>
-            ))}
-          </nav>
-        </div>
-        <div className="label flex items-center gap-4 text-[10px] text-neutral-500">
-          {live && mode && (
-            <span>
-              <span className={`mr-1.5 inline-block h-1.5 w-1.5 rounded-full ${connected ? "bg-emerald-500" : "bg-neutral-300"}`} />
-              {!connected ? "disconnected" : mode === "edit" ? "layout editor" : `live simulation · ${live.t.toFixed(1)} s`}
-            </span>
-          )}
-          {config && <span>{config.llm ? "Claude" : "rules"} · Keenable · Creem {config.creem_mode}</span>}
-          {signedInEmail() ? (
-            <span className="max-w-[200px] truncate normal-case">{signedInEmail()}</span>
-          ) : (
-            <a href="/login" className="transition-colors hover:text-ink">
-              Log in
-            </a>
-          )}
-        </div>
-      </header>
+    <div className="flex min-h-0 flex-1 flex-col">
+      {headerSlot &&
+        createPortal(
+          <>
+            <span className="text-ink/60">{STAGES.find((x) => x.id === stage)!.label}</span>
+            {live && mode && (
+              <span>
+                <span className={`mr-1.5 inline-block h-1.5 w-1.5 rounded-full ${connected ? "bg-emerald-500" : "bg-neutral-300"}`} />
+                {!connected ? "disconnected" : mode === "edit" ? "layout editor" : `live simulation · ${live.t.toFixed(1)} s`}
+              </span>
+            )}
+          </>,
+          headerSlot,
+        )}
 
       {stage === "environment" && (
         <div className="relative grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]">

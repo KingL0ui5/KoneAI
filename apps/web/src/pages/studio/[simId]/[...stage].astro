@@ -1,5 +1,6 @@
 ---
 import Base from "@/layouts/Base.astro";
+import Header from "@/components/landing/Header.astro";
 import Studio from "@/components/studio/Studio";
 import { STAGES } from "@/lib/stages";
 
@@ -11,5 +12,8 @@ const prompt = Astro.url.searchParams.get("prompt") ?? undefined;
 ---
 
 <Base title={`KoneAI Studio · ${stage.label}`}>
-  <Studio client:only="react" simId={simId!} initialStage={stage.id} initialPrompt={prompt} />
+  <div class="flex h-screen flex-col">
+    <Header />
+    <Studio client:only="react" simId={simId!} initialStage={stage.id} initialPrompt={prompt} />
+  </div>
 </Base>
