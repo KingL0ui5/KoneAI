@@ -142,10 +142,11 @@ class StationSim:
             pos, rot = d.xpos[self.grip_body], d.xmat[self.grip_body].reshape(3, 3)
         return pos + rot[:, 2] * ARMS[self.arm]["tool"], rot
 
-    def manifest(self) -> dict:
+    def manifest(self, meshes: bool = True) -> dict:
+        """``meshes=False`` leaves the mesh data out, for a client that already holds this robot's meshes."""
         m = self.model
         bodies: dict[str, list] = {}
-        meshes: dict[str, dict] = {}
+        with_meshes, meshes = meshes, {}
         for g in range(m.ngeom):
             t = _GEOM_TYPES.get(int(m.geom_type[g]))
             if t is None or t == "plane":
@@ -161,7 +162,7 @@ class StationSim:
             if t == "mesh":
                 mid = int(m.geom_dataid[g])
                 geom["mesh"] = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_MESH, mid)
-                if geom["mesh"] not in meshes:
+                if with_meshes and geom["mesh"] not in meshes:
                     v0, f0 = m.mesh_vertadr[mid], m.mesh_faceadr[mid]
                     meshes[geom["mesh"]] = {"vertices": np.round(m.mesh_vert[v0:v0 + m.mesh_vertnum[mid]], 4).ravel().tolist(),
                                             "faces": m.mesh_face[f0:f0 + m.mesh_facenum[mid]].ravel().tolist()}

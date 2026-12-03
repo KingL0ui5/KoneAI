@@ -20,6 +20,10 @@ type BodyView = { group: THREE.Group; pos: THREE.Vector3 | null; quat: THREE.Qua
  * Draws the lab room scenery and the station streamed from the sim server, and sends drags back.
  * Everything under `root` is in MuJoCo coordinates (z up); `root` is the only place that converts to three's y-up.
  */
+/** Robot meshes already received, by "<robot>/<mesh>", and the robots they belong to. */
+const MESH_CACHE = new Map<string, THREE.BufferGeometry>();
+const MESHES_HELD = new Set<string>();
+
 const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ session, scenery, onStatus, onManifest, onDisconnect, onDrag }, ref) {
   const mount = useRef<HTMLDivElement>(null);
   const world = useRef<{
@@ -162,9 +166,11 @@ const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ s
   }, []);
 
   // Lab room scenery: drawn only, never simulated. Then fly from the open side of the room into the station.
+  // The room is the same for every scene, so it is built (and the camera flown in) once: rebuilding the scene,
+  // for example to swap the robot, leaves the view where the user put it.
   useEffect(() => {
     const w = world.current;
-    if (!w || !scenery) return;
+    if (!w || !scenery || w.scenery.children.length) return;
     w.scenery.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       o.geometry.dispose();
@@ -316,7 +322,7 @@ const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ s
   // Live session: geometry once (sim_manifest/v1), then poses (sim_state/v1).
   useEffect(() => {
     if (!session) return;
-    const ws = new WebSocket(`${session.wss_url}?token=${encodeURIComponent(session.token)}`);
+    const ws = new WebSocket(`${session.wss_url}?token=${encodeURIComponent(session.token)}&have=${[...MESHES_HELD].join(",")}`);
     socket.current = ws;
     sessionId.current = session.session_id;
     ws.onmessage = (ev) => {
@@ -326,30 +332,31 @@ const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ s
       if (msg.schema === "sim_manifest/v1") {
         w.station.traverse((o) => {
           if (!(o instanceof THREE.Mesh)) return;
-          o.geometry.dispose();
+          if (!o.geometry.userData.cached) o.geometry.dispose();
           (o.material as THREE.Material).dispose();
         });
         w.station.clear();
         w.bodies.clear();
         w.draggable = new Set(msg.draggable);
-        // One geometry per mesh name: geoms that share a mesh share it.
-        const meshes = new Map<string, THREE.BufferGeometry | null>();
+        // One geometry per mesh, kept for the life of the page: geoms that share a mesh share it, and going back
+        // to a robot that was shown before needs no mesh data from the sim (see `have` in the socket URL).
+        const robot = msg.robot ?? "";
         const meshGeometry = (name: string | undefined) => {
           if (!name) return null;
-          let made = meshes.get(name);
-          if (made === undefined) {
-            const data = msg.meshes?.[name];
-            made = null;
-            if (data?.vertices?.length && data.faces?.length) {
-              made = new THREE.BufferGeometry();
-              made.setAttribute("position", new THREE.BufferAttribute(new Float32Array(data.vertices), 3));
-              made.setIndex(new THREE.BufferAttribute(data.vertices.length / 3 > 65535 ? new Uint32Array(data.faces) : new Uint16Array(data.faces), 1));
-              made.computeVertexNormals();
-            }
-            meshes.set(name, made);
+          const key = `${robot}/${name}`;
+          let made = MESH_CACHE.get(key) ?? null;
+          const data = msg.meshes?.[name];
+          if (!made && data?.vertices?.length && data.faces?.length) {
+            made = new THREE.BufferGeometry();
+            made.setAttribute("position", new THREE.BufferAttribute(new Float32Array(data.vertices), 3));
+            made.setIndex(new THREE.BufferAttribute(data.vertices.length / 3 > 65535 ? new Uint32Array(data.faces) : new Uint16Array(data.faces), 1));
+            made.computeVertexNormals();
+            made.userData.cached = true;
+            MESH_CACHE.set(key, made);
           }
           return made;
         };
+        if (robot && msg.meshes && Object.keys(msg.meshes).length) MESHES_HELD.add(robot);
         for (const [name, geoms] of Object.entries(msg.bodies)) {
           const group = new THREE.Group();
           group.visible = name === "world";
