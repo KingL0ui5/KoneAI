@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { accountId, api, words, type Bom, type Brief, type ChatMessage, type Config, type Credits, type Job, type Quote, type Report, type Scene, type SceneBundle, type ServoSpec, type Session } from "@/lib/api";
+import { signedInEmail } from "@/lib/auth";
 import type { SimManifest, SimStatus } from "@/lib/sim";
 import { STAGES, type Stage } from "@/lib/stages";
 import AssetMenu from "./AssetMenu";
@@ -307,6 +308,7 @@ export default function Studio({ simId, initialStage = "environment", initialPro
             </span>
           )}
           {config && <span>{config.llm ? "Claude" : "rules"} · Keenable · Creem {config.creem_mode}</span>}
+          {signedInEmail() && <span className="max-w-[200px] truncate normal-case">{signedInEmail()}</span>}
         </div>
       </header>
 

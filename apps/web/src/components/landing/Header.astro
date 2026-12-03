@@ -71,7 +71,7 @@ const links = [
     </ul>
 
     <div class="label ml-auto flex items-center gap-2">
-      <a href="/studio/demo" class="hidden h-9 items-center rounded-[3px] bg-ink/[0.06] px-4 text-ink transition-colors hover:bg-ink/[0.1] sm:flex">Log in</a>
+      <a id="account-link" href="/login" class="hidden h-9 items-center rounded-[3px] bg-ink/[0.06] px-4 text-ink transition-colors hover:bg-ink/[0.1] sm:flex"><span class="block max-w-[140px] truncate">Log in</span></a>
       <a href="#top" data-focus-prompt class="flex h-9 w-[168px] items-center justify-between rounded-[3px] bg-ink px-4 text-white transition-colors hover:bg-accent">
         Get started <span aria-hidden="true">→</span>
       </a>
@@ -89,6 +89,9 @@ const links = [
         </a>
       ))
     }
+    <a id="account-link-mobile" href="/login" class="label flex justify-between border-b border-line py-3.5 text-ink/80">
+      <span class="truncate">Log in</span> <span>→</span>
+    </a>
   </div>
 </header>
 
@@ -101,6 +104,14 @@ const links = [
   const mobile = document.getElementById("mobile-menu")!;
   document.getElementById("menu-toggle")!.addEventListener("click", () => mobile.classList.toggle("hidden"));
   mobile.addEventListener("click", (e) => (e.target as HTMLElement).closest("a") && mobile.classList.add("hidden"));
+
+  const email = localStorage.getItem("kone_token") ? localStorage.getItem("kone_email") : null;
+  for (const account of [document.getElementById("account-link"), document.getElementById("account-link-mobile")]) {
+    if (email && account) {
+      account.title = email;
+      account.firstElementChild!.textContent = email.split("@")[0];
+    }
+  }
 
   document.querySelectorAll("[data-focus-prompt]").forEach((el) =>
     el.addEventListener("click", () => setTimeout(() => document.querySelector<HTMLTextAreaElement>("#hero-prompt textarea")?.focus({ preventScroll: true }), 400)),

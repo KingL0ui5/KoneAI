@@ -1,0 +1,16 @@
+---
+import Base from "@/layouts/Base.astro";
+import Logo from "@/components/landing/Logo.astro";
+import LoginForm from "@/components/auth/LoginForm";
+---
+
+<Base title="Kone AI · Sign in">
+  <main class="lab-glow lab-dots relative isolate flex min-h-screen flex-col items-center justify-center overflow-hidden px-5 py-16">
+    <div class="flex w-full max-w-[380px] flex-col items-center">
+      <Logo />
+      <div class="mt-8 w-full">
+        <LoginForm client:load />
+      </div>
+    </div>
+  </main>
+</Base>
