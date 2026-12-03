@@ -1,0 +1,29 @@
+[project]
+name = "koneai"
+version = "0.1.0"
+description = "Robot Policy Studio: one environment for the simulation (sim/) and the backend (services/api/)."
+requires-python = ">=3.12"
+dependencies = ["kone-sim", "kone-api"]
+
+[dependency-groups]
+dev = ["pytest>=8.3"]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["sim", "services/api"]
+
+[tool.uv.sources]
+kone-sim = { workspace = true }
+kone-api = { workspace = true }
+
+[tool.pytest.ini_options]
+testpaths = ["sim/tests", "services/api/tests"]
+# A sourced ROS 2 install puts its pytest plugins on PYTHONPATH; they are unrelated and fail to import here.
+addopts = [
+    "--import-mode=importlib",
+    "-p", "no:launch_testing", "-p", "no:launch_ros", "-p", "no:ament_lint", "-p", "no:ament_flake8",
+    "-p", "no:ament_pep257", "-p", "no:ament_copyright", "-p", "no:ament_xmllint",
+]
+filterwarnings = ["ignore:.*Box observation space (minimum|maximum) value is:UserWarning"]

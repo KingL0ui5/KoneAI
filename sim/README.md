@@ -1,7 +1,13 @@
-# kone-sim: MuJoCo RL training templates
+# kone-sim: packing-station simulation and MuJoCo RL training templates
 
-Gymnasium environments built directly on MuJoCo 4.1 MJCF models, plus a PPO training/evaluation pipeline
-(Stable-Baselines3). Everything runs in this folder's own `uv` virtual environment.
+Two things live here, sharing the repo's single `uv` environment (`.venv` in the repo root):
+
+- **The packing station** used by the product: `kone_sim/scene.py` (brief to `scene/v1`, link-length presets and
+  `scene_to_mjcf`, the one scene compiler), `kone_sim/station.py` (live sim, scripted pick-and-place controller,
+  validation episodes) and `kone_sim/server.py` (WebSocket sim server and `/validate`).
+- **RL training templates**: Gymnasium environments built directly on MuJoCo MJCF models, plus a PPO
+  training/evaluation pipeline (Stable-Baselines3). The pick-and-place policy is not trained yet; these are the
+  starting point for it.
 
 ```
 sim/
@@ -9,6 +15,9 @@ sim/
 ├── assets/             drop your own MJCF files here
 ├── configs/            training configs (one per template + custom.yaml)
 ├── kone_sim/
+│   ├── scene.py            brief -> scene/v1 -> MJCF, arm presets, IK
+│   ├── station.py          live packing station + scripted controller + validation episodes
+│   ├── server.py           sim server: sessions over WebSocket, /validate
 │   ├── envs/base.py        MujocoTemplateEnv: loads any MJCF, [-1, 1] actions, rendering
 │   ├── envs/locomotion.py  LocomotionEnv: "move forward without falling", any legged model
 │   ├── envs/reach.py       ReachEnv: move a fingertip site to a random mocap target
@@ -20,11 +29,16 @@ sim/
 
 ## Setup
 
+From the repo root (not from `sim/`):
+
 ```bash
-cd sim
-uv sync            # creates sim/.venv with Python 3.12, mujoco, gymnasium, SB3, torch
-uv run pytest      # ~10 s, includes a train -> eval smoke test
+uv sync --all-packages   # one .venv for sim/ and services/api/
+uv run pytest            # all tests
+uv run uvicorn kone_sim.server:app --port 8100   # the live sim server
 ```
+
+The training commands below are run from `sim/` (configs and `runs/` are relative to it); `uv run` finds the
+root environment from there.
 
 ## Environments
 

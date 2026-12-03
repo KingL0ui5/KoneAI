@@ -1,8 +1,10 @@
 node_modules/
-.next/
+dist/
+.astro/
 __pycache__/
+*.pyc
+.pytest_cache/
 .venv/
 .env
 .env.local
-*.pyc
 artifacts/
