@@ -1,0 +1,346 @@
+{
+  "schema": "scene/v1",
+  "scene_id": "contract_example",
+  "revision": 1,
+  "prompt": "A 900 m2 warehouse. We shelve shipping cartons (40x30x25 cm) and 3 kg cable reels from pallets.",
+  "brief": {
+    "schema": "warehouse_brief/v1",
+    "floor_area_m2": 900.0,
+    "aisles": 6,
+    "shelf_rows_per_aisle": 2,
+    "items": [
+      {
+        "source_url": null,
+        "source_title": null,
+        "retrieved_at": null,
+        "evidence": null,
+        "item_id": "shipping_carton",
+        "name": "shipping carton",
+        "shape": "box",
+        "size_m": [
+          0.4,
+          0.3,
+          0.25
+        ],
+        "mass_kg": 5.0,
+        "mass_estimated": true,
+        "size_source": "prompt",
+        "lookup_status": "pending",
+        "lookup_note": null,
+        "count": 3,
+        "accepted": true,
+        "reject_reason": null
+      },
+      {
+        "source_url": null,
+        "source_title": null,
+        "retrieved_at": null,
+        "evidence": null,
+        "item_id": "cable_reel",
+        "name": "cable reel",
+        "shape": "cylinder",
+        "size_m": [
+          0.3,
+          0.3,
+          0.15
+        ],
+        "mass_kg": 3.0,
+        "mass_estimated": false,
+        "size_source": "estimate",
+        "lookup_status": "pending",
+        "lookup_note": null,
+        "count": 3,
+        "accepted": true,
+        "reject_reason": null
+      }
+    ],
+    "task": {
+      "template_id": "shelve_boxes_v1",
+      "source": "inbound_pallet",
+      "target": "shelf"
+    },
+    "assumptions": [
+      "one robot cell has physics; the rest of the warehouse is scenery"
+    ],
+    "parsed_by": "rules"
+  },
+  "robot": {
+    "instance_id": "robot_0",
+    "asset_id": "arm_palletiser_class",
+    "params": {
+      "upper_arm_length": 1.1,
+      "forearm_length": 1.1
+    },
+    "base_pose": {
+      "pos": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "quat": [
+        1.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "objects": [
+    {
+      "source_url": null,
+      "source_title": null,
+      "retrieved_at": null,
+      "evidence": null,
+      "instance_id": "shelf_0",
+      "kind": "shelf",
+      "asset_id": "shelf_single",
+      "name": "Target shelf",
+      "pose": {
+        "pos": [
+          0.0,
+          1.5,
+          0.0
+        ],
+        "quat": [
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "shape": "box",
+      "size_m": [
+        2.0,
+        0.6,
+        1.0
+      ],
+      "mass_kg": null,
+      "color": "#2f4a8a"
+    },
+    {
+      "source_url": null,
+      "source_title": null,
+      "retrieved_at": null,
+      "evidence": null,
+      "instance_id": "pallet_0",
+      "kind": "pallet",
+      "asset_id": "pallet_epal1",
+      "name": "Inbound pallet",
+      "pose": {
+        "pos": [
+          1.5,
+          0.0,
+          0.0
+        ],
+        "quat": [
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "shape": "box",
+      "size_m": [
+        0.8,
+        1.2,
+        0.144
+      ],
+      "mass_kg": null,
+      "color": "#b08d57"
+    },
+    {
+      "source_url": null,
+      "source_title": null,
+      "retrieved_at": null,
+      "evidence": null,
+      "instance_id": "shipping_carton_0",
+      "kind": "item",
+      "asset_id": "shipping_carton",
+      "name": "shipping carton",
+      "pose": {
+        "pos": [
+          1.32,
+          -0.43,
+          0.144
+        ],
+        "quat": [
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "shape": "box",
+      "size_m": [
+        0.4,
+        0.3,
+        0.25
+      ],
+      "mass_kg": 5.0,
+      "color": "#c9a26b"
+    },
+    {
+      "source_url": null,
+      "source_title": null,
+      "retrieved_at": null,
+      "evidence": null,
+      "instance_id": "shipping_carton_1",
+      "kind": "item",
+      "asset_id": "shipping_carton",
+      "name": "shipping carton",
+      "pose": {
+        "pos": [
+          1.32,
+          -0.43,
+          0.396
+        ],
+        "quat": [
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "shape": "box",
+      "size_m": [
+        0.4,
+        0.3,
+        0.25
+      ],
+      "mass_kg": 5.0,
+      "color": "#c9a26b"
+    },
+    {
+      "source_url": null,
+      "source_title": null,
+      "retrieved_at": null,
+      "evidence": null,
+      "instance_id": "shipping_carton_2",
+      "kind": "item",
+      "asset_id": "shipping_carton",
+      "name": "shipping carton",
+      "pose": {
+        "pos": [
+          1.32,
+          -0.43,
+          0.648
+        ],
+        "quat": [
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "shape": "box",
+      "size_m": [
+        0.4,
+        0.3,
+        0.25
+      ],
+      "mass_kg": 5.0,
+      "color": "#c9a26b"
+    },
+    {
+      "source_url": null,
+      "source_title": null,
+      "retrieved_at": null,
+      "evidence": null,
+      "instance_id": "cable_reel_3",
+      "kind": "item",
+      "asset_id": "cable_reel",
+      "name": "cable reel",
+      "pose": {
+        "pos": [
+          1.71,
+          -0.43,
+          0.144
+        ],
+        "quat": [
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "shape": "cylinder",
+      "size_m": [
+        0.3,
+        0.3,
+        0.15
+      ],
+      "mass_kg": 3.0,
+      "color": "#6f8dff"
+    },
+    {
+      "source_url": null,
+      "source_title": null,
+      "retrieved_at": null,
+      "evidence": null,
+      "instance_id": "cable_reel_4",
+      "kind": "item",
+      "asset_id": "cable_reel",
+      "name": "cable reel",
+      "pose": {
+        "pos": [
+          1.71,
+          -0.43,
+          0.296
+        ],
+        "quat": [
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "shape": "cylinder",
+      "size_m": [
+        0.3,
+        0.3,
+        0.15
+      ],
+      "mass_kg": 3.0,
+      "color": "#6f8dff"
+    },
+    {
+      "source_url": null,
+      "source_title": null,
+      "retrieved_at": null,
+      "evidence": null,
+      "instance_id": "cable_reel_5",
+      "kind": "item",
+      "asset_id": "cable_reel",
+      "name": "cable reel",
+      "pose": {
+        "pos": [
+          1.71,
+          -0.43,
+          0.448
+        ],
+        "quat": [
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "shape": "cylinder",
+      "size_m": [
+        0.3,
+        0.3,
+        0.15
+      ],
+      "mass_kg": 3.0,
+      "color": "#6f8dff"
+    }
+  ],
+  "assets": [],
+  "task": {
+    "template_id": "shelve_boxes_v1",
+    "params": {
+      "source": "pallet_0",
+      "place_zone": "shelf_0"
+    }
+  }
+}

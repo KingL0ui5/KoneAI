@@ -1,0 +1,24 @@
+[project]
+name = "kone-api"
+version = "0.1.0"
+description = "KoneAI backend: brief agent, Keenable lookups, MuJoCo cell sim, practice runs, Creem checkout"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "fastapi==0.165.0",
+    "uvicorn[standard]==0.54.0",
+    "httpx==0.28.1",
+    "pydantic==2.14.4",
+    "pydantic-settings==2.16.3",
+    "mujoco==4.0.1",
+    "numpy==2.5.5",
+]
+
+[dependency-groups]
+dev = ["pytest==9.2.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.uv]
+exclude-newer = "2026-11-25T00:00:00Z"

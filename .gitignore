@@ -6,3 +6,5 @@ __pycache__/
 .env.local
 *.pyc
 artifacts/
+services/api/data/
+.pytest_cache/

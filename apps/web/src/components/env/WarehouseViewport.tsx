@@ -1,30 +1,23 @@
 import { OrbitControls } from "@react-three/drei";
-import { Canvas, useThree } from "@react-three/fiber";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
-import { Matrix4, Quaternion, Vector3, type InstancedMesh } from "three";
-import { AnimatedBody, Static, type Pose } from "@/components/three/robot";
+import { Canvas, useThree, type ThreeEvent } from "@react-three/fiber";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from "react";
+import { Matrix4, Plane, Quaternion, Raycaster, Vector2, Vector3, type InstancedMesh } from "three";
+import type { BodyState, RenderBody, RenderManifest } from "@/lib/api";
+import type { Vec3 } from "@/lib/scene/types";
 import { buildScenery, type SceneryBox } from "@/lib/warehouse/scenery";
-import { buildStation, TABLE_H } from "@/lib/warehouse/station";
-import { useEnv } from "@/lib/warehouse/store";
+import CellView from "./CellView";
 
-export type View = "station" | "warehouse";
+export type View = "cell" | "warehouse";
+/** Converts a client x/y to a point on the floor, in MuJoCo coordinates. */
+export type Project = (clientX: number, clientY: number) => Vec3 | null;
 
-/** Idle motion swinging between tote and carton. A preview only, not a trained policy. */
-const idlePose: Pose = (name, t) => {
-  const s = Math.sin(t * 0.8);
-  switch (name) {
-    case "shoulder_pan":
-      return 0.45 * s;
-    case "shoulder_lift":
-      return 0.75;
-    case "elbow_flex":
-      return 1.15 + 0.15 * Math.cos(t * 1.6);
-    case "wrist_flex":
-      return 0.9;
-    case "gripper":
-      return 0.2 + 0.4 * Math.max(0, s);
-  }
+export type DragHandlers = {
+  /** `at` follows the cursor on a horizontal plane through `start`, the point first grabbed (MuJoCo frame). */
+  onDragMove: (body: RenderBody, at: Vec3, start: Vec3) => void;
+  onDragEnd: (body: RenderBody, moved: boolean, e: { shift: boolean; cameraDir: Vec3 }) => void;
 };
+
+const toMj = (v: Vector3): Vec3 => [v.x, -v.z, v.y];
 
 /** One draw call per colour: scaled unit cubes, so even a large warehouse stays cheap. */
 function Boxes({ boxes, color }: { boxes: SceneryBox[]; color: string }) {
@@ -51,11 +44,8 @@ function CameraRig({ view, side }: { view: View; side: number }) {
   const controls = useThree((s) => s.controls) as unknown as { target: Vector3; update: () => void } | null;
   useEffect(() => {
     if (!controls) return;
-    const centreZ = -(side / 2 - 4);
     const [pos, target] =
-      view === "station"
-        ? [new Vector3(1.2, 1.6, 1.9), new Vector3(0, TABLE_H, 0)]
-        : [new Vector3(side * 0.45, side * 0.55, 10), new Vector3(0, 0, centreZ)];
+      view === "cell" ? [new Vector3(4.6, 3.4, 4.4), new Vector3(0.5, 0.8, -0.6)] : [new Vector3(side * 0.45, side * 0.55, 12), new Vector3(0, 0, -(side / 2 - 5))];
     camera.position.copy(pos);
     controls.target.copy(target);
     controls.update();
@@ -65,18 +55,88 @@ function CameraRig({ view, side }: { view: View; side: number }) {
   return null;
 }
 
-export default function WarehouseViewport({ view }: { view: View }) {
-  const brief = useEnv((s) => s.brief);
-  const arm = useEnv((s) => s.arm);
-  const scenery = useMemo(() => buildScenery(brief), [brief]);
-  const station = useMemo(() => buildStation(brief, arm), [brief, arm]);
+function Interaction({ manifest, live, offsets, interactive, glow, handlers, project }: CellProps & { project?: RefObject<Project | null> }) {
+  const { camera, gl } = useThree();
+  const controls = useThree((s) => s.controls) as unknown as { enabled: boolean } | null;
+  const ray = useMemo(() => new Raycaster(), []);
+
+  const cast = useCallback(
+    (clientX: number, clientY: number, plane: Plane) => {
+      const r = gl.domElement.getBoundingClientRect();
+      ray.setFromCamera(new Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), camera);
+      return ray.ray.intersectPlane(plane, new Vector3());
+    },
+    [camera, gl, ray],
+  );
+
+  useEffect(() => {
+    if (!project) return;
+    const floor = new Plane(new Vector3(0, 1, 0), 0);
+    project.current = (x, y) => {
+      const hit = cast(x, y, floor);
+      return hit && toMj(hit);
+    };
+    return () => {
+      project.current = null;
+    };
+  }, [project, cast]);
+
+  const onPointerDown = useCallback(
+    (body: RenderBody, e: ThreeEvent<PointerEvent>) => {
+      if (!handlers || e.button !== 0) return;
+      e.stopPropagation();
+      const start = e.point.clone();
+      const plane = new Plane(new Vector3(0, 1, 0), -start.y);
+      const shift = e.shiftKey;
+      let moved = false;
+      if (controls) controls.enabled = false;
+      document.body.style.cursor = "grabbing";
+      const move = (ev: PointerEvent) => {
+        const hit = cast(ev.clientX, ev.clientY, plane);
+        if (!hit) return;
+        moved ||= hit.distanceTo(start) > 0.03;
+        if (moved) handlers.onDragMove(body, toMj(hit), toMj(start));
+      };
+      const up = () => {
+        window.removeEventListener("pointermove", move);
+        if (controls) controls.enabled = true;
+        document.body.style.cursor = "";
+        handlers.onDragEnd(body, moved, { shift, cameraDir: toMj(camera.getWorldDirection(new Vector3())) });
+      };
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up, { once: true });
+    },
+    [handlers, controls, cast, camera],
+  );
+
+  return <CellView manifest={manifest} live={live} offsets={offsets} interactive={interactive} glow={glow} onPointerDown={onPointerDown} />;
+}
+
+type CellProps = {
+  manifest: RenderManifest;
+  live?: RefObject<BodyState | null>;
+  offsets?: RefObject<Record<string, [number, number]>>;
+  interactive?: (body: RenderBody) => boolean;
+  glow?: (body: RenderBody) => boolean;
+  handlers?: DragHandlers;
+};
+
+export default function WarehouseViewport({
+  view,
+  brief,
+  project,
+  onMiss,
+  children,
+  ...cell
+}: CellProps & { view: View; brief: { floor_area_m2: number; aisles: number }; project?: RefObject<Project | null>; onMiss?: () => void; children?: ReactNode }) {
+  const scenery = useMemo(() => buildScenery(brief), [brief.floor_area_m2, brief.aisles]);
 
   return (
-    <Canvas shadows camera={{ position: [1.2, 1.6, 1.9], fov: 45, near: 0.02, far: 400 }}>
+    <Canvas shadows camera={{ position: [4.6, 3.4, 4.4], fov: 45, near: 0.05, far: 400 }} onPointerMissed={onMiss}>
       <color attach="background" args={["#f4f4f1"]} />
       <fog attach="fog" args={["#f4f4f1", 40, 160]} />
       <hemisphereLight args={["#ffffff", "#d9d6cc", 1.2]} />
-      <directionalLight position={[3, 6, 2]} intensity={1.5} castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-3} shadow-camera-right={3} shadow-camera-top={3} shadow-camera-bottom={-3} />
+      <directionalLight position={[4, 9, 5]} intensity={1.5} castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-7} shadow-camera-right={7} shadow-camera-top={7} shadow-camera-bottom={-7} />
 
       {/* MuJoCo z-up → three.js y-up */}
       <group rotation={[-Math.PI / 2, 0, 0]}>
@@ -86,19 +146,11 @@ export default function WarehouseViewport({ view }: { view: View }) {
         <Boxes boxes={scenery.boards} color="#e8742a" />
         <Boxes boxes={scenery.stock} color="#c9a26b" />
         <Boxes boxes={scenery.tape} color="#f5c518" />
-
-        {station.map((o) =>
-          o.kind === "robot" ? (
-            <group key={o.id} position={o.position}>
-              <AnimatedBody body={o.root} color={o.color} pose={idlePose} />
-            </group>
-          ) : (
-            <Static key={o.id} geoms={o.root.geoms} color={o.color} position={o.position} />
-          ),
-        )}
+        <Interaction {...cell} project={project} />
+        {children}
       </group>
 
-      <OrbitControls makeDefault maxPolarAngle={Math.PI / 2 - 0.02} minDistance={0.3} maxDistance={scenery.side * 1.5} />
+      <OrbitControls makeDefault maxPolarAngle={Math.PI / 2 - 0.02} minDistance={1} maxDistance={scenery.side * 1.5} />
       <CameraRig view={view} side={scenery.side} />
     </Canvas>
   );

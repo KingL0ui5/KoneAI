@@ -1,0 +1,61 @@
+{
+  "schema": "warehouse_brief/v1",
+  "floor_area_m2": 900.0,
+  "aisles": 6,
+  "shelf_rows_per_aisle": 2,
+  "items": [
+    {
+      "source_url": null,
+      "source_title": null,
+      "retrieved_at": null,
+      "evidence": null,
+      "item_id": "shipping_carton",
+      "name": "shipping carton",
+      "shape": "box",
+      "size_m": [
+        0.4,
+        0.3,
+        0.25
+      ],
+      "mass_kg": 5.0,
+      "mass_estimated": true,
+      "size_source": "prompt",
+      "lookup_status": "pending",
+      "lookup_note": null,
+      "count": 3,
+      "accepted": true,
+      "reject_reason": null
+    },
+    {
+      "source_url": null,
+      "source_title": null,
+      "retrieved_at": null,
+      "evidence": null,
+      "item_id": "cable_reel",
+      "name": "cable reel",
+      "shape": "cylinder",
+      "size_m": [
+        0.3,
+        0.3,
+        0.15
+      ],
+      "mass_kg": 3.0,
+      "mass_estimated": false,
+      "size_source": "estimate",
+      "lookup_status": "pending",
+      "lookup_note": null,
+      "count": 3,
+      "accepted": true,
+      "reject_reason": null
+    }
+  ],
+  "task": {
+    "template_id": "shelve_boxes_v1",
+    "source": "inbound_pallet",
+    "target": "shelf"
+  },
+  "assumptions": [
+    "one robot cell has physics; the rest of the warehouse is scenery"
+  ],
+  "parsed_by": "rules"
+}

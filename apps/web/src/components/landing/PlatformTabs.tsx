@@ -28,69 +28,69 @@ const RewardCurve = () => {
 
 const STEPS = [
   {
-    title: "Describe",
-    lead: "Plain English in, MJCF out.",
-    body: "The model picks a morphology, sizes links and joints, and lays out an environment that matches the task. No XML, no CAD.",
+    title: "Environment",
+    lead: "Arrange the cell with the cursor.",
+    body: "Drag the pallet, shelf and items into place, and look up new pieces with Keenable. The robot stays parked and switched off.",
     panel: (
-      <Terminal title="prompt → quadruped_01.xml">
-        <div className="mb-3 font-mono text-[12px] text-accent">{"> a quadruped that carries 5 kg up warehouse stairs"}</div>
-        <pre className="font-mono text-[11.5px] leading-relaxed text-white/70">{`<body name="torso" pos="0 0 0.45">
-  <freejoint/>
-  <geom type="box" size="0.3 0.15 0.06"/>
-  <body name="fl_hip" pos="0.25 0.15 0">
-    <joint type="hinge" axis="0 1 0" range="-45 45"/>
-    <geom type="capsule" size="0.03 0.1"/>
-    …`}</pre>
-      </Terminal>
-    ),
-  },
-  {
-    title: "Assemble",
-    lead: "A scene editor with a copilot attached.",
-    body: "Drag robots, props and AI-generated assets into the world, then tweak by chatting. Every change is a typed, validated scene edit.",
-    panel: (
-      <Terminal title="scene / 3 objects">
+      <Terminal title="environment / robot parked">
         <div className="grid grid-cols-3 gap-2 font-mono text-[11px]">
-          {["quadruped", "stairs", "pallet", "ramp", "shelf", "crate"].map((a, i) => (
+          {["robot arm", "pallet", "shelf", "carton", "cable reel", "paper box"].map((a, i) => (
             <div key={a} className={`rounded border px-2 py-3 text-center ${i === 1 ? "border-accent text-accent" : "border-white/10 text-white/60"}`}>
               {a}
             </div>
           ))}
         </div>
         <div className="mt-3 font-mono text-[11.5px] text-white/60">
-          <span className="text-accent">copilot</span> add_prop(stairs, pos=[1.5, 0, 0], fixed=true) ✓
+          <span className="text-accent">keenable</span> cable reel: size and weight found, source linked ✓
         </div>
       </Terminal>
     ),
   },
   {
-    title: "Train",
-    lead: "GPUs on demand, results in real time.",
-    body: "Submit a PPO job from the dashboard. Credits are charged per GPU-minute and reward curves stream back over a websocket.",
+    title: "Practice",
+    lead: "Randomised practice runs, then a test.",
+    body: "Practice runs in MuJoCo tune the robot's motion planner. A test suite then scores it, including runs where items are shoved.",
     panel: (
-      <Terminal title="job_4f2a · ppo · 1×A100">
+      <Terminal title="practice · mujoco · randomised runs">
         <div className="flex justify-between font-mono text-[11px] text-white/50">
-          <span>mean episode reward</span>
-          <span className="text-emerald-400">● running 07:42</span>
+          <span>score per practice run</span>
+          <span className="text-emerald-400">● practising</span>
         </div>
         <RewardCurve />
         <div className="flex justify-between font-mono text-[11px] text-white/40">
-          <span>0</span>
-          <span>12M steps</span>
+          <span>first run</span>
+          <span>latest run</span>
         </div>
       </Terminal>
     ),
   },
   {
-    title: "Deploy",
-    lead: "Same model, same policy, real hardware.",
-    body: "Export the MJCF and policy weights with matching observation and action spaces, validated across randomised physics first.",
+    title: "Live",
+    lead: "Watch it work, and get in its way.",
+    body: "Drag items away with the cursor, even out of the robot's grip, and it goes after them.",
     panel: (
-      <Terminal title="deploy → unit-07">
-        {["export mjcf", "export policy (2.1 MB)", "domain randomisation × 512", "push to unit-07"].map((s, i) => (
+      <Terminal title="live · pallet to shelf">
+        <div className="mb-3 font-mono text-[12px] text-accent">{"> you dragged a carton out of the robot's grip"}</div>
+        <pre className="font-mono text-[11.5px] leading-relaxed text-white/70">{`robot   carton lost from vacuum cup
+robot   looking for carton
+robot   moving to carton
+robot   vacuum on, lifting
+robot   placing carton on shelf
+robot   back to pallet
+…`}</pre>
+      </Terminal>
+    ),
+  },
+  {
+    title: "Robot Pack",
+    lead: "What you take away.",
+    body: "A test report and a parts list with supplier pages sourced by Keenable. Paid once through Creem, in test mode for now.",
+    panel: (
+      <Terminal title="robot pack · £49 one-off">
+        {["test report", "parts list", "supplier pages via Keenable", "payment via Creem"].map((s, i) => (
           <div key={s} className="flex items-center justify-between border-b border-white/5 py-2 font-mono text-[12px] last:border-0">
             <span className="text-white/70">{s}</span>
-            <span className={i < 3 ? "text-emerald-400" : "text-accent"}>{i < 3 ? "ok" : "live"}</span>
+            <span className={i < 3 ? "text-emerald-400" : "text-accent"}>{i < 3 ? "ok" : "test mode"}</span>
           </div>
         ))}
       </Terminal>

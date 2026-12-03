@@ -132,11 +132,11 @@ function ArmSorting() {
 const DEMOS = [
   {
     key: "patrol",
-    label: "Warehouse patrol",
-    robot: "Quadruped · unit-07",
-    site: "Fulfilment centre B",
-    policy: "ppo-quadruped-patrol-v3",
-    stats: [["Speed", "0.62 m/s"], ["Uptime", "11h 42m"], ["Falls", "0"]],
+    label: "Concept walk-through",
+    robot: "Concept only",
+    site: "Virtual warehouse",
+    policy: "none · animation only",
+    stats: [["Status", "Concept"], ["Hardware", "None"], ["Product", "Not offered"]],
     camera: [6.8, 2.6, 2.2] as Vec3,
     target: [0, 0.35, 0] as Vec3,
     autoRotate: false,
@@ -144,11 +144,11 @@ const DEMOS = [
   },
   {
     key: "sorting",
-    label: "Parcel sorting",
-    robot: "Arm · cell-02",
-    site: "Sorting line 4",
-    policy: "ppo-arm-pick-place-v5",
-    stats: [["Picks/hr", "720"], ["Success", "99.1%"], ["Cycle", "5.0 s"]],
+    label: "Robot arm",
+    robot: "Fixed arm · one cell",
+    site: "Virtual warehouse",
+    policy: "scripted, tuned in simulation",
+    stats: [["Max size", "80 cm"], ["Max weight", "~19 kg"], ["Hardware", "None yet"]],
     camera: [1.6, 1.3, 1.8] as Vec3,
     target: [0.2, 0.3, -0.2] as Vec3,
     autoRotate: true,
@@ -207,12 +207,12 @@ export default function DeploymentDemo() {
           <div className="flex items-start justify-between">
             <div className="rounded-lg bg-black/55 px-2.5 py-1.5 backdrop-blur">
               <span className="mr-1.5 inline-block h-2 w-2 animate-pulse rounded-full bg-red-500 align-middle" />
-              LIVE · {demo.robot} · {demo.site}
+              PREVIEW · {demo.robot} · {demo.site}
             </div>
             <div className="rounded-lg bg-black/55 px-2.5 py-1.5 backdrop-blur">{clock}</div>
           </div>
           <div className="absolute bottom-4 left-4 right-4 flex flex-wrap items-end justify-between gap-2">
-            <div className="rounded-lg bg-black/55 px-2.5 py-1.5 backdrop-blur">policy: {demo.policy}</div>
+            <div className="rounded-lg bg-black/55 px-2.5 py-1.5 backdrop-blur">planner: {demo.policy}</div>
             <div className="flex gap-2">
               {demo.stats.map(([k, v]) => (
                 <div key={k} className="rounded-lg bg-black/55 px-2.5 py-1.5 text-right backdrop-blur">

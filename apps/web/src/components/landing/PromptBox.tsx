@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 
 const EXAMPLES = [
-  "a quadruped that patrols a warehouse",
-  "a robot arm that sorts parcels",
-  "a humanoid that climbs stairs",
-  "a hopper that jumps over crates",
+  "We shelve shipping cartons, cable reels and boxes of A4 printer paper from inbound pallets in a 2,000 m² warehouse",
+  "Our 800 m² stockroom receives 5 kg paint tins and plastic storage totes on pallets",
+  "A 1,500 m² warehouse that puts away cases of bottled water and bags of cement",
 ];
+const CHIPS = ["cartons, cable reels and printer paper", "paint tins and storage totes", "bottled water and cement bags"];
 
 function useTypewriter(words: string[], active: boolean) {
   const [text, setText] = useState("");
@@ -51,9 +51,9 @@ export default function PromptBox({ showExamples = true }: { showExamples?: bool
       >
         <div className="label flex items-center justify-between border-b border-line px-4 py-2.5 text-[10px] text-neutral-400">
           <span className="flex items-center gap-2">
-            <span className="h-1.5 w-1.5 rounded-full bg-accent" /> New simulation
+            <span className="h-1.5 w-1.5 rounded-full bg-accent" /> New warehouse
           </span>
-          <span>MuJoCo · PPO</span>
+          <span>MuJoCo · Keenable</span>
         </div>
         <textarea
           rows={2}
@@ -67,7 +67,7 @@ export default function PromptBox({ showExamples = true }: { showExamples?: bool
               start();
             }
           }}
-          placeholder={`Build ${focused ? "a robot that…" : typed}`}
+          placeholder={focused ? "Describe your warehouse and what needs shelving…" : typed}
           className="block w-full resize-none bg-transparent px-4 pt-3 text-[17px] leading-relaxed text-ink outline-none placeholder:text-neutral-400"
         />
         <div className="flex items-center justify-between px-4 pb-3 pt-1">
@@ -83,13 +83,13 @@ export default function PromptBox({ showExamples = true }: { showExamples?: bool
       </form>
       {showExamples && (
         <div className="mt-4 flex flex-wrap justify-center gap-1.5">
-          {EXAMPLES.map((ex) => (
+          {EXAMPLES.map((ex, i) => (
             <button
               key={ex}
-              onClick={() => start(`Build ${ex}`)}
+              onClick={() => start(ex)}
               className="label rounded-[3px] bg-white/55 px-2.5 py-1.5 text-[10px] text-ink/70 backdrop-blur transition hover:bg-white hover:text-ink"
             >
-              {ex} ↗
+              {CHIPS[i]} ↗
             </button>
           ))}
         </div>

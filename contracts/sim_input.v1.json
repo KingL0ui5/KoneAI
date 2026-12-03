@@ -1,0 +1,48 @@
+{
+  "schema": "sim_input/v1",
+  "events": [
+    {
+      "type": "drag",
+      "body": "cable_reel_3",
+      "target_pos": [
+        1.0,
+        -1.2,
+        0.8
+      ]
+    },
+    {
+      "type": "release",
+      "body": "cable_reel_3"
+    },
+    {
+      "type": "shove",
+      "body": "cable_reel_3",
+      "dir": [
+        1,
+        0
+      ]
+    },
+    {
+      "type": "push",
+      "body": "cable_reel_3",
+      "force": [
+        20,
+        0,
+        0
+      ],
+      "duration_s": 0.2
+    },
+    {
+      "type": "spawn",
+      "item_id": "cable_reel",
+      "pos": [
+        1.5,
+        0,
+        1.5
+      ]
+    },
+    {
+      "type": "reset"
+    }
+  ]
+}

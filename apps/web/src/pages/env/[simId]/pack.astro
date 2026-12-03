@@ -1,0 +1,10 @@
+---
+import Base from "@/layouts/Base.astro";
+import EnvWorkspace from "@/components/env/EnvWorkspace";
+
+const { simId } = Astro.params;
+---
+
+<Base title="KoneAI · Robot Pack">
+  <EnvWorkspace client:only="react" simId={simId!} stage="pack" />
+</Base>

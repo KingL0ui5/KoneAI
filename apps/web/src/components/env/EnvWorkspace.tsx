@@ -1,34 +1,58 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import MjcfDialog from "@/components/studio/MjcfDialog";
-import { toMjcf } from "@/lib/scene/mjcf";
-import { buildStation } from "@/lib/warehouse/station";
+import { API_URL } from "@/lib/api";
 import { useEnv } from "@/lib/warehouse/store";
-import EnvironmentPanel from "./EnvironmentPanel";
-import TrainingPanel from "./TrainingPanel";
-import WarehouseViewport, { type View } from "./WarehouseViewport";
+import EditStage from "./EditStage";
+import LiveStage from "./LiveStage";
+import PackStage from "./PackStage";
+import PracticeStage from "./PracticeStage";
+import type { View } from "./WarehouseViewport";
 
-export type Stage = "environment" | "training";
+export type Stage = "environment" | "practice" | "live" | "pack";
 
 const STAGES: { id: Stage; label: string; path: string }[] = [
   { id: "environment", label: "Environment", path: "" },
-  { id: "training", label: "Training", path: "/train" },
+  { id: "practice", label: "Practice", path: "/train" },
+  { id: "live", label: "Live", path: "/live" },
+  { id: "pack", label: "Robot Pack", path: "/pack" },
 ];
+
+/** Sidebar + viewport layout shared by the three 3D stages. */
+export function StageLayout({ aside, footer, hint, view, setView, children }: { aside: ReactNode; footer?: ReactNode; hint: string; view: View; setView: (v: View) => void; children: ReactNode }) {
+  return (
+    <div className="grid min-h-0 flex-1 grid-cols-[340px_1fr] grid-rows-[minmax(0,1fr)]">
+      <aside className="flex min-h-0 flex-col border-r border-line bg-paper">
+        <div className="flex-1 overflow-y-auto">{aside}</div>
+        {footer && <div className="border-t border-line p-4">{footer}</div>}
+      </aside>
+      <div className="relative">
+        {children}
+        <div className="label absolute left-3 top-3 flex gap-1 rounded-[4px] bg-white/90 p-1 text-[10px] backdrop-blur">
+          {(["cell", "warehouse"] as const).map((v) => (
+            <button key={v} onClick={() => setView(v)} className={`rounded-[3px] px-2.5 py-1 ${view === v ? "bg-accent text-white" : "text-ink/55 hover:bg-ink/[0.06]"}`}>
+              {v}
+            </button>
+          ))}
+        </div>
+        <div className="pointer-events-none absolute bottom-3 left-3 text-[11px] text-neutral-500">{hint}</div>
+      </div>
+    </div>
+  );
+}
 
 export default function EnvWorkspace({ simId, stage, initialPrompt }: { simId: string; stage: Stage; initialPrompt?: string }) {
   const init = useEnv((s) => s.init);
-  const loaded = useEnv((s) => s.simId === simId);
-  const brief = useEnv((s) => s.brief);
-  const arm = useEnv((s) => s.arm);
-  const [view, setView] = useState<View>("station");
-  const [showMjcf, setShowMjcf] = useState(false);
-  const xml = useMemo(() => toMjcf(buildStation(brief, arm), "kone_packing_station"), [brief, arm]);
+  const bundle = useEnv((s) => s.bundle);
+  const error = useEnv((s) => s.error);
+  const clearMessages = useEnv((s) => s.clearMessages);
+  const [xml, setXml] = useState<string | null>(null);
 
   useEffect(() => {
-    init(simId, initialPrompt);
+    void init(simId, initialPrompt);
     if (initialPrompt) history.replaceState(null, "", location.pathname);
   }, [simId, initialPrompt, init]);
 
-  if (!loaded) return null;
+  const exportMjcf = async () => setXml(await fetch(`${API_URL}/api/scenes/${simId}/mjcf`).then((r) => r.text()));
 
   return (
     <div className="flex h-screen flex-col">
@@ -47,38 +71,33 @@ export default function EnvWorkspace({ simId, stage, initialPrompt }: { simId: s
             </a>
           ))}
         </nav>
-        <button onClick={() => setShowMjcf(true)} className="rounded-[3px] border border-line px-3 py-1.5 text-xs hover:bg-ink/[0.04]">
+        <button onClick={exportMjcf} disabled={!bundle} className="rounded-[3px] border border-line px-3 py-1.5 text-xs hover:bg-ink/[0.04] disabled:opacity-40">
           Export MJCF
         </button>
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-[320px_1fr] grid-rows-[minmax(0,1fr)]">
-        <aside className="flex min-h-0 flex-col border-r border-line bg-paper">
-          <div className="flex-1 overflow-y-auto">{stage === "environment" ? <EnvironmentPanel /> : <TrainingPanel />}</div>
-          {stage === "environment" && (
-            <div className="border-t border-line p-4">
-              <a href={`/env/${simId}/train`} className="label flex h-10 items-center justify-between rounded-[3px] bg-ink px-4 text-white transition-colors hover:bg-accent">
-                Continue to training <span>→</span>
-              </a>
-            </div>
-          )}
-        </aside>
-
-        <div className="relative">
-          <WarehouseViewport view={view} />
-          <div className="label absolute left-3 top-3 flex gap-1 rounded-[4px] bg-white/90 p-1 text-[10px] backdrop-blur">
-            {(["station", "warehouse"] as const).map((v) => (
-              <button key={v} onClick={() => setView(v)} className={`rounded-[3px] px-2.5 py-1 ${view === v ? "bg-accent text-white" : "text-ink/55 hover:bg-ink/[0.06]"}`}>
-                {v}
-              </button>
-            ))}
-          </div>
-          <div className="pointer-events-none absolute bottom-3 left-3 text-[11px] text-neutral-500">
-            Preview motion, not a trained policy · drag to orbit · scroll to zoom
-          </div>
+      {error && (
+        <div className="flex items-center justify-between gap-4 border-b border-accent/30 bg-accent/10 px-4 py-2 text-sm text-ink">
+          <span>{error}</span>
+          <button onClick={clearMessages} className="label text-[10px] text-ink/60 hover:text-ink">
+            Dismiss
+          </button>
         </div>
-      </div>
-      {showMjcf && <MjcfDialog xml={xml} fileName={`kone-${simId}-station.xml`} onClose={() => setShowMjcf(false)} />}
+      )}
+
+      {!bundle ? (
+        <div className="label flex flex-1 items-center justify-center text-[10px] text-ink/40">{error ? "Backend unavailable" : "Reading your prompt…"}</div>
+      ) : stage === "environment" ? (
+        <EditStage />
+      ) : stage === "practice" ? (
+        <PracticeStage />
+      ) : stage === "live" ? (
+        <LiveStage />
+      ) : (
+        <PackStage />
+      )}
+      {xml && <MjcfDialog xml={xml} fileName={`kone-${simId}-cell.xml`} onClose={() => setXml(null)} />}
     </div>
   );
 }
+
