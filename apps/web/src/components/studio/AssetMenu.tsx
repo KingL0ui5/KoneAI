@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { LABWARE, ROBOTS, catalogAssets, dims, searchAssets, suggestAssets, type Asset } from "@/lib/assets";
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { LABWARE, catalogAssets, dims, searchAssets, suggestLabware, type Asset } from "@/lib/assets";
 
 type Placed = { key: number; asset: Asset; x: number; y: number };
 /** Active drag: a new tile (no key) or an existing token (key), with the grab offset from its centre. */
@@ -8,6 +8,8 @@ type Down = (e: ReactPointerEvent, asset: Asset, key?: number) => void;
 type Bench = { instance_id: string; name: string; source_url: string | null };
 type Props = {
   suggestFor: string[];
+  /** The user's first description of the job; suggestions are drawn from the method it describes. */
+  prompt?: string;
   /** Adds a piece with a size to the simulation: at the screen point it was dropped on, or anywhere free (null). */
   onImport?: (asset: Asset, at: { clientX: number; clientY: number } | null) => Promise<void> | void;
   imported?: Bench[];
@@ -165,7 +167,7 @@ const Section = ({ title, aside, assets, firstTag, onDown, onAdd, busyId }: { ti
   </section>
 );
 
-export default function AssetMenu({ suggestFor, onImport, imported = [], onRemove }: Props) {
+export default function AssetMenu({ suggestFor, prompt = "", onImport, imported = [], onRemove }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const nextKey = useRef(1);
@@ -184,7 +186,19 @@ export default function AssetMenu({ suggestFor, onImport, imported = [], onRemov
   const importing = useRef(false);
   const importRef = useRef(onImport);
   importRef.current = onImport;
-  const suggested = useMemo(() => suggestAssets(suggestFor), [suggestFor.join("|")]);
+  const [suggested, setSuggested] = useState<Asset[] | null>(null); // null while Keenable is being asked
+  const suggestKey = `${prompt}|${suggestFor.join("|")}`;
+  useEffect(() => {
+    let alive = true;
+    setSuggested(null);
+    suggestLabware(prompt, suggestFor)
+      .then((assets) => alive && setSuggested(assets))
+      .catch(() => alive && setSuggested([]));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [suggestKey]);
   const dragging = drag !== null;
 
   /** Pointer position relative to the root, less the grab offset; clamped so a token stays inside the container. */
@@ -344,11 +358,14 @@ export default function AssetMenu({ suggestFor, onImport, imported = [], onRemov
             </form>
             <p aria-live="polite" className="label mt-1 h-3 text-[9px] text-ink/50">{searching ? "searching…" : ""}</p>
             {results && (results.length ? <Section title="Search results" aside={results.every((a) => a.spec?.confidence === "default") ? "standard size" : "read by Keenable"} assets={results} onDown={onDown} onAdd={onImport && ((a) => void add(a, null))} busyId={busyId} /> : <p className="mt-3 text-[12px] text-ink/50">{searchFailed ? "Search is unavailable right now." : "No results."}</p>)}
-            <Section title="Suggested for your job" aside="AI-suggested" assets={suggested} onDown={onDown} />
-            <Section title="Robots" assets={ROBOTS} firstTag="in scene" onDown={onDown} />
+            {suggested === null ? (
+              <p className="label mt-4 text-[9px] text-ink/50">Finding labware for your method with Keenable…</p>
+            ) : (
+              suggested.length > 0 && <Section title="Suggested for your method" aside="found by Keenable" assets={suggested} onDown={onDown} onAdd={onImport && ((a) => void add(a, null))} busyId={busyId} />
+            )}
             <Section title="Labware" assets={labware} onDown={onDown} onAdd={onImport && ((a) => void add(a, null))} busyId={busyId} />
           </div>
-          <p className="label border-t border-line px-3 py-2 text-[9px] leading-relaxed text-ink/50">Pieces with a size are added to the simulation. Robot tiles and suggestions without a size are still placeholders.</p>
+          <p className="label border-t border-line px-3 py-2 text-[9px] leading-relaxed text-ink/50">Every piece is added to the simulation at the size shown, with a link to the page it came from.</p>
         </aside>
       )}
 

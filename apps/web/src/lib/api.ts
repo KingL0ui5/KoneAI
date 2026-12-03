@@ -114,6 +114,7 @@ export const api = {
   trainingCheckout: (scene_id: string, account: string, part: TrainingPart) => call<Checkout>("/api/training/checkout", { scene_id, account, part }),
   job: (job_id: string) => call<Job>(`/api/jobs/${job_id}`),
   labwareSearch: (q: string) => call<LabwareSearch>(`/api/labware/search?q=${encodeURIComponent(q)}`),
+  labwareSuggest: (prompt: string, items: string[]) => call<{ queries: string[]; assets: LabwareAsset[]; by: "claude" | "rules" }>("/api/labware/suggest", { prompt, items }),
   labwareCatalog: () => call<{ assets: LabwareAsset[] }>("/api/labware/catalog"),
   addLabware: (scene_id: string, body: { spec: LabwareSpec; name?: string; source_url?: string | null; pos?: [number, number] }) => call<SceneBundle>(`/api/scene/${scene_id}/labware`, body),
   removeLabware: (scene_id: string, instance_id: string) => call<SceneBundle>(`/api/scene/${scene_id}/labware/${encodeURIComponent(instance_id)}/remove`, {}),

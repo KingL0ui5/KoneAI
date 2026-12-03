@@ -328,6 +328,9 @@ export default function Studio({ simId, initialStage = "environment", initialPro
   const benchLabware = (scene?.objects ?? [])
     .filter((o) => o.asset_id === "labware")
     .map((o) => ({ instance_id: o.instance_id, name: o.params?.name ?? o.params?.spec?.name ?? "Labware", source_url: o.params?.source_url ?? null }));
+  // The first description of the job, kept per studio so suggestions survive a reload.
+  const jobPrompt = initialPrompt ?? localStorage.getItem(`kone_prompt_${simId}`) ?? "";
+  if (initialPrompt) localStorage.setItem(`kone_prompt_${simId}`, initialPrompt);
   const itemNames = brief?.items.filter((i) => i.accepted).map((i) => words(i.item_id)) ?? [];
   const alerts = (
     <>
@@ -411,7 +414,7 @@ export default function Studio({ simId, initialStage = "environment", initialPro
       {stage === "environment" && (
         <div className="relative grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]">
           {window3d}
-          {scene && <AssetMenu suggestFor={itemNames} onImport={importLabware} imported={benchLabware} onRemove={removeLabware} />}
+          {scene && <AssetMenu suggestFor={itemNames} prompt={jobPrompt} onImport={importLabware} imported={benchLabware} onRemove={removeLabware} />}
           {scene && (
             <div className="absolute left-3 top-[84px] z-30 max-w-[340px]">
               <RobotPicker value={scene.robot?.model ?? DEFAULT_ROBOT_ID} available={robots} busy={swapping} onChange={swapRobot} />

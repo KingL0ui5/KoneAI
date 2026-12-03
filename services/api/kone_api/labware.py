@@ -3,11 +3,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 from urllib.parse import urlparse
 
 from kone_api import bom
-from kone_api.integrations import keenable
+from kone_api.integrations import anthropic, keenable
 from kone_api.labware_defaults import DEFAULTS, KIND_DEFAULT
 from kone_api.labware_parse import parse_dimensions
 
@@ -140,6 +141,47 @@ async def search(query: str, refresh: bool = False) -> dict:
     return {"query": q, "assets": [to_asset(s) for s in list(specs.values())[:MAX_ASSETS]] or [to_asset(default_spec(classify(q)))],
             "search_provider": "Keenable" + ("" if keenable.keyed() else " (keyless public endpoint)"),
             "searched": web.get("searched", []), **({"error": web["error"]} if web.get("error") else {})}
+
+
+SUGGEST_SYSTEM = """You help set up a robot at a wet-lab bench. From the user's description of their method, list the
+pieces of labware that method needs on the bench (racks, plates, tubes, tip boxes, bottles, dishes, boxes), as short
+web search queries that would find a product page with its dimensions, e.g. "96-well PCR plate" or "50 mL conical
+tube rack". Only labware that the described method implies; no instruments, reagents or robots."""
+SUGGEST_TOOL = {"name": "labware_queries", "description": "Search queries for the labware this method needs.",
+                "input_schema": {"type": "object", "required": ["queries"], "properties": {
+                    "queries": {"type": "array", "maxItems": 4, "items": {"type": "string"}}}}}
+# Used when no language model is configured: a word in the method -> the labware it usually means.
+SUGGEST_RULES = [("pcr", "96-well PCR plate"), ("plate", "96-well microplate"), ("50 ml", "50 mL conical tube rack"),
+                 ("15 ml", "15 mL conical tube rack"), ("tube", "microcentrifuge tube rack"), ("pipett", "pipette tip box 200 uL"),
+                 ("tip", "pipette tip box 200 uL"), ("dish", "petri dish 90 mm"), ("cultur", "petri dish 90 mm"),
+                 ("bottle", "reagent bottle 250 mL"), ("reagent", "reagent bottle 250 mL"), ("media", "media bottle 500 mL"),
+                 ("beaker", "glass beaker 250 mL"), ("cryo", "cryobox 81 place"), ("box", "cryobox 81 place"), ("rack", "tube rack")]
+
+
+async def suggest(prompt: str, items: list[str]) -> dict:
+    """Labware the described method needs: a few search queries drawn from the prompt (by Claude, or by keyword rules
+    when no model is configured), each looked up through Keenable; the first sized result of each is suggested."""
+    text = " ".join([prompt, *items]).strip()
+    queries, by = [], "rules"
+    if anthropic.configured() and text:
+        try:
+            out = await anthropic.tool_call(SUGGEST_SYSTEM, [{"role": "user", "content": text}], SUGGEST_TOOL, max_tokens=300)
+            queries, by = [str(q).strip() for q in out.get("queries", []) if str(q).strip()], "claude"
+        except Exception:  # noqa: BLE001 - fall back to the rules below
+            queries = []
+    if not queries:
+        low, by = text.lower(), "rules"
+        queries = list(dict.fromkeys(q for word, q in SUGGEST_RULES if word in low))
+    queries = queries[:4]
+    found = await asyncio.gather(*(search(q) for q in queries), return_exceptions=True)
+    assets, seen = [], set()
+    for q, res in zip(queries, found):
+        hit = next((a for a in (res.get("assets", []) if isinstance(res, dict) else []) if a["id"] not in seen), None)
+        if hit:
+            seen.add(hit["id"])
+            assets.append({**hit, "query": q})
+    return {"queries": queries, "assets": assets, "by": by,
+            "search_provider": "Keenable" + ("" if keenable.keyed() else " (keyless public endpoint)")}
 
 
 def catalog() -> dict:

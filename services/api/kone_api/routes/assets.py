@@ -27,6 +27,12 @@ async def search_labware(q: str = "", refresh: bool = False):
     return await labware.search(q, refresh)
 
 
+@router.post("/labware/suggest")
+async def suggest_labware(body: dict):
+    """Labware the method in the prompt needs, each looked up on the web: ``{"prompt": str, "items": [str]}``."""
+    return await labware.suggest(str(body.get("prompt") or ""), [str(i) for i in body.get("items") or []][:12])
+
+
 @router.get("/labware/catalog")
 def labware_catalog():
     return labware.catalog()

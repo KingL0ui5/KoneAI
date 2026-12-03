@@ -14,13 +14,6 @@ export type Asset = {
 
 const asset = (kind: AssetKind, id: string, name: string, note: string, glyph: Asset["glyph"]): Asset => ({ id, kind, name, note, glyph, placeholder: true });
 
-export const ROBOTS: Asset[] = [
-  asset("robot", "bench_arm", "Bench arm", "Current robot in the simulation", "arm"),
-  asset("robot", "long_reach_arm", "Long-reach bench arm", "Reaches across a wider bench", "arm_long"),
-  asset("robot", "gantry_head", "Gantry pipetting head", "Moves over a fixed deck", "gantry"),
-  asset("robot", "mobile_arm", "Mobile base with arm", "Drives between benches", "mobile"),
-];
-
 export const LABWARE: Asset[] = [
   asset("labware", "plate_96", "96-well plate", "Standard microplate", "plate"),
   asset("labware", "rack_50ml", "50 mL tube rack", "Holds large conical tubes", "rack"),
@@ -32,30 +25,13 @@ export const LABWARE: Asset[] = [
   asset("labware", "transport_box", "Transport box", "Carries samples between stations", "box"),
 ];
 
-const byId = (id: string) => LABWARE.find((a) => a.id === id)!;
-
-/** Keyword rules: [needle in an item name, assets it suggests]. */
-const RULES: [string, Asset[]][] = [
-  ["tube", [byId("rack_50ml"), byId("rack_15ml"), byId("transport_box")]],
-  ["plate", [asset("labware", "plate_stacker", "Plate stacker", "Holds a column of plates", "box"), asset("labware", "plate_lid", "Plate lid", "Covers a microplate", "plate")]],
-  ["dish", [byId("dish_stack")]],
-  ["pipet", [byId("tip_box")]],
-  ["tip", [byId("tip_box")]],
-  ["bottle", [byId("reagent_bottle")]],
-  ["reagent", [byId("reagent_bottle")]],
-  ["beaker", [byId("beaker")]],
-];
-
 /**
- * PLACEHOLDER for the AI suggestion step: deterministic keyword rules over the
- * item names in the user's job. To be replaced by the LLM call; keep the
- * signature's result shape (at most 4 assets).
+ * Suggestions for the job: the backend reads the method in the user's prompt, turns it into a few labware searches
+ * and looks each up through Keenable. Returns the first sized result of each search; empty when nothing was found.
  */
-export function suggestAssets(itemNames: string[]): Asset[] {
-  const names = itemNames.map((n) => n.toLowerCase());
-  const hits = RULES.filter(([needle]) => names.some((n) => n.includes(needle))).flatMap(([, assets]) => assets);
-  const unique = hits.filter((a, i) => hits.findIndex((b) => b.id === a.id) === i);
-  return (unique.length ? unique : [byId("plate_96"), byId("rack_15ml"), byId("tip_box")]).slice(0, 4);
+export async function suggestLabware(prompt: string, itemNames: string[]): Promise<Asset[]> {
+  if (!prompt.trim() && !itemNames.length) return [];
+  return (await api.labwareSuggest(prompt, itemNames)).assets;
 }
 
 /**
