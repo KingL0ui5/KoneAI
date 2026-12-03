@@ -4,6 +4,10 @@
 | --- | --- | --- | --- |
 | MuJoCo | https://github.com/google-deepmind/mujoco | Apache-2.0 | Physics for the packing station (live sim, validation) |
 | MuJoCo Menagerie, `robotstudio_so101` | https://github.com/google-deepmind/mujoco_menagerie/tree/main/robotstudio_so101 | Apache-2.0 | Joint order, link lengths and STS3215 actuator parameters copied into `sim/kone_sim/scene.py` (no mesh files are shipped) |
+| MuJoCo Menagerie, `stanford_tidybot` | https://github.com/google-deepmind/mujoco_menagerie/tree/main/stanford_tidybot | MIT | TidyBot mobile picker; loaded unmodified from a local Menagerie checkout (no files are shipped in this repo) |
+| MuJoCo Menagerie, `boston_dynamics_spot` | https://github.com/google-deepmind/mujoco_menagerie/tree/main/boston_dynamics_spot | BSD-3-Clause | Spot with arm, view-only robot; loaded from the Menagerie checkout |
+| MuJoCo Menagerie, `pal_talos` | https://github.com/google-deepmind/mujoco_menagerie/tree/main/pal_talos | Apache-2.0 | TALOS, view-only robot; loaded from the Menagerie checkout |
+| MuJoCo Menagerie, `unitree_g1` | https://github.com/google-deepmind/mujoco_menagerie/tree/main/unitree_g1 | BSD-3-Clause | G1 with hands, view-only robot; loaded from the Menagerie checkout |
 | SO-ARM100 / SO-101 (The Robot Studio) | https://github.com/TheRobotStudio/SO-ARM100 | check before shipping hardware files | Reference arm design |
 | three.js | https://github.com/mrdoob/three.js | MIT | Live viewport renderer |
 | Astro, React, Tailwind CSS, Zod, Zustand | https://astro.build | MIT | Website framework |

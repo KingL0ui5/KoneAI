@@ -66,6 +66,22 @@ Node 24 is expected on PATH for `apps/web`.
 - Customer-facing copy: "your robot's brain", "practice runs", "test report"; never "safety certificate".
 - Add third-party code, models and services to `CREDITS.md` as you add them.
 
+## Robots
+
+- The customer picks the robot in the "Your robot" card (Environment stage); `POST /api/scene` takes `robot` (an
+  asset id) and keeps the scene's current robot when it is left out. The catalogue is `sim/kone_sim/robots.py`;
+  the website gets the menu from the robot card, so a new robot is added in that one file.
+- Roles: `table_arm` (SO-101-class arm, `StationSim`), `mobile_picker` (Stanford TidyBot, `tidybot.TidyBotSim`:
+  two 0.5 m benches, scripted drive-and-pick on the grasp weld), `view_only` (Spot with arm, TALOS, G1 with hands,
+  `station.HoldSim`: floating base removed, joints hold the model's keyframe pose). Build sims with `make_sim`.
+- Every robot except the SO-101 is loaded unmodified from a MuJoCo Menagerie checkout at `$MENAGERIE_DIR`
+  (default `~/mujoco_menagerie`), on the machines running the sim server and the backend. Without it those robots
+  show as "model not installed" and `sim/tests/test_robots.py` skips them.
+- These robots are drawn from meshes: `sim_manifest/v1` names them and the browser fetches one buffer from
+  `GET <sim server>/sessions/<id>/meshes?token=...`.
+- The Robot Pack, the parts list and the item size/weight limits exist for the SO-101 only
+  (`jobs/pricing.py::not_for_sale`, `bom.py`).
+
 ## Known gaps (do not present these as done)
 
 - The Practice stage is a placeholder and feedback from the Live stage is only stored.
