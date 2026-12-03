@@ -16,8 +16,6 @@ const steps = [
   { tag: "Prove", title: "Buy the proof", body: "Simulated test runs on your labware, free. Then the Robot Pack: priced parts list with sources, build steps and the test report.", visual: "train" },
 ];
 
-const team = ["Your name", "Teammate", "Teammate", "Teammate"];
-
 // Mirrors the backend: the Creem catalogue (integrations/creem.py) and the training fees (jobs/pricing.py).
 const plans = [
   { name: "Set up", price: "€0", unit: "", features: ["Describe your bench or attach a paper", "Your bench built in simulation", "Arrange the labware and pick the arm", "No card needed"] },
@@ -179,19 +177,6 @@ const plans = [
           </div>
           <div class="h-1 w-full rounded bg-white/10"><div class="h-1 w-2/3 rounded bg-gradient-to-r from-sky to-aqua"></div></div>
         </div>
-        <div class="flex flex-col justify-between rounded-[6px] bg-white p-6 shadow-[0_0_0_1px_rgb(7_9_16/0.06)] md:col-span-2">
-          <p class="label text-[10px] text-ink/45">Team</p>
-          <div class="grid grid-cols-4 gap-3">
-            {
-              team.map((n, i) => (
-                <div>
-                  <div class="aspect-square rounded-[4px]" style={`background: radial-gradient(circle at ${30 + i * 15}% 70%, #0c9c8c, #6fd6c8 35%, #c5f0e6 60%, #9cc8f5)`} />
-                  <p class="mt-2 text-sm">{n}</p>
-                </div>
-              ))
-            }
-          </div>
-        </div>
         <div id="security" class="flex flex-col justify-between rounded-[6px] bg-white p-6 shadow-[0_0_0_1px_rgb(7_9_16/0.06)]">
           <p class="label text-[10px] text-ink/45">Security</p>
           <div>
@@ -205,7 +190,7 @@ const plans = [
             Light labware on a benchtop <span class="label text-ink transition group-hover:translate-x-1">→</span>
           </span>
         </a>
-        <a href="#" class="group flex flex-col justify-between rounded-[6px] bg-ink p-6 text-white">
+        <a href="#" class="group flex flex-col justify-between rounded-[6px] bg-ink p-6 text-white md:col-span-3">
           <p class="label text-[10px] text-white/45">Careers</p>
           <span class="flex items-end justify-between text-[22px] font-normal leading-tight tracking-tight">
             Build robots with us <span class="label transition group-hover:translate-x-1">→</span>
