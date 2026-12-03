@@ -63,6 +63,7 @@ class StationSim:
             self.grip_body = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, f"{self.rn}/gripper")
             self.jadr = [m.jnt_qposadr[mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, f"{self.rn}/{j}")] for j in JOINTS]
         self.items: dict[str, dict] = {}
+        self.labware: dict[str, dict] = {}  # loose like the carton: dragged and pushed, never packed
         for o in self.scene["objects"]:
             n = o["instance_id"]
             bid = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, n)
@@ -74,8 +75,12 @@ class StationSim:
             elif o["asset_id"].startswith("shipping_carton"):
                 jid = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, f"{n}/free")
                 self.carton = {"name": n, "body": bid, "qadr": m.jnt_qposadr[jid], "vadr": m.jnt_dofadr[jid],
-                               "size": o["params"]["size"], "wall": o["params"]["wall"]}
-        self.free = {**self.items, self.carton["name"]: self.carton}
+                               "size": o["params"]["size"], "wall": o["params"]["wall"], "upright": True}
+            elif o["asset_id"] == "labware":
+                jid = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, f"{n}/free")
+                self.labware[n] = {"body": bid, "qadr": m.jnt_qposadr[jid], "vadr": m.jnt_dofadr[jid],
+                                   "h": o["params"]["spec"]["size_m"][2], "upright": True}
+        self.free = {**self.items, self.carton["name"]: self.carton, **self.labware}
         if keep_robot:
             for a, v in zip(self.jadr, keep_robot["q"]):
                 self.data.qpos[a] = v
@@ -154,6 +159,8 @@ class StationSim:
             name = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, m.geom_bodyid[g]) or "world"
             if self.menagerie and name.startswith(f"{self.rn}/") and m.geom_group[g] == 3:
                 continue  # Menagerie keeps collision shapes in group 3; only the visual ones are drawn
+            if name in self.labware and m.geom_group[g] == 3:
+                continue  # so does labware
             rgba = m.mat_rgba[m.geom_matid[g]] if m.geom_matid[g] >= 0 else m.geom_rgba[g]
             geom = {"type": t, "size": [round(float(x), 5) for x in m.geom_size[g]],
                     "pos": [round(float(x), 5) for x in m.geom_pos[g]],
@@ -169,6 +176,9 @@ class StationSim:
             bodies.setdefault(name, []).append(geom)
         return {"schema": "sim_manifest/v1", "session_id": self.session_id, "revision": self.manifest_revision,
                 "bodies": bodies, "meshes": meshes, "robot": self.arm, "draggable": list(self.free), "control_hz": CONTROL_HZ,
+                "labware": {o["instance_id"]: {"name": o["params"].get("name") or o["params"]["spec"]["kind"],
+                                               "kind": o["params"]["spec"]["kind"], "source_url": o["params"].get("source_url")}
+                            for o in self.scene["objects"] if o["asset_id"] == "labware"},
                 "mode": "live" if self.controller else "edit",
                 "controller": "scripted_motion_planner_v1" if self.controller else None, "grasp_assist": True,
                 "spawnable": [i["item_id"] for i in self.scene.get("items", []) if i.get("accepted")] if self.controller else []}
@@ -420,10 +430,10 @@ class StationSim:
                 if self.held == body:
                     self._detach()
                 pos = np.array(ev["target_pos"], dtype=float)
-                pos[2] = max(pos[2], TABLE_Z + (0.0 if f is self.carton else f["h"] / 2))
+                pos[2] = max(pos[2], TABLE_Z + (0.0 if f.get("upright") else f["h"] / 2))
                 pos[:2] = np.clip(pos[:2], LAYOUT_LO, LAYOUT_HI)
                 self.data.qpos[f["qadr"]:f["qadr"] + 3] = pos
-                if f is self.carton:
+                if f.get("upright"):  # the carton and labware have their origin at their base and are set down level
                     self.data.qpos[f["qadr"] + 3:f["qadr"] + 7] = [1, 0, 0, 0]
                 self.data.qvel[f["vadr"]:f["vadr"] + 6] = 0
             elif kind == "push" and body in self.free:

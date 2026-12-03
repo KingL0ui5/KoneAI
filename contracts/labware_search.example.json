@@ -1,0 +1,41 @@
+{
+ "query": "96 well plate",
+ "assets": [
+  {
+   "id": "plate_96",
+   "kind": "labware",
+   "name": "96-well plate",
+   "note": "127.8 × 85.5 × 14.4 mm · 8 × 12, 9 mm pitch · standard size",
+   "glyph": "plate",
+   "placeholder": true,
+   "source_url": "https://en.wikipedia.org/wiki/Microplate",
+   "spec": {
+    "schema": "labware_spec/v1",
+    "id": "plate_96",
+    "name": "96-well plate",
+    "kind": "well_plate",
+    "size_m": [
+     0.12776,
+     0.08548,
+     0.01435
+    ],
+    "grid": {
+     "rows": 8,
+     "cols": 12,
+     "pitch_m": 0.009,
+     "hole_diameter_m": 0.00696,
+     "depth_m": null
+    },
+    "source": {
+     "url": "https://en.wikipedia.org/wiki/Microplate",
+     "title": "Microplate - Wikipedia (ANSI/SLAS footprint, height and well positions)",
+     "retrieved_at": null,
+     "method": "default"
+    },
+    "confidence": "default"
+   }
+  }
+ ],
+ "search_provider": "Keenable",
+ "searched": []
+}

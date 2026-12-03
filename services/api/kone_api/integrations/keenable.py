@@ -41,6 +41,26 @@ SERVO_SCHEMA = {
                  "resolution_steps_per_rev"],
 }
 
+LABWARE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "product_name": {"type": ["string", "null"], "description": "Name of the main piece of labware described on this page"},
+        "manufacturer": {"type": ["string", "null"], "description": "Manufacturer or brand of that labware"},
+        "length_mm": {"type": ["number", "null"], "description": "Outer length (longest footprint side) in millimetres. null for round items."},
+        "width_mm": {"type": ["number", "null"], "description": "Outer width (shorter footprint side) in millimetres. null for round items."},
+        "height_mm": {"type": ["number", "null"], "description": "Overall outer height in millimetres"},
+        "diameter_mm": {"type": ["number", "null"], "description": "Outer diameter in millimetres, for round items (tube, dish, beaker, bottle)"},
+        "rows": {"type": ["integer", "null"], "description": "Number of rows of wells or holes (along the width), e.g. 8 for a 96-well plate"},
+        "columns": {"type": ["integer", "null"], "description": "Number of columns of wells or holes (along the length), e.g. 12 for a 96-well plate"},
+        "pitch_mm": {"type": ["number", "null"], "description": "Centre-to-centre spacing of neighbouring wells or holes in millimetres"},
+        "well_diameter_mm": {"type": ["number", "null"], "description": "Diameter of one well or hole at its opening in millimetres"},
+        "well_depth_mm": {"type": ["number", "null"], "description": "Depth of one well or hole in millimetres"},
+        "volume_ml": {"type": ["number", "null"], "description": "Volume of one well, tube or vessel in millilitres"},
+    },
+    "required": ["product_name", "manufacturer", "length_mm", "width_mm", "height_mm", "diameter_mm", "rows", "columns", "pitch_mm",
+                 "well_diameter_mm", "well_depth_mm", "volume_ml"],
+}
+
 FX_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"
 FX_SCHEMA = {
     "type": "object",
@@ -167,3 +187,18 @@ async def read_pages(urls: list[str], max_chars: int = 8000, max_age_hours: floa
         if page.get("content") and not page.get("error"):
             out[asked] = {"title": page.get("title") or "", "text": page["content"]}
     return out
+
+
+async def labware_pages(query: str, n: int = 4) -> dict:
+    """Pages that may state a piece of labware's dimensions: {"pages": [{"url", "title", "structured", "content",
+    "retrieved_at"}], "searched": [urls]}. Without an API key Keenable returns the page text instead of "structured"."""
+    results = [r for r in await search(f"{query} dimensions mm technical data", n + 1) if urlparse(r["url"]).netloc not in NOT_SUPPLIERS][:n]
+    read = await read_structured([r["url"] for r in results], LABWARE_SCHEMA) if results else []
+    pages = []
+    for res, page in zip(results, read):
+        structured = page.get("structured") if isinstance(page.get("structured"), dict) else None
+        content = page.get("content") if isinstance(page.get("content"), str) else None
+        if structured or content:
+            pages.append({"url": res["url"], "title": page.get("title") or res.get("title"), "structured": structured,
+                          "content": content[:20000] if content else None, "retrieved_at": now()})
+    return {"pages": pages, "searched": [r["url"] for r in results]}

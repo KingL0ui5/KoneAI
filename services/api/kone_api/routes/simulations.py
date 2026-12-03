@@ -15,7 +15,7 @@ from kone_api import config, sim_client
 from kone_api.llm.generate import finish_brief
 from kone_api.jobs import orders
 from kone_api.store import briefs, now, reports, save, scenes, store
-from kone_sim.scene import ACTUATOR, ARM_ASSET, apply_layout, brief_to_scene, max_reach, mjcf_sha256
+from kone_sim.scene import ACTUATOR, ARM_ASSET, add_labware, apply_layout, brief_to_scene, max_reach, mjcf_sha256, remove_labware
 
 router = APIRouter(prefix="/api")
 _validating: dict[str, asyncio.Task] = {}
@@ -78,6 +78,42 @@ async def save_layout(scene_id: str, body: dict):
         scene = apply_layout(old, body.get("poses") or {})
     except (KeyError, TypeError, ValueError) as e:
         raise HTTPException(422, f"bad layout: {e}") from e
+    scene["revision"] = old["revision"] + 1
+    scenes[scene_id] = scene
+    save()
+    return {"scene": scene, "brief": briefs.get(scene_id), "robot_card": _robot_card(scene)}
+
+
+@router.post("/scene/{scene_id}/labware")
+async def add_scene_labware(scene_id: str, body: dict):
+    """Stand a piece of labware (a labware_spec/v1) on the bench: at ``pos`` (x, y) if given, else on a free spot. A new revision."""
+    old, spec, pos = get_scene(scene_id), body.get("spec"), body.get("pos")
+    if not isinstance(spec, dict):
+        raise HTTPException(422, "labware spec required")
+    name, url = body.get("name"), body.get("source_url")
+    try:
+        if pos is not None and not (isinstance(pos, list) and len(pos) == 2):
+            raise ValueError("labware pos must be two numbers")
+        scene = add_labware(old, spec, name=name[:120] if isinstance(name, str) else None,
+                            source_url=url[:2000] if isinstance(url, str) else None, pos=pos)
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    except (KeyError, TypeError, AttributeError) as e:
+        raise HTTPException(422, f"bad labware spec: {e}") from e
+    scene["revision"] = old["revision"] + 1
+    scenes[scene_id] = scene
+    save()
+    return {"scene": scene, "brief": briefs.get(scene_id), "robot_card": _robot_card(scene)}
+
+
+@router.post("/scene/{scene_id}/labware/{instance_id}/remove")
+async def remove_scene_labware(scene_id: str, instance_id: str):
+    """Take a piece of labware off the bench. A new revision."""
+    old = get_scene(scene_id)
+    try:
+        scene = remove_labware(old, instance_id)
+    except KeyError as e:
+        raise HTTPException(404, "no such labware") from e
     scene["revision"] = old["revision"] + 1
     scenes[scene_id] = scene
     save()

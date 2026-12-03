@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { accountId, api, words, type Bom, type Brief, type ChatMessage, type Config, type Credits, type Job, type Quote, type Report, type Scene, type SceneBundle, type ServoSpec, type Session, type TrainingAccess, type TrainingPart } from "@/lib/api";
+import type { Asset } from "@/lib/assets";
 import { signedInEmail } from "@/lib/auth";
 import type { SimManifest, SimStatus } from "@/lib/sim";
 import { STAGES, type Stage } from "@/lib/stages";
@@ -152,6 +153,28 @@ export default function Studio({ simId, initialStage = "environment", initialPro
         setSwapping(false);
       }
     });
+  /** A change to the labware on the bench. What was dragged is saved first, so the new revision keeps the layout. */
+  const changeLabware = async (change: (scene_id: string) => Promise<SceneBundle>) => {
+    if (!scene) return;
+    let saved: SceneBundle | undefined;
+    try {
+      const poses = moved.current ? viewport.current?.layout() : undefined;
+      if (poses && Object.keys(poses).length) saved = await api.saveLayout(scene.scene_id, poses);
+      open(await change(scene.scene_id));
+    } catch (e) {
+      if (saved) open(saved); // the change failed after the layout was saved: keep the saved layout
+      throw e;
+    }
+  };
+  /** Put a piece of labware in the scene. A failure is thrown to the asset menu, which shows it in its panel. */
+  const importLabware = async (asset: Asset, at: { clientX: number; clientY: number } | null) => {
+    const spec = asset.spec;
+    if (!spec) return;
+    setError("");
+    const pos = at ? (viewport.current?.tablePoint(at.clientX, at.clientY) ?? undefined) : undefined;
+    await changeLabware((id) => api.addLabware(id, { spec, name: asset.name, source_url: asset.source_url ?? null, pos }));
+  };
+  const removeLabware = (instance_id: string) => guard(() => changeLabware((id) => api.removeLabware(id, instance_id)));
   const goRef = useRef(go);
   goRef.current = go;
 
@@ -319,6 +342,12 @@ export default function Studio({ simId, initialStage = "environment", initialPro
     moved.current = false;
   };
 
+  const benchLabware = (scene?.objects ?? [])
+    .filter((o) => o.asset_id === "labware")
+    .map((o) => ({ instance_id: o.instance_id, name: o.params?.name ?? o.params?.spec?.name ?? "Labware", source_url: o.params?.source_url ?? null }));
+  // The first description of the job, kept per studio so suggestions survive a reload.
+  const jobPrompt = initialPrompt ?? localStorage.getItem(`kone_prompt_${simId}`) ?? "";
+  if (initialPrompt) localStorage.setItem(`kone_prompt_${simId}`, initialPrompt);
   const itemNames = brief?.items.filter((i) => i.accepted).map((i) => words(i.item_id)) ?? [];
   const alerts = (
     <>
@@ -421,7 +450,7 @@ export default function Studio({ simId, initialStage = "environment", initialPro
       {stage === "environment" && (
         <div className="relative grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]">
           {window3d}
-          {scene && <AssetMenu suggestFor={itemNames} />}
+          {scene && <AssetMenu suggestFor={itemNames} prompt={jobPrompt} onImport={importLabware} imported={benchLabware} onRemove={removeLabware} />}
           {scene && (
             <div className="absolute left-3 top-[84px] z-30 max-w-[340px]">
               <RobotPicker value={scene.robot?.model ?? DEFAULT_ROBOT_ID} available={robots} busy={swapping} onChange={swapRobot} />

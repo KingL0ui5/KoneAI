@@ -22,6 +22,7 @@
 | Verda Cloud API | https://docs.verda.com | service | GPU instances for practice runs (`integrations/verda.py`, endpoints as in the Apache-2.0 `verda` Python SDK) |
 | TensorBoard | https://github.com/tensorflow/tensorboard | Apache-2.0 | Training curves shown in the Practice stage |
 | Pillow | https://python-pillow.org | MIT-CMU | JPEG encoding of the policy playback stream |
+| Labware dimension sources: en.wikipedia.org (Microplate), ariumlab.com, sibata.co.jp, harfington.com, haeberle-lab.de, scientificlabs.com, ecatalog.corning.com | page URLs in `services/api/kone_api/labware_defaults.py` | published product data | Standard labware sizes for the asset menu. Only published dimensions are used, each with its page URL; no files (CAD, meshes, images) are copied |
 
 ## Robot models and images
 
