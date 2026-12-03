@@ -8,6 +8,11 @@ information in the observation. Not sim-to-real: the policy sees exact target po
 Robustness (domain randomisation, per episode / per step): deck (plate + tube rack) placed anywhere reachable and
 rotated, a rack bumped mid-run (deck jumps a few mm), random pushes on the gripper, action noise and dropped commands,
 noisy tip readings, random protocol (which tubes, which wells, how many transfers).
+
+``transfers`` (env kwarg) is the customer's own protocol: ``[[source index, source is a well, destination index,
+destination is a well], ...]`` in order (a tube index is 0..3, a well index is row * 12 + column). With it, a share
+``own_protocol_prob`` of the episodes practises a run of consecutive transfers taken from that protocol; the rest stay
+random, so the policy still copes with a protocol it has not seen.
 """
 
 from __future__ import annotations
@@ -40,7 +45,10 @@ class ProtocolWarpEnv(PickPlaceWarpEnv):
 
     def __init__(self, *args: Any, hold_steps: int = 5, push_prob: float = 0.02, push_force: float = 3.0,
                  bump_prob: float = 0.002, bump_mm: float = 4.0, obs_noise_mm: float = 0.3, act_noise: float = 0.05,
-                 drop_prob: float = 0.02, deck_jitter: float = 0.04, **kw: Any) -> None:
+                 drop_prob: float = 0.02, deck_jitter: float = 0.04, transfers: list | None = None,
+                 own_protocol_prob: float = 0.8, **kw: Any) -> None:
+        self._own_transfers = [[int(v) for v in t[:4]] for t in (transfers or []) if len(t) >= 4]
+        self.own_protocol_prob = float(own_protocol_prob)
         self.hold_steps, self.push_prob, self.push_force = int(hold_steps), push_prob, push_force
         self.bump_prob, self.bump_m, self.obs_noise = bump_prob, bump_mm / 1000, obs_noise_mm / 1000
         self.act_noise, self.drop_prob, self.deck_jitter = act_noise, drop_prob, deck_jitter
@@ -83,6 +91,12 @@ class ProtocolWarpEnv(PickPlaceWarpEnv):
         self.hold = torch.zeros(N, device=dev, dtype=torch.long)
         self.push = torch.zeros(N, 3, device=dev)
         self.done_count = torch.zeros(N, device=dev)
+        # The customer's protocol as (T, 2, 2): per transfer, source then destination, each (index, is a well).
+        self._own = None
+        if self._own_transfers:
+            own = torch.tensor(self._own_transfers, device=dev, dtype=torch.long).reshape(-1, 2, 2)
+            own[..., 0] = torch.where(own[..., 1].bool(), own[..., 0].clamp(0, 95), own[..., 0].clamp(0, N_TUBES - 1))
+            self._own = own
         self._ready = True
 
     def _place(self, m) -> None:
@@ -110,7 +124,14 @@ class ProtocolWarpEnv(PickPlaceWarpEnv):
         well = torch.randint(0, 96, (N, MAX_TRANSFERS), device=dev, generator=g)
         idx = torch.stack([tube, well], -1).reshape(N, S)
         is_w = torch.tensor([0, 1] * MAX_TRANSFERS, device=dev).expand(N, S)
-        self.seq_idx = torch.where(m[:, None, None], torch.stack([idx, is_w], -1), self.seq_idx)
+        new_idx = torch.stack([idx, is_w], -1)
+        if self._own is not None:  # most episodes: a run of consecutive transfers from the customer's protocol
+            T = len(self._own)
+            start = torch.randint(0, T, (N,), device=dev, generator=g)
+            at = (start[:, None] + torch.arange(MAX_TRANSFERS, device=dev)[None]) % T
+            use = torch.rand(N, device=dev, generator=g) < self.own_protocol_prob
+            new_idx = torch.where(use[:, None, None], self._own[at].reshape(N, S, 2), new_idx)
+        self.seq_idx = torch.where(m[:, None, None], new_idx, self.seq_idx)
         nt = 2 * torch.randint(1, MAX_TRANSFERS + 1, (N,), device=dev, generator=g)
         self.n_targets = torch.where(m, nt, self.n_targets)
         self.k.masked_fill_(m, 0)

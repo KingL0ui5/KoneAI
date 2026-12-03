@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import re
 import shutil
 import sys
 import tarfile
@@ -65,6 +66,29 @@ def active_runs() -> list[dict]:
     return [r for r in trainings.values() if r["status"] in ACTIVE]
 
 
+def protocol_transfers(scene_id: str | None) -> list[list[int]]:
+    """The stored protocol's transfers for the training env: ``[source index, source is a well, destination index,
+    destination is a well]`` each, in order. A slot named like a plate well ("B8") is that well (row * 12 + column);
+    any other name ("sample_2", "master_mix") is a tube, numbered 0..3 in order of first appearance (the env's rack
+    has four tubes, so a fifth name shares the first tube's place)."""
+    steps = ((store.get("protocols", {}).get(scene_id or "") or {}).get("plan") or {}).get("steps") or []
+    tubes: dict[str, int] = {}
+
+    def slot(end: dict) -> tuple[int, int]:
+        name = str(end.get("well") or "")
+        m = re.fullmatch(r"([A-Ha-h])(\d{1,2})", name)
+        if m and 1 <= int(m.group(2)) <= 12:
+            return (ord(m.group(1).upper()) - 65) * 12 + int(m.group(2)) - 1, 1
+        return tubes.setdefault(f"{end.get('labware')}/{name}", len(tubes) % 4), 0
+
+    moves = []
+    for s in steps:
+        if s.get("action", "transfer") == "transfer" and isinstance(s.get("from"), dict) and isinstance(s.get("to"), dict):
+            (a, aw), (b, bw) = slot(s["from"]), slot(s["to"])
+            moves.append([a, aw, b, bw])
+    return moves[:400]
+
+
 def start(*, preset: str = "arm", config_overrides: dict | None = None, scene_id: str | None = None,
           assets_dir: Path | None = None, scene: dict | None = None) -> dict:
     """Queue a run.
@@ -91,6 +115,9 @@ def start(*, preset: str = "arm", config_overrides: dict | None = None, scene_id
         raise TrainingError(f"total_timesteps must be between 1,000 and {MAX_TIMESTEPS:,}")
     if protocol:  # the settings of the sweep run that learned it (~99% of protocols at ~85M steps, ~5 min, one GPU)
         overrides["total_timesteps"] = 120_000_000
+        moves = protocol_transfers(scene_id)
+        if moves:  # practise the transfers of the customer's own protocol (see warp_env/protocol.py)
+            overrides["env_kwargs"] = {**(overrides.get("env_kwargs") or {}), "transfers": moves}
     run_id = f"run_{uuid.uuid4().hex[:12]}"
     if scene is not None:
         assets_dir = _scene_assets(run_id, scene, assets_dir)
