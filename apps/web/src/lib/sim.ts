@@ -21,7 +21,7 @@ export type SimManifest = SimBrain & {
   meshes?: Record<string, ManifestMesh>;
   labware?: Record<string, { name: string; kind: string; source_url: string | null }>;
 };
-export type SimStatus = SimBrain & { phase: string; items_packed: number; items_total: number; target: string | null; held: string | null };
+export type SimStatus = SimBrain & { phase: string; items_packed: number; items_total: number; task?: string; target: string | null; held: string | null };
 
 /** Customer-facing line for who drives the arm (copy rules: "your robot's brain", "practice run"). */
 export const brainLabel = (b: SimBrain) =>

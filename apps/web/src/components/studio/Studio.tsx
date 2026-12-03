@@ -407,7 +407,7 @@ export default function Studio({ simId, initialStage = "environment", initialPro
           ) : (
             <>
               <div className="text-[19px] tracking-tight">
-                {live.items_packed} / {live.items_total} packed
+                {live.items_packed} / {live.items_total} {live.task === "transfers" ? "transfers done" : "packed"}
               </div>
               <div className="label mt-0.5 text-[10px] text-neutral-500">
                 robot: {words(live.phase)}
