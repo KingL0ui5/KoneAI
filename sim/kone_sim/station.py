@@ -14,6 +14,7 @@ import math
 import mujoco
 import numpy as np
 
+from kone_sim.labware_gen import slot_names
 from kone_sim.policy import Policy
 from kone_sim.scene import (ARMS, DEFAULT_ROBOT, JOINT_RANGE, LAYOUT_HI, LAYOUT_LO, TABLE_Z, arm_base, arm_feasible, arm_ik, arm_info,
                             check_item, item_object, robot_model, scene_model)
@@ -21,6 +22,7 @@ from kone_sim.scene import (ARMS, DEFAULT_ROBOT, JOINT_RANGE, LAYOUT_HI, LAYOUT_
 CONTROL_HZ = 50
 SCRIPTED, LEARNED = "scripted_motion_planner_v1", "learned_policy_v1"
 NO_POLICY = "no practice run accepted yet"
+TEST_TRANSFERS = 4  # transfers per test episode on a labware-only bench
 POLICY_TARGET_S = 20.0  # a policy gets this long per item before it is set aside for a while
 OPEN, CLOSED = 0.9, 0.0  # gripper joint targets
 JOINTS = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper")
@@ -93,6 +95,9 @@ class StationSim:
                 self.labware[n] = {"body": bid, "qadr": m.jnt_qposadr[jid], "vadr": m.jnt_dofadr[jid],
                                    "h": o["params"]["spec"]["size_m"][2], "upright": True}
         self.free = {**self.items, **({self.carton["name"]: self.carton} if self.carton else {}), **self.labware}
+        self.tidx, self.tdone, self.tstage = 0, 0, 0  # current transfer, transfers done; 0: to the source, 1: to the destination
+        self.tbias, self.waiting = np.zeros(3), False  # correction for the arm's sag under its own weight; a slot is out of reach
+        self.transfers: list[dict] = []
         if keep_robot:
             for a, v in zip(self.jadr, keep_robot["q"]):
                 self.data.qpos[a] = v
@@ -110,6 +115,8 @@ class StationSim:
             mujoco.mj_step(m, self.data, nstep=int(1.2 / m.opt.timestep))
             self.data.time = 0.0
         mujoco.mj_forward(m, self.data)
+        if self.controller and not self.items:  # a bench with labware only: the task is the protocol's transfers
+            self.transfers = self._plan_transfers()
         self.sp = self.tcp().copy()
         self.phase, self.target, self.held = "approach", None, None
         self.phase_t = self.data.time
@@ -198,7 +205,7 @@ class StationSim:
         """What drives the arm: ``controller`` (None in edit mode), the practice run behind it, and why not, if not."""
         if not self.controller:
             return {"controller": None, "policy_run_id": None, "policy_note": None}
-        if self.policy is not None:
+        if self.policy is not None and not self.transfers:
             return {"controller": LEARNED, "policy_run_id": self.policy.run_id, "policy_note": None}
         return {"controller": SCRIPTED, "policy_run_id": None, "policy_note": self.policy_note or NO_POLICY}
 
@@ -401,6 +408,90 @@ class StationSim:
                 self._set_phase("approach")
         self.data.ctrl[:] = self.ik(self.sp, self.roll, self.grip)
 
+    # ------------------------------------------------------------------ protocol transfers (labware-only bench)
+    def _plan_transfers(self) -> list[dict]:
+        """The tip moves of the job: source slot -> destination slot, in order. With ``task.transfers`` in the scene
+        (the protocol's plan: ``[from_labware, from_well, to_labware, to_well]`` each) the plate wells are the plan's
+        own wells and every other named tube gets a rack slot, in order of first use. Without a plan: tubes of the
+        rack into the first row of the plate. Slots are sites of the labware, so the moves follow dragged labware."""
+        m = self.model
+        grids = [(o["instance_id"], o["params"]["spec"]) for o in self.scene["objects"]
+                 if o["asset_id"] == "labware" and o["params"]["spec"].get("grid")]
+        grids.sort(key=lambda g: not self.reachable(self.data.xpos[self.labware[g[0]]["body"]]))  # in reach first
+
+        def sites(n: str, spec: dict) -> dict[str, int]:
+            ids = {s: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_SITE, f"{n}/slot_{s}") for s in slot_names(spec)}
+            return {s: i for s, i in ids.items() if i >= 0}
+
+        plate = next((sites(n, s) for n, s in grids if "plate" in s["kind"]), None)
+        rack = next((sites(n, s) for n, s in grids if "rack" in s["kind"]), None) \
+            or next((sites(n, s) for n, s in grids if "plate" not in s["kind"]), None)
+        if not plate or not rack:
+            both = plate or rack
+            if not both or len(both) < 2:
+                return []
+            names = list(both)  # one piece of labware: first half of its slots into the second half
+            plate, rack = {s: both[s] for s in names[len(names) // 2:]}, {s: both[s] for s in names[:len(names) // 2]}
+        wells, tubes, placed = list(plate), list(rack), {}
+
+        def tube(key: tuple) -> int:
+            if key not in placed:
+                placed[key] = rack[tubes[len(placed) % len(tubes)]]
+            return placed[key]
+
+        plan = (self.scene.get("task") or {}).get("transfers") or [["rack", f"tube_{i % 4 + 1}", "plate", w] for i, w in enumerate(wells[:12])]
+        out = []
+        for fl, fw, tl, tw in plan:
+            src = plate[fw] if "plate" in fl and fw in plate else tube((fl, fw))
+            dst = plate[tw] if "plate" in tl and tw in plate else tube((tl, tw))
+            if src != dst:
+                out.append({"src": src, "dst": dst, "label": f"{fw} to {tw}"})
+        return out
+
+    def protocol_control(self) -> None:
+        """Scripted transfers: above the source slot, tip down to it, hold (aspirate), up, the same at the destination
+        (dispense). The slot positions are read at every step, so labware that is dragged is followed; a slot out of
+        reach is waited for."""
+        elapsed = self.data.time - self.phase_t
+        self._sp_before = self.sp.copy()
+        if self.tidx >= len(self.transfers):
+            self.target = None
+            self.phase = "done"
+            self._move_sp(self.base + np.array([0.25, 0.0, 0.3]))
+        else:
+            tr = self.transfers[self.tidx]
+            self.target = tr["label"]
+            p = self.data.site_xpos[tr["dst" if self.tstage else "src"]]
+            clear = max(self.data.site_xpos[tr["src"]][2], self.data.site_xpos[tr["dst"]][2]) + 0.06
+            above, at = np.array([p[0], p[1], clear]), np.array([p[0], p[1], p[2] + 0.02])  # the open gripper stays clear of the labware
+            if not self.reachable(p):
+                if not self.waiting:
+                    self.waiting, self.wait_t = True, self.data.time
+                self._move_sp(np.array([self.sp[0], self.sp[1], clear]))
+                self._set_phase("approach")
+                if self.data.time - self.wait_t > 6.0:  # still out of reach: leave this transfer out and go on
+                    self.tidx, self.tstage, self.waiting = self.tidx + 1, 0, False
+            elif self.phase == "approach":
+                self.waiting = False
+                if self._move_sp(above) < 0.015:
+                    self.descend_xy = p[:2].copy()
+                    self._set_phase("descend")
+            elif np.linalg.norm(p[:2] - self.descend_xy) > 0.012 and self.phase != "lift":  # the labware was moved under the tip
+                self._set_phase("approach")
+            elif self.phase == "descend":
+                if self._move_sp(at, speed=0.25) < 0.008 or elapsed > 4.0:
+                    self._set_phase("dispense" if self.tstage else "aspirate")
+            elif self.phase in ("aspirate", "dispense"):
+                self._move_sp(at, speed=0.25)
+                if elapsed > 0.5:
+                    self._set_phase("lift")
+            elif self._move_sp(np.array([self.sp[0], self.sp[1], clear])) < 0.02 or elapsed > 2.0:  # lift
+                self.tidx, self.tdone, self.tstage = self.tidx + self.tstage, self.tdone + self.tstage, 1 - self.tstage
+                self._set_phase("approach")
+        if np.linalg.norm(self.sp - self._sp_before) < 1e-9:  # the goal is held: take out what is left of the error
+            self.tbias = np.clip(self.tbias + 0.08 * (self.sp - self.tcp()), -0.03, 0.03)
+        self.data.ctrl[:] = self.ik(self.sp + self.tbias, 0.0, OPEN)
+
     def _held_touching(self) -> bool:
         b = self.items[self.held]["body"]
         return any(c.dist < 0.001 and b in (self.model.geom_bodyid[c.geom1], self.model.geom_bodyid[c.geom2])
@@ -455,7 +546,9 @@ class StationSim:
 
     def step(self) -> None:
         """One 50 Hz control step."""
-        if self.policy is not None:
+        if self.transfers:
+            self.protocol_control()
+        elif self.policy is not None:
             self.policy_control()
         elif self.controller:
             self.control()
@@ -474,6 +567,8 @@ class StationSim:
             bodies[name] = {"pos": [round(float(x), 4) for x in d.xpos[b]], "quat": [round(float(x), 4) for x in d.xquat[b]]}
         if not self.controller:
             return self._state("parked", bodies)
+        if self.transfers:
+            return self._state("labware_out_of_reach" if self.waiting and self.phase != "done" else self.phase, bodies)
         if self.policy is not None:
             phase = self.phase if self.phase in ("approach", "carry") else "idle"
             if phase == "idle" and len(self.packed()) < len(self.items):
@@ -489,7 +584,8 @@ class StationSim:
     def _state(self, phase: str, bodies: dict) -> dict:
         d = self.data
         return {"schema": "sim_state/v1", "session_id": self.session_id, "t": round(float(d.time), 3), "bodies": bodies,
-                "status": {"phase": phase, "items_packed": len(self.packed()), "items_total": len(self.items),
+                "status": {"phase": phase, "items_packed": self.tdone if self.transfers else len(self.packed()),
+                           "items_total": len(self.transfers) or len(self.items), "task": "transfers" if self.transfers else "packing",
                            "target": self.target, "held": self.held, "manifest_revision": self.manifest_revision, **self.brain()}}
 
     def apply_input(self, msg: dict) -> None:
@@ -560,6 +656,9 @@ def randomise(scene: dict, rng: np.random.Generator, mass_scale: float = 1.0, sh
         elif o["asset_id"].startswith("shipping_carton") and shift_carton:
             o["pose"]["pos"][0] += float(rng.uniform(-0.03, 0.04))
             o["pose"]["pos"][1] += float(rng.uniform(-0.03, 0.02))
+        elif o["asset_id"] == "labware" and shift_carton and not s.get("items"):  # the transfer task: the labware is shifted
+            o["pose"]["pos"][0] += float(rng.uniform(-0.015, 0.015))
+            o["pose"]["pos"][1] += float(rng.uniform(-0.015, 0.015))
     return s
 
 
@@ -571,6 +670,7 @@ def run_episode(scene: dict, seed: int, test: str = "nominal", max_s: float = 45
     disturb = test == "live_disturbance"
     next_d = 2.0
     limit_hits = 0
+    sim.transfers = sim.transfers[:TEST_TRANSFERS]  # a test episode runs the first transfers of the protocol
     free = sim.model.jnt_limited == 0  # a joint without limits (a continuous joint on a Menagerie arm) has range 0 0
     lo, hi = np.where(free, -np.inf, sim.model.jnt_range[:, 0]), np.where(free, np.inf, sim.model.jnt_range[:, 1])
     hinge = sim.aj if sim.menagerie else [mujoco.mj_name2id(sim.model, mujoco.mjtObj.mjOBJ_JOINT, f"{sim.rn}/{j}") for j in JOINTS[:5]]
@@ -586,6 +686,11 @@ def run_episode(scene: dict, seed: int, test: str = "nominal", max_s: float = 45
                     sim.apply_input({"events": [{"type": "drag", "body": n, "target_pos": [
                         float(np.clip(p[0] + rng.uniform(-0.05, 0.05), 0.04, 0.17)),
                         float(np.clip(p[1] + rng.uniform(-0.05, 0.05), 0.15, 0.25)), TABLE_Z + 0.08]}]})
+            elif sim.transfers:  # nudge a piece of labware the transfers use
+                n = list(sim.labware)[int(rng.integers(len(sim.labware)))]
+                p = sim.data.xpos[sim.labware[n]["body"]]
+                sim.apply_input({"events": [{"type": "drag", "body": n, "target_pos": [
+                    float(p[0] + rng.uniform(-0.02, 0.02)), float(p[1] + rng.uniform(-0.02, 0.02)), TABLE_Z]}]})
             elif sim.carton:
                 sim.apply_input({"events": [{"type": "push", "body": sim.carton["name"],
                                              "force": [float(rng.uniform(-4, 4)), float(rng.uniform(-4, 4)), 0], "duration_s": 0.2}]})
@@ -593,12 +698,15 @@ def run_episode(scene: dict, seed: int, test: str = "nominal", max_s: float = 45
         q = np.array([sim.data.qpos[sim.model.jnt_qposadr[j]] for j in hinge])
         if np.any(q < lo[hinge] - 0.02) or np.any(q > hi[hinge] + 0.02):
             limit_hits += 1
-        if len(sim.packed()) == len(sim.items) and sim.held is None:
+        if sim.transfers:
+            if sim.tidx >= len(sim.transfers):
+                break
+        elif len(sim.packed()) == len(sim.items) and sim.held is None:
             t_done = t_done or sim.data.time
             if sim.data.time - t_done > 1.0:  # "inside the place zone for 1.0 s"
                 break
         else:
             t_done = None
-    packed = len(sim.packed())
-    return {"success": packed == len(sim.items), "packed": packed, "total": len(sim.items), "t": float(sim.data.time),
+    packed, total = (sim.tdone, len(sim.transfers)) if sim.transfers else (len(sim.packed()), len(sim.items))
+    return {"success": packed == total, "packed": packed, "total": total, "t": float(sim.data.time),
             "limit_hits": limit_hits, "controller": sim.brain()["controller"]}

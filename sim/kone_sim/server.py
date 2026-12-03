@@ -148,9 +148,11 @@ def validate(scene: dict, episodes: int, job_id: str = "local") -> dict:
                       "pass": rate >= threshold,
                       "items_packed_rate": round(sum(r["packed"] for r in res) / max(sum(r["total"] for r in res), 1), 3)})
     tests.append({"test_id": "joint_limit_violations", "metric": "count", "value": limit_hits, "threshold": 0, "pass": limit_hits == 0})
-    return {"schema": "validation_report/v1", "job_id": job_id, "suite": "pick_place_suite_v1", "episodes_per_test": episodes,
-            "controller": "scripted_motion_planner_v1", "grasp_assist": True,
-            "success_definition": "every item inside the carton for 1.0 s within 45 s",
+    packing = any(o["asset_id"].startswith("item_") for o in scene["objects"])
+    return {"schema": "validation_report/v1", "job_id": job_id, "suite": "pick_place_suite_v1" if packing else "protocol_transfer_suite_v1",
+            "episodes_per_test": episodes, "controller": "scripted_motion_planner_v1", "grasp_assist": packing,
+            "success_definition": "every item inside the carton for 1.0 s within 45 s" if packing else
+            "the first 4 transfers of the protocol done within 45 s: the tip held at the source slot, then at the destination slot",
             "tests": tests, "overall_pass": all(t["pass"] for t in tests)}
 
 

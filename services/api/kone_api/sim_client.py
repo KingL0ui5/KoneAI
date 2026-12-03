@@ -68,10 +68,18 @@ def accepted_policy(scene_id: str) -> dict | None:
     return best[1] if best else None
 
 
+def with_protocol(scene: dict) -> dict:
+    """The scene as the sim gets it: a studio opened from a protocol carries that protocol's transfers as its task
+    (``task.transfers``: ``[from_labware, from_well, to_labware, to_well]`` each), so the arm runs the paper's steps."""
+    steps = ((store.get("protocols", {}).get(scene["scene_id"]) or {}).get("plan") or {}).get("steps") or []
+    moves = [[s["from"]["labware"], s["from"]["well"], s["to"]["labware"], s["to"]["well"]] for s in steps if s.get("action", "transfer") == "transfer"]
+    return {**scene, "task": {**(scene.get("task") or {}), "transfers": moves}} if moves else scene
+
+
 async def create_session(session_id: str, scene: dict, mode: str = "live", policy: dict | None = None) -> dict:
     """``mode`` "edit" parks the arm so the customer can arrange the station; "live" runs the controller.
     ``policy`` ({"run_id", "path"}, see ``accepted_policy``): the trained policy to drive the arm in a live session."""
-    body = {"session_id": session_id, "scene": scene, "mode": mode}
+    body = {"session_id": session_id, "scene": with_protocol(scene), "mode": mode}
     if policy and mode == "live":
         body["policy"] = policy
     async with httpx.AsyncClient(timeout=60) as c:  # loading a policy takes a few seconds the first time
@@ -88,6 +96,6 @@ async def create_session(session_id: str, scene: dict, mode: str = "live", polic
 
 async def run_validation(scene: dict, episodes: int, job_id: str) -> dict:
     async with httpx.AsyncClient(timeout=900) as c:
-        r = await c.post(f"{config.SIM_URL}/validate", headers=_HEADERS, json={"scene": scene, "episodes": episodes, "job_id": job_id})
+        r = await c.post(f"{config.SIM_URL}/validate", headers=_HEADERS, json={"scene": with_protocol(scene), "episodes": episodes, "job_id": job_id})
         r.raise_for_status()
     return r.json()

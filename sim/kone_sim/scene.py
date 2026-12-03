@@ -326,17 +326,20 @@ def _occupied(scene: dict) -> list[tuple[float, float, float, float]]:
 
 
 def _free_spot(scene: dict, hx: float, hy: float) -> tuple[float, float]:
-    """First free spot for a footprint with these half extents: rows from the far side of the table (larger x) toward
+    """First free spot for a footprint with these half extents. Spots the arm can reach come first (the middle of the
+    piece well inside its reach), then the rest of the table; in both, rows from the far side of the table (larger x) toward
     the robot, each row from the middle (y = 0) outward."""
     taken, m = _occupied(scene), LABWARE_MARGIN
     (x0, y0), (x1, y1) = (LAYOUT_LO[0] + hx, LAYOUT_LO[1] + hy), (LAYOUT_HI[0] - hx, LAYOUT_HI[1] - hy)
     n = int(max(abs(y0), abs(y1)) / LABWARE_STEP)
     ys = sorted((k * LABWARE_STEP for k in range(-n, n + 1) if y0 <= k * LABWARE_STEP <= y1), key=abs)
-    for i in range(int((x1 - x0) / LABWARE_STEP) + 1 if x1 >= x0 else 0):
-        x = x1 - i * LABWARE_STEP
-        for y in ys:
-            if not any(abs(x - ox) < hx + m + ohx and abs(y - oy) < hy + m + ohy for ox, oy, ohx, ohy in taken):
-                return x, y
+    bx, by = arm_base(scene)[:2]
+    lo, hi = ARMS[robot_model(scene)]["reach"] if robot_model(scene) in ARMS else (0.1, max_reach(scene["robot"]["params"]) - 0.03)
+    spots = [(x1 - i * LABWARE_STEP, y) for i in range(int((x1 - x0) / LABWARE_STEP) + 1 if x1 >= x0 else 0) for y in ys]
+    half = math.hypot(hx, hy)
+    for x, y in sorted(spots, key=lambda s: not lo + 0.07 < math.hypot(s[0] - bx, s[1] - by) < hi - 0.03 - 0.15 * (hi - lo)):  # stable: reach first
+        if not any(abs(x - ox) < hx + m + ohx and abs(y - oy) < hy + m + ohy for ox, oy, ohx, ohy in taken):
+            return x, y
     raise ValueError("There is no free space on the bench for this piece.")
 
 
