@@ -34,7 +34,7 @@ const host = (url: string) => new URL(url).hostname.replace(/^www\./, "");
 
 export function BriefCard({ brief, built, busy, onBuild }: { brief: Brief; built: boolean; busy: boolean; onBuild: () => void }) {
   return (
-    <Card tag="01 / Your job" title="Here is what we understood" aside={brief.source.startsWith("claude") ? "read by Claude" : "read by rules"}>
+    <Card tag="Your job" title="Here is what we understood" aside={brief.source.startsWith("claude") ? "read by Claude" : "read by rules"}>
       <p className="mt-1 text-[13px] text-neutral-500">
         {brief.floor_area_m2.toLocaleString()} m² floor · {brief.aisles} aisles · pick from a tote, pack into a shipping carton
       </p>
@@ -78,7 +78,7 @@ const ROLE_TAG = { table_arm: "", mobile_picker: " (mobile, proof of concept)", 
 /** The robot in the scene and the menu to switch it. Choosing another robot rebuilds the warehouse around it. */
 export function RobotCardView({ card, busy, onChoose }: { card: RobotCard; busy: boolean; onChoose: (assetId: string) => void }) {
   return (
-    <Card tag="02 / Your robot" title={card.params ? "Standard motors, custom arm lengths" : card.name}>
+    <Card tag="Your robot" title={card.params ? "Standard motors, custom arm lengths" : card.name}>
       <select
         value={card.asset_id}
         disabled={busy}
@@ -109,18 +109,18 @@ export function RobotCardView({ card, busy, onChoose }: { card: RobotCard; busy:
 export function ReportCard({ report }: { report: Report | null }) {
   if (!report)
     return (
-      <Card tag="03 / Proof" title="Testing your robot…">
+      <Card tag="Proof" title="Testing your robot…">
         <Note>Hundreds of practice runs on your items, including heavier parts, a shifted carton and someone interfering. Free, before you pay anything.</Note>
       </Card>
     );
   if (report.error)
     return (
-      <Card tag="03 / Proof" title="The tests could not run">
+      <Card tag="Proof" title="The tests could not run">
         <Note>{report.error}</Note>
       </Card>
     );
   return (
-    <Card tag="03 / Proof" title={report.overall_pass ? "Test report: passed" : "Test report: not passed"} aside={`${report.episodes_per_test} runs per test`}>
+    <Card tag="Proof" title={report.overall_pass ? "Test report: passed" : "Test report: not passed"} aside={`${report.episodes_per_test} runs per test`}>
       <table className="mt-2 w-full">
         <thead>
           <tr>
@@ -147,7 +147,7 @@ export function ReportCard({ report }: { report: Report | null }) {
 export function SpecCard({ spec }: { spec: ServoSpec }) {
   if (!spec.readings?.length) return null;
   return (
-    <Card tag="04 / Motor check" title={`Simulated with a ${spec.model_stall_torque_nm} N·m servo`} aside="read by Keenable">
+    <Card tag="Motor check" title={`Simulated with a ${spec.model_stall_torque_nm} N·m servo`} aside="read by Keenable">
       <table className="mt-2 w-full">
         <tbody>
           {spec.readings.map((r) => (
@@ -174,18 +174,18 @@ const CONFIDENCE = { listed: "shop price", reseller: "marketplace price", estima
 export function BomCard({ bom }: { bom: Bom | null }) {
   if (!bom)
     return (
-      <Card tag="05 / Parts" title="Finding parts and prices…">
+      <Card tag="Parts" title="Finding parts and prices…">
         <Note>Keenable is reading supplier pages for current prices.</Note>
       </Card>
     );
   if (!bom.lines.length)
     return (
-      <Card tag="05 / Parts" title="No parts list for this robot">
+      <Card tag="Parts" title="No parts list for this robot">
         <Note>{bom.notes.join(" ")}</Note>
       </Card>
     );
   return (
-    <Card tag="05 / Parts" title="Parts list" aside={`via ${bom.search_provider}`}>
+    <Card tag="Parts" title="Parts list" aside={`via ${bom.search_provider}`}>
       <table className="mt-2 w-full">
         <thead>
           <tr>
@@ -243,7 +243,7 @@ type CheckoutProps = { quote: Quote; credits: Credits; config: Config; bom: Bom 
 export function CheckoutCard({ quote, credits, config, bom, busy, onBuy, onBuyCredits, onUseCredit }: CheckoutProps) {
   const mode = { live: "live payment", test: "test mode", off: "simulated payment" }[config.creem_mode];
   return (
-    <Card tag="06 / Robot Pack" title={`Robot Pack · ${money(quote.price_cents, quote.currency)}`} aside={mode}>
+    <Card tag="Robot Pack" title={`Robot Pack · ${money(quote.price_cents, quote.currency)}`} aside={mode}>
       <Note>
         The parts list with sources, build steps, your robot's model and this test report.
         {bom && bom.lines.length > 0 && ` With parts, about ${money(bom.total_cents + quote.price_cents)} to get started.`}

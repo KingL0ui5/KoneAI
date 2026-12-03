@@ -7,6 +7,7 @@ export type ManifestGeom = { type: "box" | "sphere" | "cylinder" | "capsule" | "
 export type MeshSpan = [number, number];
 export type SimManifest = {
   schema: "sim_manifest/v1";
+  mode: "edit" | "live";
   bodies: Record<string, ManifestGeom[]>;
   draggable: string[];
   spawnable: string[];

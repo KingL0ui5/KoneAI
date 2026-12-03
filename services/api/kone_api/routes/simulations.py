@@ -12,9 +12,9 @@ from fastapi import APIRouter, HTTPException
 
 from kone_api import config, sim_client
 from kone_api.llm.generate import finish_brief
-from kone_api.store import briefs, now, reports, save, scenes
+from kone_api.store import briefs, now, reports, save, scenes, store
 from kone_sim.robots import SO101, menu, robot_spec
-from kone_sim.scene import ACTUATOR, ARM_ASSET, brief_to_scene, max_reach, mjcf_sha256
+from kone_sim.scene import ACTUATOR, ARM_ASSET, apply_layout, brief_to_scene, max_reach, mjcf_sha256
 
 router = APIRouter(prefix="/api")
 _validating: dict[str, asyncio.Task] = {}
@@ -67,11 +67,39 @@ async def read_scene(scene_id: str):
     return {"scene": scene, "brief": briefs.get(scene_id), "robot_card": _robot_card(scene)}
 
 
+@router.post("/scene/{scene_id}/layout")
+async def save_layout(scene_id: str, body: dict):
+    """Keep where the customer put the items and the carton. The moved layout is a new revision with its own tests."""
+    old = get_scene(scene_id)
+    try:
+        scene = apply_layout(old, body.get("poses") or {})
+    except (KeyError, TypeError, ValueError) as e:
+        raise HTTPException(422, f"bad layout: {e}") from e
+    scene["revision"] = old["revision"] + 1
+    scenes[scene_id] = scene
+    save()
+    return {"scene": scene, "brief": briefs.get(scene_id), "robot_card": _robot_card(scene)}
+
+
+@router.post("/scene/{scene_id}/feedback")
+async def add_feedback(scene_id: str, body: dict):
+    """Store what the customer says after watching the robot. Nothing reads it yet (there is no training to steer)."""
+    scene, text = get_scene(scene_id), str(body.get("text", "")).strip()[:2000]
+    if not text:
+        raise HTTPException(422, "Write your feedback first.")
+    notes = store["feedback"].setdefault(scene_id, [])
+    notes.append({"revision": scene["revision"], "text": text, "created_at": now()})
+    del notes[:-50]
+    save()
+    return {"saved": len(notes)}
+
+
 @router.post("/session")
 async def make_session(body: dict):
+    """"edit": the arm is parked while the customer arranges the station. "live": the controller runs."""
     scene = get_scene(body.get("scene_id"))
     try:
-        return await sim_client.create_session(f"sess_{uuid.uuid4().hex[:8]}", scene)
+        return await sim_client.create_session(f"sess_{uuid.uuid4().hex[:8]}", scene, "edit" if body.get("mode") == "edit" else "live")
     except httpx.HTTPStatusError as e:
         detail = e.response.json().get("detail") if e.response.headers.get("content-type", "").startswith("application/json") else None
         raise HTTPException(502, f"sim server refused the session: {detail or e}") from e

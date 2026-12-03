@@ -44,9 +44,11 @@ class StationSim:
     # Camera for the website, in the MuJoCo frame.
     VIEW = {"eye": [0.75, -0.75, 1.45], "target": [0.1, 0.0, 0.8]}
 
-    def __init__(self, scene: dict, session_id: str = "local", seed: int = 0):
+    def __init__(self, scene: dict, session_id: str = "local", seed: int = 0, controller: bool = True):
+        """``controller=False`` is the layout-edit mode: physics and drags work, the robot stays parked."""
         self.scene = copy.deepcopy(scene)
         self.session_id = session_id
+        self.controller = controller
         self.rng = np.random.default_rng(seed)
         self.pushes: list[tuple[int, np.ndarray, float]] = []
         self.manifest_revision = 0
@@ -152,8 +154,9 @@ class StationSim:
         self._mesh_blob = b"".join(chunks)
         out = {"schema": "sim_manifest/v1", "session_id": self.session_id, "revision": self.manifest_revision,
                "bodies": bodies, "draggable": list(self.free), "control_hz": CONTROL_HZ,
-               "controller": self.CONTROLLER, "grasp_assist": True,
-               "spawnable": [i["item_id"] for i in self.scene.get("items", []) if i.get("accepted")],
+               "mode": "live" if self.controller else "edit",
+               "controller": self.CONTROLLER if self.controller else None, "grasp_assist": True,
+               "spawnable": [i["item_id"] for i in self.scene.get("items", []) if i.get("accepted")] if self.controller else [],
                "robot": {"asset_id": self.spec.asset_id, "name": self.spec.name, "role": self.spec.role},
                "surface_z": self.surface_z, "view": self.VIEW}
         if meshes:
@@ -337,7 +340,8 @@ class StationSim:
 
     def step(self) -> None:
         """One 50 Hz control step."""
-        self.control()
+        if self.controller:
+            self.control()
         self.data.xfrc_applied[:] = 0
         self.pushes = [p for p in self.pushes if p[2] > self.data.time]
         for bid, force, _ in self.pushes:
@@ -350,10 +354,10 @@ class StationSim:
         bodies = {}
         for b in range(1, m.nbody):
             bodies[self._body_name(b)] = {"pos": [round(float(x), 4) for x in d.xpos[b]], "quat": [round(float(x), 4) for x in d.xquat[b]]}
-        return self._state(self._phase_label(), bodies)
+        return self._state(self._phase_label() if self.controller else "parked", bodies)
 
     def _phase_label(self) -> str:
-        """The phase reported to the browser."""
+        """The phase reported to the browser while the controller runs."""
         if self.held and self.phase == "transport" and not self.reachable(self.carton_pos()):
             return "waiting_for_carton"
         phase = "idle" if (self.target is None and self.held is None and self.phase == "approach") else self.phase
@@ -384,7 +388,7 @@ class StationSim:
             elif kind == "push" and body in self.free:
                 force = np.clip(np.array(ev.get("force", [0, 0, 0]), dtype=float), -30, 30)
                 self.pushes.append((self.free[body]["body"], force, self.data.time + min(float(ev.get("duration_s", 0.2)), 1.0)))
-            elif kind == "spawn":
+            elif kind == "spawn" and self.controller:
                 self.spawn(ev.get("item_id"), ev.get("pos"))
             elif kind == "reset":
                 self.reset()
@@ -467,15 +471,15 @@ class HoldSim(StationSim):
         return "standing"
 
 
-def make_sim(scene: dict, session_id: str = "local", seed: int = 0) -> StationSim:
+def make_sim(scene: dict, session_id: str = "local", seed: int = 0, controller: bool = True) -> StationSim:
     """The simulation class for the scene's robot."""
     role = robot_spec(scene["robot"].get("asset_id")).role
     if role == "view_only":
-        return HoldSim(scene, session_id, seed)
+        return HoldSim(scene, session_id, seed, controller)
     if role == "mobile_picker":
         from kone_sim.tidybot import TidyBotSim
-        return TidyBotSim(scene, session_id, seed)
-    return StationSim(scene, session_id, seed)
+        return TidyBotSim(scene, session_id, seed, controller)
+    return StationSim(scene, session_id, seed, controller)
 
 
 def run_episode(scene: dict, seed: int, test: str = "nominal", max_s: float | None = None) -> dict:

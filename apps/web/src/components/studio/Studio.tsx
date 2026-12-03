@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { accountId, api, API_URL, words, type Bom, type Brief, type ChatMessage, type Config, type Credits, type Job, type Quote, type Report, type RobotCard, type Scene, type ServoSpec, type Session } from "@/lib/api";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { accountId, api, API_URL, words, type Bom, type Brief, type ChatMessage, type Config, type Credits, type Job, type Quote, type Report, type RobotCard, type Scene, type SceneBundle, type ServoSpec, type Session } from "@/lib/api";
 import type { SimManifest, SimStatus } from "@/lib/sim";
+import { STAGES, type Stage } from "@/lib/stages";
 import ChatPanel from "./ChatPanel";
 import LiveViewport, { type ViewportHandle } from "./LiveViewport";
 import { BomCard, BriefCard, Button, Card, CheckoutCard, JobCard, ReportCard, RobotCardView, SpecCard } from "./Panels";
@@ -8,9 +9,15 @@ import { BomCard, BriefCard, Button, Card, CheckoutCard, JobCard, ReportCard, Ro
 const DEMO_PROMPT = "I run a 2,000 m² warehouse. We pack phone cases (15×8×2 cm), cable reels (10 cm across) and small boxes (12×10×6 cm) into shipping cartons. Sometimes also large boxes (40×30×30 cm).";
 
 type Live = SimStatus & { t: number };
+const Note = ({ children }: { children: ReactNode }) => <p className="mt-2 text-[12px] leading-relaxed text-neutral-500">{children}</p>;
 
-/** The whole customer flow on one page: describe the job, watch the robot, see the proof, buy the Robot Pack. */
-export default function Studio({ simId, initialPrompt }: { simId: string; initialPrompt?: string }) {
+/**
+ * The customer flow in four stages. Environment: describe the job and arrange the packing station while the robot
+ * is parked. Practice: placeholder, training is not built. Live: watch the robot work on that layout, give feedback.
+ * Robot Pack: parts, test report and checkout.
+ */
+export default function Studio({ simId, initialStage = "environment", initialPrompt }: { simId: string; initialStage?: Stage; initialPrompt?: string }) {
+  const [stage, setStage] = useState<Stage>(initialStage);
   const [prompt, setPrompt] = useState(initialPrompt ?? DEMO_PROMPT);
   const [config, setConfig] = useState<Config | null>(null);
   const [brief, setBrief] = useState<Brief | null>(null);
@@ -28,12 +35,13 @@ export default function Studio({ simId, initialPrompt }: { simId: string; initia
   const [credits, setCredits] = useState<Credits | null>(null);
   const [job, setJob] = useState<Job | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [feedback, setFeedback] = useState("");
   const [busy, setBusy] = useState(false);
   const [chatBusy, setChatBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const viewport = useRef<ViewportHandle>(null);
-  const revision = useRef(0); // guards against results of an older scene arriving late
+  const moved = useRef(false); // something was dragged in the Environment stage and is not saved yet
   const started = useRef(false);
 
   const guard = useCallback(async (work: () => Promise<void>) => {
@@ -45,39 +53,16 @@ export default function Studio({ simId, initialPrompt }: { simId: string; initia
     }
   }, []);
 
-  /** Everything that follows from a built scene: live session, free validation, motor check, parts, quote. */
-  const open = useCallback(
-    async (next: Scene, card: RobotCard) => {
-      const rev = ++revision.current;
-      const fresh = () => revision.current === rev;
-      setScene(next);
-      setRobot(card);
-      setReport(null);
-      setBom(null);
-      setQuote(null);
-      setLive(null);
-      setSession(await api.session(next.scene_id));
-      setConnected(true);
-      const refreshQuote = async () => {
-        const [q, c] = await Promise.all([api.quote(next.scene_id), api.credits(accountId())]);
-        if (fresh()) (setQuote(q), setCredits(c));
-      };
-      const pollValidation = async () => {
-        const v = await api.validate(next.scene_id);
-        if (!fresh()) return;
-        if (v.status !== "done") return void setTimeout(() => guard(pollValidation), 1500);
-        setReport(v.report);
-        await refreshQuote();
-      };
-      guard(pollValidation);
-      guard(async () => {
-        const b = await api.bom(next.scene_id);
-        if (fresh()) setBom(b);
-      });
-      guard(async () => setSpec(await api.servoSpec()));
-    },
-    [guard],
-  );
+  /** A new scene revision: what was tested, priced and sourced for the previous one no longer applies. */
+  const open = useCallback((made: SceneBundle) => {
+    moved.current = false;
+    setScene(made.scene);
+    setRobot(made.robot_card);
+    if (made.brief) setBrief(made.brief);
+    setReport(null);
+    setBom(null);
+    setQuote(null);
+  }, []);
 
   const readPrompt = useCallback(
     (text: string) =>
@@ -98,9 +83,7 @@ export default function Studio({ simId, initialPrompt }: { simId: string; initia
       guard(async () => {
         setBusy(true);
         try {
-          const made = await api.buildScene(from, simId, robotId);
-          setBrief(made.brief);
-          await open(made.scene, made.robot_card);
+          open(await api.buildScene(from, simId, robotId));
         } finally {
           setBusy(false);
         }
@@ -119,24 +102,88 @@ export default function Studio({ simId, initialPrompt }: { simId: string; initia
     [guard],
   );
 
+  /** Change stage. Leaving Environment keeps the layout: where the items and the carton were dragged to is saved. */
+  const go = (next: Stage, push = true) =>
+    guard(async () => {
+      const poses = stage === "environment" && scene && moved.current ? viewport.current?.layout() : undefined;
+      if (poses && Object.keys(poses).length) open(await api.saveLayout(scene!.scene_id, poses));
+      setStage(next);
+      if (push) history.pushState(null, "", `/studio/${simId}${STAGES.find((s) => s.id === next)!.path}`);
+    });
+  const goRef = useRef(go);
+  goRef.current = go;
+
   useEffect(() => {
     if (started.current) return;
     started.current = true;
     const query = new URLSearchParams(location.search);
-    history.replaceState(null, "", `/studio/${simId}`);
+    history.replaceState(null, "", location.pathname);
+    window.addEventListener("popstate", () => goRef.current(STAGES.find((s) => `/studio/${simId}${s.path}` === location.pathname)?.id ?? "environment", false));
     guard(async () => setConfig(await api.config()));
     if (query.get("job")) pollJob(query.get("job")!);
     if (query.get("credits")) guard(async () => setNotice(`Payment confirmed by Creem. You now have ${(await api.credits(accountId())).credits} layout-change credits.`));
     if (initialPrompt) return void readPrompt(initialPrompt);
-    // Returning to a saved studio (for example from the Creem checkout): restore it.
+    // Returning to a saved studio (a reload, a later stage's link, or the Creem checkout): restore it.
     api
       .scene(simId)
-      .then((saved) => {
-        if (saved.brief) setBrief(saved.brief);
-        return guard(() => open(saved.scene, saved.robot_card));
-      })
-      .catch(() => undefined);
-  }, [simId, initialPrompt, guard, open, pollJob, readPrompt]);
+      .then(open)
+      .catch(() => void (initialStage !== "environment" && goRef.current("environment"))); // nothing built yet: the later stages have nothing to show
+  }, [simId, initialStage, initialPrompt, guard, open, pollJob, readPrompt]);
+
+  // The 3D window. Environment: an "edit" session, the arm is parked. Live: the controller runs. Otherwise none.
+  const mode = stage === "environment" ? "edit" : stage === "live" ? "live" : null;
+  const sceneKey = scene && `${scene.scene_id}:${scene.revision}`;
+  useEffect(() => {
+    setSession(null);
+    setLive(null);
+    if (!scene || !mode) return;
+    let stale = false;
+    guard(async () => {
+      const s = await api.session(scene.scene_id, mode);
+      if (stale) return;
+      setSession(s);
+      setConnected(true);
+    });
+    return () => {
+      stale = true;
+    };
+  }, [sceneKey, mode, guard]);
+
+  // The free test suite runs once the layout is settled (any stage after Environment); the quote follows the report.
+  const testing = stage !== "environment";
+  useEffect(() => {
+    if (!scene || !testing) return;
+    let stale = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = () =>
+      guard(async () => {
+        const v = await api.validate(scene.scene_id);
+        if (stale) return;
+        if (v.status !== "done") return void (timer = setTimeout(poll, 1500));
+        setReport(v.report);
+        const [q, c] = await Promise.all([api.quote(scene.scene_id), api.credits(accountId())]);
+        if (!stale) (setQuote(q), setCredits(c));
+      });
+    poll();
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [sceneKey, testing, guard]);
+
+  // Parts and the motor check are only shown with the Robot Pack.
+  useEffect(() => {
+    if (!scene || stage !== "pack") return;
+    let stale = false;
+    guard(async () => {
+      const b = await api.bom(scene.scene_id);
+      if (!stale) setBom(b);
+    });
+    guard(async () => setSpec(await api.servoSpec()));
+    return () => {
+      stale = true;
+    };
+  }, [sceneKey, stage, guard]);
 
   const chat = (text: string) =>
     guard(async () => {
@@ -173,12 +220,79 @@ export default function Studio({ simId, initialPrompt }: { simId: string; initia
       const r = await api.retrain(accountId(), simId);
       pollJob(r.job_id);
     });
+  const sendFeedback = () =>
+    guard(async () => {
+      await api.feedback(simId, feedback);
+      setFeedback("");
+      setNotice("Feedback saved with this layout.");
+    });
 
   const onManifest = useCallback((m: SimManifest) => {
     setSpawnable(m.spawnable);
     setCarton(m.draggable.find((b) => b.startsWith("carton")) ?? null);
   }, []);
   const onDisconnect = useCallback(() => setConnected(false), []);
+  const onDrag = useCallback(() => void (moved.current = true), []);
+  const reset = () => {
+    viewport.current?.send([{ type: "reset" }]);
+    moved.current = false;
+  };
+
+  const alerts = (
+    <>
+      {error && <p className="rounded-[4px] bg-accent/10 px-3 py-2 text-[13px] text-accent">{error}</p>}
+      {notice && <p className="rounded-[4px] bg-emerald-500/10 px-3 py-2 text-[13px] text-emerald-700">{notice}</p>}
+    </>
+  );
+  const window3d = (
+    <div className="relative min-w-0">
+      <LiveViewport ref={viewport} session={session} scenery={scene?.scenery ?? null} onStatus={setLive} onManifest={onManifest} onDisconnect={onDisconnect} onDrag={onDrag} />
+      {!scene && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <div className="rounded-xl border border-dashed border-black/15 px-6 py-4 text-center text-sm text-neutral-500">Your warehouse appears here once we have read your description</div>
+        </div>
+      )}
+      {live && (
+        <div className="pointer-events-none absolute left-3 top-3 rounded-xl border border-black/10 bg-white/90 px-3.5 py-2.5 backdrop-blur">
+          {mode === "edit" ? (
+            <>
+              <div className="text-[19px] tracking-tight">Arrange your station</div>
+              <div className="label mt-0.5 text-[10px] text-neutral-500">robot: parked and switched off</div>
+            </>
+          ) : (
+            <>
+              <div className="text-[19px] tracking-tight">
+                {live.items_packed} / {live.items_total} packed
+              </div>
+              <div className="label mt-0.5 text-[10px] text-neutral-500">
+                robot: {words(live.phase)}
+                {live.target ? ` · ${words(live.target)}` : ""}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      {live && (
+        <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center gap-1.5">
+          {mode === "live" &&
+            spawnable.map((id) => (
+              <Button key={id} quiet onClick={() => viewport.current?.send([{ type: "spawn", item_id: id }])}>
+                Drop a {words(id)}
+              </Button>
+            ))}
+          {mode === "live" && carton && (
+            <Button quiet onClick={() => viewport.current?.send([{ type: "push", body: carton, force: [8 * (Math.random() - 0.3), -6 * Math.random(), 0], duration_s: 0.25 }])}>
+              Push the carton
+            </Button>
+          )}
+          <Button quiet onClick={reset}>
+            {mode === "edit" ? "Put everything back" : "Start again"}
+          </Button>
+          <span className="ml-auto text-[11px] text-neutral-500">drag an item or the carton · drag empty space to orbit · scroll to zoom</span>
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="flex h-screen flex-col">
@@ -190,86 +304,139 @@ export default function Studio({ simId, initialPrompt }: { simId: string; initia
           <span className="text-neutral-300">/</span>
           <span className="font-mono text-xs text-neutral-500">{simId}</span>
         </div>
+        <nav className="label flex items-center gap-1 text-[10px]">
+          {STAGES.map((s, i) => (
+            <button
+              key={s.id}
+              onClick={() => go(s.id)}
+              disabled={!scene && s.id !== "environment"}
+              className={`flex items-center gap-2 rounded-[3px] px-3 py-1.5 disabled:opacity-40 ${s.id === stage ? "bg-ink text-white" : "text-ink/55 enabled:hover:bg-ink/[0.06]"}`}
+            >
+              <span className="opacity-60">0{i + 1}</span> {s.label}
+            </button>
+          ))}
+        </nav>
         <div className="label flex items-center gap-4 text-[10px] text-neutral-500">
-          {live && (
+          {live && mode && (
             <span>
               <span className={`mr-1.5 inline-block h-1.5 w-1.5 rounded-full ${connected ? "bg-emerald-500" : "bg-neutral-300"}`} />
-              {connected ? "live simulation" : "disconnected"} · {live.t.toFixed(1)} s
+              {!connected ? "disconnected" : mode === "edit" ? "layout editor" : `live simulation · ${live.t.toFixed(1)} s`}
             </span>
           )}
           {config && <span>{config.llm ? "Claude" : "rules"} · Keenable · Creem {config.creem_mode}</span>}
         </div>
       </header>
 
-      <div className="grid min-h-0 flex-1 grid-cols-[400px_1fr_340px] grid-rows-[minmax(0,1fr)]">
-        <aside className="space-y-3 overflow-y-auto border-r border-black/10 p-3">
-          {!brief && (
-            <Card tag="01 / Your job" title="Show us the job">
+      {stage === "environment" && (
+        <div className="grid min-h-0 flex-1 grid-cols-[400px_1fr_340px] grid-rows-[minmax(0,1fr)]">
+          <aside className="space-y-3 overflow-y-auto border-r border-black/10 p-3">
+            {!brief && (
+              <Card tag="Your job" title="Show us the job">
+                <textarea
+                  value={prompt}
+                  onChange={(e) => setPrompt(e.target.value)}
+                  rows={5}
+                  className="mt-2 block w-full resize-none rounded-[4px] border border-line bg-paper p-2.5 text-sm outline-none focus:border-ink/40"
+                  placeholder="Describe your warehouse and what you pack, with sizes."
+                />
+                <div className="mt-3">
+                  <Button onClick={() => readPrompt(prompt)} disabled={busy || !prompt.trim()}>
+                    {busy ? "Reading…" : "Read my description"}
+                  </Button>
+                </div>
+              </Card>
+            )}
+            {alerts}
+            {brief && <BriefCard brief={brief} built={!!scene} busy={busy} onBuild={() => build(brief)} />}
+            {robot && brief && <RobotCardView card={robot} busy={busy} onChoose={(id) => build(brief, id)} />}
+            {scene && (
+              <Card tag="Layout" title="Put things where they are in your station">
+                <Note>The robot is parked and switched off on this page. Drag the items and the shipping carton to where they sit on your packing table. The tote and the robot's base stay where they are for now.</Note>
+                <Note>Rebuilding the warehouse from the description or the copilot puts everything back in its starting place.</Note>
+                <div className="mt-3">
+                  <Button onClick={() => go("practice")}>Continue to practice</Button>
+                </div>
+              </Card>
+            )}
+          </aside>
+          {window3d}
+          <ChatPanel messages={messages} busy={chatBusy} enabled={!!brief} model={config?.llm ?? null} onSend={chat} />
+        </div>
+      )}
+
+      {stage === "practice" && (
+        <div className="flex-1 overflow-y-auto">
+          <div className="mx-auto max-w-[640px] space-y-3 p-6">
+            {alerts}
+            <Card tag="Practice" title="Practice runs are not built yet" aside="placeholder">
+              <Note>
+                This is where your robot's brain will practise on the layout you just arranged{scene ? ` (layout version ${scene.revision}, ${brief?.items.filter((i) => i.accepted).length ?? 0} item types)` : ""}. That step does not exist yet, so nothing is trained here.
+              </Note>
+              <Note>On the next page the robot is driven by our scripted motion planner instead. We are already running the test suite on your layout; the test report is shown there.</Note>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button quiet onClick={() => go("environment")}>
+                  Change the layout
+                </Button>
+                <Button onClick={() => go("live")}>Watch it work, live</Button>
+              </div>
+            </Card>
+          </div>
+        </div>
+      )}
+
+      {stage === "live" && (
+        <div className="grid min-h-0 flex-1 grid-cols-[400px_1fr] grid-rows-[minmax(0,1fr)]">
+          <aside className="space-y-3 overflow-y-auto border-r border-black/10 p-3">
+            {alerts}
+            <Card tag="Live" title="Watch your robot work">
+              <Note>The robot packs your items on the layout you arranged. Drag an item away, drop in new ones or push the carton and it goes after them. It is driven by the scripted motion planner, with assisted grasping, not by a trained brain yet.</Note>
+            </Card>
+            <ReportCard report={report} />
+            <Card tag="Feedback" title="Tell us what should be better">
               <textarea
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                rows={5}
+                value={feedback}
+                onChange={(e) => setFeedback(e.target.value)}
+                rows={3}
                 className="mt-2 block w-full resize-none rounded-[4px] border border-line bg-paper p-2.5 text-sm outline-none focus:border-ink/40"
-                placeholder="Describe your warehouse and what you pack, with sizes."
+                placeholder="For example: it drops the cable reels too close to the edge of the carton."
               />
+              <Note>Saved with this layout. Nothing acts on it yet: practice runs will read it once they exist.</Note>
               <div className="mt-3">
-                <Button onClick={() => readPrompt(prompt)} disabled={busy || !prompt.trim()}>
-                  {busy ? "Reading…" : "Read my description"}
+                <Button quiet onClick={sendFeedback} disabled={!feedback.trim()}>
+                  Send feedback
                 </Button>
               </div>
             </Card>
-          )}
-          {error && <p className="rounded-[4px] bg-accent/10 px-3 py-2 text-[13px] text-accent">{error}</p>}
-          {notice && <p className="rounded-[4px] bg-emerald-500/10 px-3 py-2 text-[13px] text-emerald-700">{notice}</p>}
-          {job && <JobCard job={job} downloadBase={API_URL} />}
-          {brief && <BriefCard brief={brief} built={!!scene} busy={busy} onBuild={() => build(brief)} />}
-          {robot && brief && <RobotCardView card={robot} busy={busy} onChoose={(id) => build(brief, id)} />}
-          {scene && <ReportCard report={report} />}
-          {spec && scene && robot?.params && <SpecCard spec={spec} />}
-          {scene && <BomCard bom={bom} />}
-          {quote && credits && config && <CheckoutCard quote={quote} credits={credits} config={config} bom={bom} busy={busy} onBuy={buy} onBuyCredits={buyCredits} onUseCredit={useCredit} />}
-        </aside>
-
-        <div className="relative min-w-0">
-          <LiveViewport ref={viewport} session={session} scenery={scene?.scenery ?? null} onStatus={setLive} onManifest={onManifest} onDisconnect={onDisconnect} />
-          {!scene && (
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <div className="rounded-xl border border-dashed border-black/15 px-6 py-4 text-center text-sm text-neutral-500">Your warehouse appears here once we have read your description</div>
-            </div>
-          )}
-          {live && (
-            <div className="pointer-events-none absolute left-3 top-3 rounded-xl border border-black/10 bg-white/90 px-3.5 py-2.5 backdrop-blur">
-              <div className="text-[19px] tracking-tight">
-                {live.items_packed} / {live.items_total} packed
-              </div>
-              <div className="label mt-0.5 text-[10px] text-neutral-500">
-                robot: {words(live.phase)}
-                {live.target ? ` · ${words(live.target)}` : ""}
-              </div>
-            </div>
-          )}
-          {live && (
-            <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center gap-1.5">
-              {spawnable.map((id) => (
-                <Button key={id} quiet onClick={() => viewport.current?.send([{ type: "spawn", item_id: id }])}>
-                  Drop a {words(id)}
+            <Card tag="Next" title="Happy with it?">
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button quiet onClick={() => go("environment")}>
+                  Change the layout
                 </Button>
-              ))}
-              {carton && (
-                <Button quiet onClick={() => viewport.current?.send([{ type: "push", body: carton, force: [8 * (Math.random() - 0.3), -6 * Math.random(), 0], duration_s: 0.25 }])}>
-                  Push the carton
-                </Button>
-              )}
-              <Button quiet onClick={() => viewport.current?.send([{ type: "reset" }])}>
-                Start again
-              </Button>
-              <span className="ml-auto text-[11px] text-neutral-500">drag an item or the carton · drag empty space to orbit · scroll to zoom</span>
-            </div>
-          )}
+                <Button onClick={() => go("pack")}>Get the Robot Pack</Button>
+              </div>
+            </Card>
+          </aside>
+          {window3d}
         </div>
+      )}
 
-        <ChatPanel messages={messages} busy={chatBusy} enabled={!!brief} model={config?.llm ?? null} onSend={chat} />
-      </div>
+      {stage === "pack" && (
+        <div className="flex-1 overflow-y-auto">
+          <div className="mx-auto max-w-[640px] space-y-3 p-6">
+            {alerts}
+            {job && <JobCard job={job} downloadBase={API_URL} />}
+            <ReportCard report={report} />
+            {quote && credits && config && <CheckoutCard quote={quote} credits={credits} config={config} bom={bom} busy={busy} onBuy={buy} onBuyCredits={buyCredits} onUseCredit={useCredit} />}
+            {spec && robot?.params && <SpecCard spec={spec} />}
+            <BomCard bom={bom} />
+            <div>
+              <Button quiet onClick={() => go("live")}>
+                Back to the live robot
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

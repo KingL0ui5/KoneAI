@@ -127,3 +127,23 @@ def test_sim_token_matches_the_sim_server():
 
     token, _ = sim_token("sess_x")
     assert config.SIM_SECRET == server.SECRET and server.verify("sess_x", token) and not server.verify("sess_y", token)
+
+
+def test_layout_is_saved_as_a_new_revision_and_needs_its_own_tests(client, scene):
+    _pass(scene)
+    out = client.post(f"/api/scene/{scene['scene_id']}/layout",
+                      json={"poses": {"carton_0": {"pos": [0.25, -0.2, 0.75], "quat": [1, 0, 0, 0]}}})
+    moved = out.json()["scene"]
+    try:
+        assert out.status_code == 200 and moved["revision"] == scene["revision"] + 1
+        assert next(o for o in moved["objects"] if o["instance_id"] == "carton_0")["pose"]["pos"] == [0.25, -0.2, 0.75]
+        assert not client.post("/api/quote", json={"scene_id": scene["scene_id"]}).json()["validation_pass"]
+        assert client.post(f"/api/scene/{scene['scene_id']}/layout", json={"poses": {"carton_0": {"pos": "x"}}}).status_code == 422
+    finally:
+        store.reports.pop(mjcf_sha256(moved), None)
+
+
+def test_feedback_is_kept_with_the_scene(client, scene):
+    assert client.post(f"/api/scene/{scene['scene_id']}/feedback", json={"text": " "}).status_code == 422
+    assert client.post(f"/api/scene/{scene['scene_id']}/feedback", json={"text": "too slow"}).json() == {"saved": 1}
+    assert store.store["feedback"].pop(scene["scene_id"])[0]["text"] == "too slow"

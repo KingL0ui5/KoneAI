@@ -18,7 +18,9 @@ export type RobotOption = { asset_id: string; name: string; role: "table_arm" | 
 /** `params`, `reason` and `reach_m` exist only for the SO-101 arm, the one robot with preset link lengths. */
 export type RobotCard = RobotOption & { robots: RobotOption[]; params?: { upper_arm_length: number; forearm_length: number }; reason?: string; reach_m?: number };
 export type SceneBundle = { scene: Scene; brief: Brief | null; robot_card: RobotCard };
-export type Session = { session_id: string; wss_url: string; token: string; policy: string };
+export type SessionMode = "edit" | "live";
+export type Session = { session_id: string; wss_url: string; token: string; mode: SessionMode; policy: string | null };
+export type Pose = { pos: [number, number, number]; quat: [number, number, number, number] };
 export type Test = { test_id: string; metric: "success_rate" | "count"; value: number; threshold: number; pass: boolean };
 export type Report = { overall_pass: boolean; episodes_per_test: number; tests: Test[]; error?: string };
 export type BomLine = {
@@ -61,7 +63,9 @@ export const api = {
   /** `robot` is an asset id from the robot card's menu; left out, the scene keeps the robot it has. */
   buildScene: (brief: Brief, scene_id: string, robot?: string) => call<SceneBundle>("/api/scene", { brief, scene_id, robot }),
   scene: (scene_id: string) => call<SceneBundle>(`/api/scene/${scene_id}`),
-  session: (scene_id: string) => call<Session>("/api/session", { scene_id }),
+  saveLayout: (scene_id: string, poses: Record<string, Pose>) => call<SceneBundle>(`/api/scene/${scene_id}/layout`, { poses }),
+  feedback: (scene_id: string, text: string) => call<{ saved: number }>(`/api/scene/${scene_id}/feedback`, { text }),
+  session: (scene_id: string, mode: SessionMode) => call<Session>("/api/session", { scene_id, mode }),
   validate: (scene_id: string) => call<{ status: "running" | "done"; report: Report | null }>("/api/validate", { scene_id }),
   bom: (scene_id: string) => call<Bom>(`/api/bom?scene_id=${scene_id}`),
   servoSpec: () => call<ServoSpec>("/api/spec/servo"),

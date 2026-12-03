@@ -6,5 +6,6 @@
  "wss_url": "ws://localhost:8100/ws/sess_5e31c852",
  "token": "<short-lived token>",
  "expires_at": "2026-12-03T11:26:50Z",
+ "mode": "live",
  "policy": "scripted_motion_planner_v1"
 }

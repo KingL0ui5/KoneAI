@@ -1,0 +1,269 @@
+{
+ "schema": "job/v1",
+ "job_id": "job_d1e9e5cf",
+ "scene_id": "demo",
+ "scene_revision": 13,
+ "config_hash": "pal_u110_f110_shelve_boxes_v1_3fb0f404",
+ "status": "done",
+ "template_id": "shelve_boxes_v1",
+ "mjcf_sha256": "436f3c5731748c7771b5ce3d4820271dd8293193142c38ee0f3f18d090dd7d18",
+ "hyperparams": {
+  "episodes": 120,
+  "seed": 0
+ },
+ "progress": [
+  {
+   "schema": "progress/v1",
+   "job_id": "job_d1e9e5cf",
+   "t": "2026-12-03T11:11:33Z",
+   "step": 8,
+   "mean_reward": -20.0,
+   "best_reward": -20.0,
+   "success_rate": 0.0,
+   "params": {
+    "speed": 0.7,
+    "descend_speed": 0.25,
+    "clearance": 0.3,
+    "settle_s": 0.3
+   },
+   "stage": "tuning"
+  },
+  {
+   "schema": "progress/v1",
+   "job_id": "job_d1e9e5cf",
+   "t": "2026-12-03T11:11:33Z",
+   "step": 16,
+   "mean_reward": -20.0,
+   "best_reward": -20.0,
+   "success_rate": 0.0,
+   "params": {
+    "speed": 0.7,
+    "descend_speed": 0.25,
+    "clearance": 0.3,
+    "settle_s": 0.3
+   },
+   "stage": "tuning"
+  },
+  {
+   "schema": "progress/v1",
+   "job_id": "job_d1e9e5cf",
+   "t": "2026-12-03T11:11:33Z",
+   "step": 24,
+   "mean_reward": -20.0,
+   "best_reward": -20.0,
+   "success_rate": 0.0,
+   "params": {
+    "speed": 0.7,
+    "descend_speed": 0.25,
+    "clearance": 0.3,
+    "settle_s": 0.3
+   },
+   "stage": "tuning"
+  },
+  {
+   "schema": "progress/v1",
+   "job_id": "job_d1e9e5cf",
+   "t": "2026-12-03T11:11:33Z",
+   "step": 32,
+   "mean_reward": -20.0,
+   "best_reward": -20.0,
+   "success_rate": 0.0,
+   "params": {
+    "speed": 0.7,
+    "descend_speed": 0.25,
+    "clearance": 0.3,
+    "settle_s": 0.3
+   },
+   "stage": "tuning"
+  },
+  {
+   "schema": "progress/v1",
+   "job_id": "job_d1e9e5cf",
+   "t": "2026-12-03T11:11:33Z",
+   "step": 40,
+   "mean_reward": -20.0,
+   "best_reward": -20.0,
+   "success_rate": 0.0,
+   "params": {
+    "speed": 0.7,
+    "descend_speed": 0.25,
+    "clearance": 0.3,
+    "settle_s": 0.3
+   },
+   "stage": "tuning"
+  },
+  {
+   "schema": "progress/v1",
+   "job_id": "job_d1e9e5cf",
+   "t": "2026-12-03T11:11:33Z",
+   "step": 48,
+   "mean_reward": -20.0,
+   "best_reward": -20.0,
+   "success_rate": 0.0,
+   "params": {
+    "speed": 0.7,
+    "descend_speed": 0.25,
+    "clearance": 0.3,
+    "settle_s": 0.3
+   },
+   "stage": "tuning"
+  },
+  {
+   "schema": "progress/v1",
+   "job_id": "job_d1e9e5cf",
+   "t": "2026-12-03T11:11:33Z",
+   "step": 56,
+   "mean_reward": -20.0,
+   "best_reward": -20.0,
+   "success_rate": 0.0,
+   "params": {
+    "speed": 0.7,
+    "descend_speed": 0.25,
+    "clearance": 0.3,
+    "settle_s": 0.3
+   },
+   "stage": "tuning"
+  },
+  {
+   "schema": "progress/v1",
+   "job_id": "job_d1e9e5cf",
+   "t": "2026-12-03T11:11:34Z",
+   "step": 64,
+   "mean_reward": -20.0,
+   "best_reward": -20.0,
+   "success_rate": 0.0,
+   "params": {
+    "speed": 0.7,
+    "descend_speed": 0.25,
+    "clearance": 0.3,
+    "settle_s": 0.3
+   },
+   "stage": "tuning"
+  },
+  {
+   "schema": "progress/v1",
+   "job_id": "job_d1e9e5cf",
+   "t": "2026-12-03T11:11:34Z",
+   "step": 72,
+   "mean_reward": -20.0,
+   "best_reward": -20.0,
+   "success_rate": 0.0,
+   "params": {
+    "speed": 0.7,
+    "descend_speed": 0.25,
+    "clearance": 0.3,
+    "settle_s": 0.3
+   },
+   "stage": "tuning"
+  },
+  {
+   "schema": "progress/v1",
+   "job_id": "job_d1e9e5cf",
+   "t": "2026-12-03T11:11:34Z",
+   "step": 72,
+   "stage": "validating",
+   "params": {
+    "speed": 0.7,
+    "descend_speed": 0.25,
+    "clearance": 0.3,
+    "settle_s": 0.3
+   }
+  },
+  {
+   "schema": "progress/v1",
+   "job_id": "job_d1e9e5cf",
+   "t": "2026-12-03T11:11:34Z",
+   "step": 96,
+   "stage": "validating",
+   "params": {
+    "speed": 0.7,
+    "descend_speed": 0.25,
+    "clearance": 0.3,
+    "settle_s": 0.3
+   }
+  },
+  {
+   "schema": "progress/v1",
+   "job_id": "job_d1e9e5cf",
+   "t": "2026-12-03T11:11:34Z",
+   "step": 120,
+   "stage": "validating",
+   "params": {
+    "speed": 0.7,
+    "descend_speed": 0.25,
+    "clearance": 0.3,
+    "settle_s": 0.3
+   }
+  }
+ ],
+ "report": {
+  "schema": "validation_report/v1",
+  "suite": "shelve_boxes_suite_v1",
+  "episodes_per_test": 24,
+  "practice_episodes": 120,
+  "tests": [
+   {
+    "test_id": "nominal",
+    "metric": "items_shelved_rate",
+    "value": 0.0,
+    "threshold": 0.9,
+    "pass": false,
+    "episodes": 24
+   },
+   {
+    "test_id": "nominal_cycle_time",
+    "metric": "seconds_per_item",
+    "value": null,
+    "threshold": null,
+    "pass": true,
+    "episodes": 24
+   },
+   {
+    "test_id": "nominal_drops",
+    "metric": "count",
+    "value": 0,
+    "threshold": null,
+    "pass": true,
+    "episodes": 24
+   },
+   {
+    "test_id": "disturbed",
+    "metric": "items_shelved_rate",
+    "value": 0.0,
+    "threshold": 0.75,
+    "pass": false,
+    "episodes": 24
+   },
+   {
+    "test_id": "disturbed_cycle_time",
+    "metric": "seconds_per_item",
+    "value": null,
+    "threshold": null,
+    "pass": true,
+    "episodes": 24
+   },
+   {
+    "test_id": "disturbed_drops",
+    "metric": "count",
+    "value": 0,
+    "threshold": null,
+    "pass": true,
+    "episodes": 24
+   }
+  ],
+  "overall_pass": false,
+  "method": "Scripted motion planner tuned by random search over randomised CPU MuJoCo episodes. Not a neural policy.",
+  "job_id": "job_d1e9e5cf"
+ },
+ "policy": {
+  "type": "motion_planner",
+  "params": {
+   "speed": 0.7,
+   "descend_speed": 0.25,
+   "clearance": 0.3,
+   "settle_s": 0.3
+  }
+ },
+ "created_at": "2026-12-03T11:11:32Z",
+ "finished_at": "2026-12-03T11:11:34Z"
+}

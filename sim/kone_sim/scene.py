@@ -6,6 +6,7 @@ Units are SI, z is up, quaternions are [w, x, y, z].
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import math
 from typing import Any
@@ -52,8 +53,10 @@ SERVO_MASS = 0.055
 TOTE = {"pos": [0.10, 0.20], "size": [0.20, 0.16], "wall": 0.03}
 CARTON = {"pos": [0.10, -0.20], "size": [0.22, 0.18], "wall": 0.08}
 
-# Where objects may be dragged to, and the height of the surface they rest on.
-WORKSPACE = {"surface_z": TABLE_Z, "min": [-0.3, -0.42], "max": [0.8, 0.42]}
+# The part of the table top where loose objects may be put (live drags and saved layouts are kept inside it).
+LAYOUT_LO, LAYOUT_HI = (-0.3, -0.42), (0.8, 0.42)
+# The same for any layout, stored in the scene as ``workspace``: that area plus the height of the surface.
+WORKSPACE = {"surface_z": TABLE_Z, "min": list(LAYOUT_LO), "max": list(LAYOUT_HI)}
 # Mobile picker layout: tote and carton on two low benches either side of the robot. A table-height top is
 # above the TidyBot arm's top-down reach, so the benches are 0.5 m high.
 BENCH_Z, BENCH_Y = 0.5, 1.2
@@ -193,6 +196,34 @@ def item_object(item: dict, n: int, tote: list[float] | None = None) -> dict:
                              tz + 0.02 + h / 2 + 0.07 * n], "quat": [1, 0, 0, 0]},
             "params": {"shape": item["shape"], "size": item["size_m"], "mass": item["mass_kg"],
                        "rgba": COLOURS[n % len(COLOURS)]}}
+
+
+def apply_layout(scene: dict, poses: dict) -> dict:
+    """Copy of the scene with its loose objects (the items and the shipping carton) put where the customer left them.
+    Poses for anything else are ignored. Positions are kept inside the scene's workspace; the carton stays upright
+    on its surface."""
+    scene = copy.deepcopy(scene)
+    ws = scene.get("workspace", WORKSPACE)
+    lo, hi, surface = ws["min"], ws["max"], ws["surface_z"]
+    for o in scene["objects"]:
+        pose, aid = poses.get(o["instance_id"]), o["asset_id"]
+        if pose is None or not aid.startswith(("item_", "shipping_carton")):
+            continue
+        pos, quat = [float(x) for x in pose["pos"]], [float(x) for x in pose["quat"]]
+        norm = math.sqrt(sum(q * q for q in quat))
+        if len(pos) != 3 or len(quat) != 4 or not all(math.isfinite(x) for x in pos + quat) or norm < 1e-6:
+            raise ValueError(f"bad pose for {o['instance_id']}")
+        quat = [q / norm for q in quat]
+        pos = [min(max(pos[0], lo[0]), hi[0]), min(max(pos[1], lo[1]), hi[1]), min(max(pos[2], surface), surface + 0.4)]
+        if aid.startswith("shipping_carton"):
+            w, x, y, z = quat
+            yaw = math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
+            pos[2], quat = surface, [math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2)]
+            for zone in scene["zones"]:
+                if zone.get("attached_to") == o["instance_id"]:
+                    zone["pos"] = [round(x, 4) for x in pos]
+        o["pose"] = {"pos": [round(x, 4) for x in pos], "quat": [round(q, 5) for q in quat]}
+    return scene
 
 
 def config_hash(scene: dict) -> str:

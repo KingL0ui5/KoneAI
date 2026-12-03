@@ -1,0 +1,26 @@
+{
+ "order_id": "ord_b5ad44e5d3",
+ "scene_id": "demo2",
+ "product": "robot_pack",
+ "status": "paid",
+ "quote": {
+  "schema": "quote/v1",
+  "quote_id": "q_8b13aed3",
+  "scene_id": "demo2",
+  "scene_revision": 8,
+  "template_id": "shelve_boxes_v1",
+  "config_hash": "pal_u110_f110_shelve_boxes_v1_3e8f13a8",
+  "cache_hit": true,
+  "product": "robot_pack",
+  "price_pence": 4900,
+  "creem_product_id": "prod_placeholder",
+  "expires_at": "2026-12-03T12:09:07Z"
+ },
+ "job_id": "job_679785f9",
+ "payment": {
+  "via": "simulated",
+  "simulated": true,
+  "paid_at": "2026-12-03T11:09:07Z"
+ },
+ "created_at": "2026-12-03T11:09:07Z"
+}
