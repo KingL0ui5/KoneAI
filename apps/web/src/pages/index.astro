@@ -1,0 +1,309 @@
+---
+import Base from "@/layouts/Base.astro";
+import Header from "@/components/landing/Header.astro";
+import Footer from "@/components/landing/Footer.astro";
+import PromptBox from "@/components/landing/PromptBox";
+import PlatformTabs from "@/components/landing/PlatformTabs";
+import DeploymentDemo from "@/components/landing/DeploymentDemo";
+
+const stack = ["MuJoCo", "PyTorch", "PPO", "Cloud GPUs", "Creem", "Keenable"];
+
+const statement =
+  "Robots can already walk, grasp and climb. What holds them back is the months of specialist work between an idea and a trained policy. We are turning that into a conversation: describe the robot, and Kone designs, simulates and trains it for you.";
+
+const steps = [
+  { tag: "Describe", title: "Say what you need", body: "“A robot arm that sorts parcels by colour.” Kone picks the morphology, joints and environment.", visual: "prompt" },
+  { tag: "Simulate", title: "See it in physics", body: "Your robot appears in MuJoCo. Drag in stairs, shelves or generated assets and refine by chat.", visual: "sim" },
+  { tag: "Train", title: "Teach it on GPUs", body: "Reinforcement learning on cloud GPUs, live reward curves, then export the policy to hardware.", visual: "train" },
+];
+
+const team = ["Your name", "Teammate", "Teammate", "Teammate"];
+
+const plans = [
+  { name: "Tinker", price: "$0", unit: "", features: ["Unlimited simulations", "All robot templates", "MJCF export", "10 GPU-min / month"], cta: "Start free" },
+  { name: "Builder", price: "$29", unit: "/ month", features: ["500 GPU-min / month", "AI asset generation", "Policy export", "Priority queue"], cta: "Choose Builder", featured: true },
+  { name: "Fleet", price: "Custom", unit: "", features: ["Dedicated GPUs", "Team workspaces", "Sim-to-real support", "SSO & audit logs"], cta: "Contact us" },
+];
+---
+
+<Base title="Kone AI · Build robots by describing them">
+  <Header />
+
+  <main>
+    <section id="top" class="thermal-glow relative isolate -mt-16 flex min-h-[100svh] flex-col items-center justify-center overflow-hidden px-5 pb-28 pt-40">
+      <div class="label vertical-label absolute left-7 top-[34%] hidden rotate-180 text-[10px] text-ink/45 xl:block">
+        Joint torque <span class="ml-2 text-ink" data-tick="torque">12.4 N·m</span>
+      </div>
+      <div class="label vertical-label absolute right-7 top-[22%] hidden text-[10px] text-ink/45 xl:block">
+        Mean reward <span class="ml-2 text-ink" data-tick="reward">0.941</span>
+      </div>
+      <div class="label vertical-label absolute bottom-[26%] right-14 hidden text-[10px] text-ink/45 xl:block">
+        Sim rate <span class="ml-2 text-ink">500 Hz</span>
+      </div>
+
+      <p class="label text-ink/55">[ Text → Simulation → Robot ]</p>
+      <h1 class="mt-6 text-center text-[46px] font-normal leading-[0.98] tracking-[-0.045em] sm:text-[76px]">
+        Build robots by<br />describing them
+      </h1>
+      <p class="mt-6 max-w-lg text-center text-lg text-ink/60">Kone turns a sentence into a MuJoCo simulation, trains it on GPUs and readies it for the real world.</p>
+      <div id="hero-prompt" class="mt-10 flex w-full justify-center">
+        <PromptBox client:load />
+      </div>
+      <a href="#built-on" class="absolute bottom-8 flex h-10 w-8 items-center justify-center rounded-[3px] bg-ink/80 text-white backdrop-blur hover:bg-ink" aria-label="Scroll down">↓</a>
+    </section>
+
+    <section id="built-on" class="py-14">
+      <p class="label text-center text-[10px] text-ink/45">Built on</p>
+      <div class="mx-auto mt-6 flex max-w-4xl flex-wrap items-center justify-center gap-x-14 gap-y-4 px-5 font-mono text-[17px] tracking-tight text-ink/45">
+        {stack.map((s) => <span>{s}</span>)}
+      </div>
+    </section>
+
+    <section class="px-3">
+      <div class="thermal-band relative mx-auto max-w-[1400px] overflow-hidden rounded-[6px] px-6 py-32 md:px-24">
+        <span class="label vertical-label absolute left-5 top-16 hidden rotate-180 text-[10px] text-ink/50 md:block">Iteration time · months → minutes</span>
+        <span class="label vertical-label absolute bottom-16 right-5 hidden text-[10px] text-ink/50 md:block">GPU hours · on demand</span>
+        <p id="statement" class="max-w-4xl text-[32px] font-light leading-[1.15] tracking-[-0.025em] md:text-[48px]">
+          {statement.split(" ").map((w) => <span class="reveal-word">{w} </span>)}
+        </p>
+      </div>
+    </section>
+
+    <section id="how" class="mx-auto max-w-[1320px] px-5 py-28 md:px-8">
+      <div class="grid gap-6 md:grid-cols-[1fr_1fr] md:items-end">
+        <div>
+          <p class="label text-ink/45">How it works</p>
+          <h2 class="mt-4 text-[40px] font-normal leading-[1.02] tracking-[-0.04em] sm:text-[56px]">From prompt<br />to policy</h2>
+        </div>
+        <p class="max-w-md text-ink/60 md:justify-self-end">Every stage hands a standard artefact to the next: MJCF models, scene files and policy weights. Step in anywhere.</p>
+      </div>
+      <div class="mt-14 grid gap-3 md:grid-cols-3">
+        {
+          steps.map((s, i) => (
+            <article class="group flex flex-col overflow-hidden rounded-[6px] bg-white shadow-[0_0_0_1px_rgb(7_9_16/0.06)]">
+              <div class="relative flex h-60 items-center justify-center overflow-hidden bg-gradient-to-b from-[#eef0ff] via-[#fbefff] to-[#fff1ea]">
+                <span class="label absolute left-4 top-4 text-[10px] text-ink/40">
+                  0{i + 1} / {s.tag}
+                </span>
+                {s.visual === "prompt" && (
+                  <div class="w-4/5 rounded-[4px] bg-white p-3 text-sm text-ink/80 shadow-lg">
+                    A robot arm that sorts parcels by colour
+                    <div class="mt-3 flex justify-end">
+                      <span class="label flex h-7 w-24 items-center justify-between rounded-[3px] bg-ink px-2.5 text-[9px] text-white">
+                        Simulate <span>→</span>
+                      </span>
+                    </div>
+                  </div>
+                )}
+                {s.visual === "sim" && (
+                  <div class="relative h-40 w-4/5 rounded-[4px] bg-white shadow-lg [background-image:linear-gradient(#07091010_1px,transparent_1px),linear-gradient(90deg,#07091010_1px,transparent_1px)] [background-size:16px_16px]">
+                    <div class="absolute bottom-6 left-8 h-8 w-20 rounded-[2px] bg-accent" />
+                    <div class="absolute bottom-0 left-10 h-6 w-1.5 bg-accent" />
+                    <div class="absolute bottom-0 left-24 h-6 w-1.5 bg-accent" />
+                    {[0, 1, 2, 3].map((k) => (
+                      <div class="absolute bottom-0 bg-ink/70" style={`right:${16 + k * 14}px;width:14px;height:${(4 - k) * 12}px`} />
+                    ))}
+                    <span class="label absolute right-3 top-3 text-[9px] text-ink/50">MuJoCo</span>
+                  </div>
+                )}
+                {s.visual === "train" && (
+                  <div class="w-4/5 rounded-[4px] bg-white p-3 shadow-lg">
+                    <div class="label flex justify-between text-[9px] text-ink/50">
+                      <span>Reward</span>
+                      <span class="text-accent">● A100</span>
+                    </div>
+                    <svg viewBox="0 0 200 70" class="mt-2 h-24 w-full">
+                      <defs>
+                        <linearGradient id="heat" x1="0" x2="1">
+                          <stop offset="0" stop-color="#6f8dff" />
+                          <stop offset="1" stop-color="#ff4f2e" />
+                        </linearGradient>
+                      </defs>
+                      <path d="M0 65 C 30 60, 50 45, 80 30 S 140 12, 200 8" fill="none" stroke="url(#heat)" stroke-width="2.5" />
+                    </svg>
+                  </div>
+                )}
+              </div>
+              <div class="flex flex-1 flex-col p-6">
+                <h3 class="text-[22px] font-normal tracking-tight">{s.title}</h3>
+                <p class="mt-2 text-[15px] leading-relaxed text-ink/60">{s.body}</p>
+              </div>
+            </article>
+          ))
+        }
+      </div>
+    </section>
+
+    <section id="platform" class="px-3">
+      <div class="mx-auto max-w-[1400px] rounded-[6px] bg-ink px-5 py-24 text-white md:px-14">
+        <div class="mx-auto max-w-[1240px]">
+          <p class="label text-white/40">Platform</p>
+          <h2 class="mt-4 max-w-3xl text-[40px] font-normal leading-[1.02] tracking-[-0.04em] sm:text-[56px]">
+            One workspace, from sentence to <span class="text-white/40">real-world robot</span>
+          </h2>
+          <div class="mt-14">
+            <PlatformTabs client:visible />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="demo" class="mx-auto max-w-[1320px] px-5 py-28 md:px-8">
+      <div class="mb-12 grid gap-6 md:grid-cols-[1fr_auto] md:items-end">
+        <div>
+          <p class="label text-ink/45">Field deployments</p>
+          <h2 class="mt-4 max-w-2xl text-[40px] font-normal leading-[1.02] tracking-[-0.04em] sm:text-[56px]">Designed in a sentence. Running on site.</h2>
+          <p class="mt-5 max-w-xl text-ink/60">Robots built and trained on Kone, replayed in their digital twins with live telemetry. Choose a site.</p>
+        </div>
+        <a href="#top" data-focus-prompt class="label flex h-10 w-[190px] items-center justify-between rounded-[3px] bg-ink px-4 text-white hover:bg-accent">
+          Build your own <span>→</span>
+        </a>
+      </div>
+      <DeploymentDemo client:visible />
+    </section>
+
+    <section id="company" class="mx-auto max-w-[1320px] px-5 pb-28 md:px-8">
+      <p class="label text-ink/45">Company</p>
+      <h2 class="mt-4 max-w-4xl text-[32px] font-light leading-[1.15] tracking-[-0.03em] md:text-[44px]">
+        We believe anyone who can describe a problem should be able to build the robot that solves it.<span class="text-ink/40"> Kone combines language models, physics simulation and reinforcement learning into one loop to make that possible.</span>
+      </h2>
+
+      <div class="mt-14 grid auto-rows-[260px] gap-3 md:grid-cols-4">
+        <a href="#top" data-focus-prompt class="group relative flex flex-col justify-between overflow-hidden rounded-[6px] bg-ink p-6 text-white md:row-span-2">
+          <div>
+            <p class="label text-[10px] text-white/45">Now available</p>
+            <h3 class="mt-2 text-[28px] font-normal tracking-tight">Kone Studio</h3>
+            <p class="mt-1 text-sm text-white/55">Prompt-to-simulation editor with an AI copilot</p>
+          </div>
+          <div class="thermal-panel absolute inset-x-0 bottom-0 h-1/2 opacity-80"></div>
+          <span class="label relative flex justify-between text-white">Open <span class="transition group-hover:translate-x-1">→</span></span>
+        </a>
+        <div class="relative flex flex-col justify-between overflow-hidden rounded-[6px] bg-[#14161f] p-6 text-white">
+          <div>
+            <p class="label text-[10px] text-white/45">Closed beta</p>
+            <h3 class="mt-2 text-[28px] font-normal tracking-tight">GPU training</h3>
+            <p class="mt-1 text-sm text-white/55">Pay-per-minute RL on A100s</p>
+          </div>
+          <div class="h-1 w-full rounded bg-white/10"><div class="h-1 w-2/3 rounded bg-gradient-to-r from-cool-blue to-accent"></div></div>
+        </div>
+        <div class="flex flex-col justify-between rounded-[6px] bg-white p-6 shadow-[0_0_0_1px_rgb(7_9_16/0.06)] md:col-span-2">
+          <p class="label text-[10px] text-ink/45">Team</p>
+          <div class="grid grid-cols-4 gap-3">
+            {
+              team.map((n, i) => (
+                <div>
+                  <div class="aspect-square rounded-[4px]" style={`background: radial-gradient(circle at ${30 + i * 15}% 70%, #ff6a3d, #ffb38a 35%, #c3b5ff 60%, #6f8dff)`} />
+                  <p class="mt-2 text-sm">{n}</p>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+        <div id="security" class="flex flex-col justify-between rounded-[6px] bg-white p-6 shadow-[0_0_0_1px_rgb(7_9_16/0.06)]">
+          <p class="label text-[10px] text-ink/45">Security</p>
+          <div>
+            <h3 class="text-[22px] font-normal leading-tight tracking-tight">Your models, scenes and policies stay yours</h3>
+            <p class="mt-2 text-sm text-ink/55">Export as standard MJCF and weights, any time.</p>
+          </div>
+        </div>
+        <a href="#" class="thermal-band group flex flex-col justify-between rounded-[6px] p-6">
+          <p class="label text-[10px] text-ink/55">Whitepaper</p>
+          <span class="flex items-end justify-between text-[22px] font-normal leading-tight tracking-tight">
+            Language to locomotion <span class="label text-ink transition group-hover:translate-x-1">→</span>
+          </span>
+        </a>
+        <a href="#" class="group flex flex-col justify-between rounded-[6px] bg-ink p-6 text-white">
+          <p class="label text-[10px] text-white/45">Careers</p>
+          <span class="flex items-end justify-between text-[22px] font-normal leading-tight tracking-tight">
+            Build robots with us <span class="label transition group-hover:translate-x-1">→</span>
+          </span>
+        </a>
+      </div>
+    </section>
+
+    <section id="pricing" class="border-t border-line">
+      <div class="mx-auto max-w-[1320px] px-5 py-28 md:px-8">
+        <div class="grid gap-6 md:grid-cols-[1fr_1fr] md:items-end">
+          <div>
+            <p class="label text-ink/45">Pricing</p>
+            <h2 class="mt-4 text-[40px] font-normal leading-[1.02] tracking-[-0.04em] sm:text-[56px]">Design free.<br />Pay for GPU time.</h2>
+          </div>
+          <p class="max-w-md text-ink/60 md:justify-self-end">Credits are billed per GPU-minute through Creem. No seats, no contracts.</p>
+        </div>
+        <div class="mt-14 grid gap-3 md:grid-cols-3">
+          {
+            plans.map((p) => (
+              <div class:list={["flex flex-col rounded-[6px] p-7", p.featured ? "bg-ink text-white" : "bg-white shadow-[0_0_0_1px_rgb(7_9_16/0.06)]"]}>
+                <div class="flex items-center justify-between">
+                  <h3 class:list={["label", p.featured ? "text-white/60" : "text-ink/50"]}>{p.name}</h3>
+                  {p.featured && <span class="label rounded-[3px] bg-accent px-2 py-1 text-[9px] text-white">Popular</span>}
+                </div>
+                <div class="mt-6 flex items-baseline gap-2">
+                  <span class="text-[44px] font-normal tracking-[-0.04em]">{p.price}</span>
+                  <span class:list={["text-sm", p.featured ? "text-white/50" : "text-ink/45"]}>{p.unit}</span>
+                </div>
+                <ul class:list={["mt-6 flex-1 space-y-2.5 border-t pt-6 text-[15px]", p.featured ? "border-white/10" : "border-line"]}>
+                  {p.features.map((f) => (
+                    <li class="flex gap-3">
+                      <span class="text-accent">—</span>
+                      {f}
+                    </li>
+                  ))}
+                </ul>
+                <a
+                  href="#top"
+                  data-focus-prompt
+                  class:list={[
+                    "label mt-8 flex h-10 items-center justify-between rounded-[3px] px-4 transition-colors",
+                    p.featured ? "bg-white text-ink hover:bg-accent hover:text-white" : "bg-ink/[0.06] text-ink hover:bg-ink hover:text-white",
+                  ]}
+                >
+                  {p.cta} <span>→</span>
+                </a>
+              </div>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+
+    <section id="community" class="px-3 pb-16">
+      <div class="thermal-glow relative isolate mx-auto flex max-w-[1400px] flex-col items-center overflow-hidden rounded-[6px] bg-white px-5 pb-36 pt-28">
+        <p class="label text-ink/50">Get started</p>
+        <h2 class="mt-4 text-center text-[40px] font-normal leading-[1.02] tracking-[-0.04em] sm:text-[60px]">Describe your first robot</h2>
+        <p class="mt-4 text-center text-ink/60">Join the builders, researchers and students designing robots in language.</p>
+        <div class="mt-10 flex w-full justify-center">
+          <PromptBox client:visible showExamples={false} />
+        </div>
+        <div class="label mt-8 flex gap-2 text-[10px]">
+          <a href="#" class="flex h-9 w-36 items-center justify-between rounded-[3px] bg-white/70 px-3.5 backdrop-blur hover:bg-white">Discord <span>→</span></a>
+          <a href="#" class="flex h-9 w-36 items-center justify-between rounded-[3px] bg-white/70 px-3.5 backdrop-blur hover:bg-white">GitHub <span>→</span></a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <Footer />
+</Base>
+
+<script>
+  const words = [...document.querySelectorAll<HTMLElement>("#statement .reveal-word")];
+  const statement = document.getElementById("statement")!;
+  const reveal = () => {
+    const r = statement.getBoundingClientRect();
+    const progress = Math.min(1, Math.max(0, (window.innerHeight * 0.85 - r.top) / (r.height + window.innerHeight * 0.35)));
+    const lit = Math.round(progress * words.length);
+    words.forEach((w, i) => w.toggleAttribute("data-on", i < lit));
+  };
+  reveal();
+  window.addEventListener("scroll", reveal, { passive: true });
+
+  const torque = document.querySelector<HTMLElement>('[data-tick="torque"]');
+  const reward = document.querySelector<HTMLElement>('[data-tick="reward"]');
+  let t = 0;
+  setInterval(() => {
+    t += 1;
+    if (torque) torque.textContent = `${(12 + Math.sin(t / 3) * 1.6).toFixed(1)} N·m`;
+    if (reward) reward.textContent = Math.min(0.999, 0.9 + Math.log1p(t) * 0.012).toFixed(3);
+  }, 450);
+</script>

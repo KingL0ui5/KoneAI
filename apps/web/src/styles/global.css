@@ -1,0 +1,80 @@
+@import "tailwindcss";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+@theme {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
+  --color-paper: #f4f4f1;
+  --color-ink: #070910;
+  --color-line: #e3e3de;
+  --color-accent: #ff4f2e;
+  --color-heat-peach: #ffb38a;
+  --color-heat-coral: #ff6a3d;
+  --color-heat-red: #e8312a;
+  --color-cool-lilac: #c3b5ff;
+  --color-cool-blue: #6f8dff;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+html,
+body {
+  @apply h-full bg-paper font-sans text-ink antialiased;
+}
+
+[id] {
+  scroll-margin-top: 72px;
+}
+
+.vertical-label {
+  writing-mode: vertical-rl;
+}
+
+.label {
+  @apply font-mono text-[11px] tracking-[0.12em] uppercase;
+}
+
+.thermal-glow::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 30% -15% -25% -15%;
+  background: radial-gradient(
+    ellipse 58% 80% at 50% 100%,
+    var(--color-heat-red) 0%,
+    var(--color-heat-coral) 18%,
+    var(--color-heat-peach) 36%,
+    var(--color-cool-lilac) 54%,
+    var(--color-cool-blue) 66%,
+    rgb(255 255 255 / 0.9) 80%,
+    transparent 90%
+  );
+  filter: blur(40px);
+}
+
+.thermal-band {
+  background:
+    radial-gradient(55% 70% at 22% 55%, var(--color-heat-coral) 0%, transparent 70%),
+    radial-gradient(50% 65% at 70% 70%, var(--color-heat-peach) 0%, transparent 70%),
+    radial-gradient(45% 55% at 85% 20%, var(--color-cool-blue) 0%, transparent 70%),
+    radial-gradient(40% 50% at 45% 10%, var(--color-cool-lilac) 0%, transparent 70%),
+    var(--color-paper);
+}
+
+.thermal-panel {
+  background:
+    radial-gradient(70% 90% at 50% 115%, var(--color-heat-coral) 0%, transparent 60%),
+    radial-gradient(90% 90% at 50% 120%, var(--color-cool-blue) 0%, transparent 75%),
+    #0d0f16;
+}
+
+.reveal-word {
+  opacity: 0.18;
+  transition: opacity 0.25s linear;
+}
+.reveal-word[data-on] {
+  opacity: 1;
+}

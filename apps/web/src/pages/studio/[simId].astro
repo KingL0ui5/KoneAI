@@ -1,0 +1,11 @@
+---
+import Base from "@/layouts/Base.astro";
+import Studio from "@/components/studio/Studio";
+
+const { simId } = Astro.params;
+const prompt = Astro.url.searchParams.get("prompt") ?? undefined;
+---
+
+<Base title="KoneAI Studio">
+  <Studio client:only="react" simId={simId!} initialPrompt={prompt} />
+</Base>

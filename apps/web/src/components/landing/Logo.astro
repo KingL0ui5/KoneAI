@@ -1,0 +1,11 @@
+---
+interface Props {
+  class?: string;
+}
+const { class: className = "" } = Astro.props;
+---
+
+<a href="/" class:list={["flex items-center gap-2.5 text-ink", className]}>
+  <img src="/favicon.svg" alt="" class="h-[26px] w-[26px]" />
+  <span class="font-mono text-[15px] font-medium tracking-[0.06em]">KONE<span class="text-accent">·</span>AI</span>
+</a>

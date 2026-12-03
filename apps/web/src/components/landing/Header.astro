@@ -1,0 +1,107 @@
+---
+import Logo from "./Logo.astro";
+
+const menus = [
+  {
+    label: "Platform",
+    items: [
+      { tag: "Studio", title: "Prompt to simulation", body: "Describe a robot, get a MuJoCo scene", href: "#how" },
+      { tag: "Compute", title: "GPU training", body: "One-click reinforcement learning", href: "#platform" },
+      { tag: "Deploy", title: "Sim-to-real", body: "Ship trained policies to hardware", href: "#demo" },
+    ],
+  },
+  {
+    label: "Resources",
+    items: [
+      { tag: "Docs", title: "Documentation", body: "Prompts, assets, training and export", href: "#" },
+      { tag: "Library", title: "Robot templates", body: "Quadrupeds, arms, humanoids, hoppers", href: "#how" },
+      { tag: "Notes", title: "Research blog", body: "What we learn training robots", href: "#" },
+    ],
+  },
+];
+const links = [
+  { label: "Deployments", href: "#demo" },
+  { label: "Company", href: "#company" },
+  { label: "Pricing", href: "#pricing" },
+  { label: "Security", href: "#security" },
+];
+---
+
+<header id="site-header" class="sticky top-0 z-50 border-b border-transparent transition-colors duration-300 data-[scrolled=true]:border-line data-[scrolled=true]:bg-paper/85 data-[scrolled=true]:backdrop-blur-md">
+  <nav class="mx-auto flex h-16 max-w-[1320px] items-center px-5 md:px-8">
+    <Logo />
+
+    <ul class="label ml-12 hidden items-center gap-0.5 text-ink/70 lg:flex">
+      {
+        menus.map((m) => (
+          <li class="group relative">
+            <button class="flex items-center gap-1.5 px-3 py-2 uppercase transition-colors hover:text-ink" aria-haspopup="true">
+              {m.label}
+              <svg class="h-2.5 w-2.5 transition-transform duration-200 group-hover:rotate-180" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4">
+                <path d="M2 3.5l3 3 3-3" />
+              </svg>
+            </button>
+            <div class="invisible absolute left-0 top-full pt-2 opacity-0 transition-all duration-150 group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
+              <div class="w-[340px] rounded-[4px] border border-line bg-white p-1.5 normal-case tracking-normal shadow-[0_18px_40px_-18px_rgb(7_9_16/0.3)]">
+                {m.items.map((i) => (
+                  <a href={i.href} class="group/item flex items-center justify-between rounded-[3px] px-3 py-2.5 hover:bg-paper">
+                    <span>
+                      <span class="label block text-[10px] text-accent">{i.tag}</span>
+                      <span class="mt-0.5 block font-sans text-[14px] text-ink">{i.title}</span>
+                      <span class="block font-sans text-[12.5px] text-neutral-500">{i.body}</span>
+                    </span>
+                    <span class="font-sans text-neutral-300 transition group-hover/item:translate-x-0.5 group-hover/item:text-ink">→</span>
+                  </a>
+                ))}
+              </div>
+            </div>
+          </li>
+        ))
+      }
+      {
+        links.map((l) => (
+          <li>
+            <a href={l.href} class="px-3 py-2 transition-colors hover:text-ink">
+              {l.label}
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+
+    <div class="label ml-auto flex items-center gap-2">
+      <a href="/studio/demo" class="hidden h-9 items-center rounded-[3px] bg-ink/[0.06] px-4 text-ink transition-colors hover:bg-ink/[0.1] sm:flex">Log in</a>
+      <a href="#top" data-focus-prompt class="flex h-9 w-[168px] items-center justify-between rounded-[3px] bg-ink px-4 text-white transition-colors hover:bg-accent">
+        Get started <span aria-hidden="true">→</span>
+      </a>
+      <button id="menu-toggle" class="-mr-2 ml-1 p-2 lg:hidden" aria-label="Menu">
+        <svg class="h-5 w-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 7h14M3 13h14" /></svg>
+      </button>
+    </div>
+  </nav>
+
+  <div id="mobile-menu" class="hidden border-t border-line bg-paper px-5 pb-4 lg:hidden">
+    {
+      menus.flatMap((m) => m.items.map((i) => ({ label: i.title, href: i.href }))).concat(links).map((i) => (
+        <a href={i.href} class="label flex justify-between border-b border-line py-3.5 text-ink/80">
+          {i.label} <span>→</span>
+        </a>
+      ))
+    }
+  </div>
+</header>
+
+<script>
+  const header = document.getElementById("site-header")!;
+  const onScroll = () => (header.dataset.scrolled = String(window.scrollY > 8));
+  onScroll();
+  window.addEventListener("scroll", onScroll, { passive: true });
+
+  const mobile = document.getElementById("mobile-menu")!;
+  document.getElementById("menu-toggle")!.addEventListener("click", () => mobile.classList.toggle("hidden"));
+  mobile.addEventListener("click", (e) => (e.target as HTMLElement).closest("a") && mobile.classList.add("hidden"));
+
+  document.querySelectorAll("[data-focus-prompt]").forEach((el) =>
+    el.addEventListener("click", () => setTimeout(() => document.querySelector<HTMLTextAreaElement>("#hero-prompt textarea")?.focus({ preventScroll: true }), 400)),
+  );
+</script>
