@@ -571,7 +571,8 @@ def run_episode(scene: dict, seed: int, test: str = "nominal", max_s: float = 45
     disturb = test == "live_disturbance"
     next_d = 2.0
     limit_hits = 0
-    lo, hi = sim.model.jnt_range[:, 0], sim.model.jnt_range[:, 1]
+    free = sim.model.jnt_limited == 0  # a joint without limits (a continuous joint on a Menagerie arm) has range 0 0
+    lo, hi = np.where(free, -np.inf, sim.model.jnt_range[:, 0]), np.where(free, np.inf, sim.model.jnt_range[:, 1])
     hinge = sim.aj if sim.menagerie else [mujoco.mj_name2id(sim.model, mujoco.mjtObj.mjOBJ_JOINT, f"{sim.rn}/{j}") for j in JOINTS[:5]]
     t_done = None
     while sim.data.time < max_s:
