@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChatMessage } from "@/lib/api";
 
-const SUGGESTIONS = ["Add 15 mL tubes, 1.7 cm across and 12 cm tall", "The plates weigh 80 g", "Remove the petri dishes"];
-
 type Props = { messages: ChatMessage[]; busy: boolean; ready: boolean; model: string | null; onSend: (text: string) => void };
 
 /**
@@ -49,16 +47,6 @@ export default function ChatPanel({ messages, busy, ready, model, onSend }: Prop
               ))}
             </div>
           )}
-        </div>
-      )}
-
-      {ready && !messages.length && (
-        <div className="mb-2 flex flex-wrap justify-center gap-1.5">
-          {SUGGESTIONS.map((s) => (
-            <button key={s} onClick={() => send(s)} disabled={busy} className="label rounded-[3px] bg-white/80 px-2.5 py-1.5 text-[10px] text-ink/60 backdrop-blur transition hover:bg-white hover:text-ink disabled:opacity-40">
-              {s}
-            </button>
-          ))}
         </div>
       )}
 
