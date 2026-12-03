@@ -3,9 +3,10 @@ import { accountId, api, words, type Bom, type Brief, type ChatMessage, type Con
 import { signedInEmail } from "@/lib/auth";
 import type { SimManifest, SimStatus } from "@/lib/sim";
 import { STAGES, type Stage } from "@/lib/stages";
-import { DEFAULT_ROBOT_ID, ROBOTS } from "@/lib/robots";
+import { DEFAULT_ROBOT_ID, type Robot } from "@/lib/robots";
 import AssetMenu from "./AssetMenu";
 import ChatPanel from "./ChatPanel";
+import PolicyPanel from "./PolicyPanel";
 import LiveViewport, { type ViewportHandle } from "./LiveViewport";
 import { Button } from "./Panels";
 import PracticeStage from "./PracticeStage";
@@ -13,11 +14,20 @@ import RobotPicker from "./RobotPicker";
 import SummaryStage from "./SummaryStage";
 import TestPanel from "./TestPanel";
 
+const SITE_LINKS = [
+  ["Home", "/"],
+  ["Platform", "/#platform"],
+  ["Preview", "/#demo"],
+  ["Company", "/#company"],
+  ["Pricing", "/#pricing"],
+  ["Security", "/#security"],
+];
+
 type Live = SimStatus & { t: number };
 
 /**
  * The customer flow in four stages. Environment: the environment is built from the prompt and arranged while the
- * robot is parked. Training: placeholder metrics, training is not built. Test: watch the robot work on that layout,
+ * robot is parked. Training: RL practice runs on the GPU worker (PracticeStage, real curves via lib/training.ts). Test: watch the robot work on that layout,
  * add test cases and feedback. Summary: test report, Robot Pack and pricing.
  */
 export default function Studio({ simId, initialStage = "environment", initialPrompt }: { simId: string; initialStage?: Stage; initialPrompt?: string }) {
@@ -39,7 +49,8 @@ export default function Studio({ simId, initialStage = "environment", initialPro
   const [access, setAccess] = useState<TrainingAccess | null>(null); // null until the backend has answered
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [busy, setBusy] = useState(false);
-  const [robotId, setRobotId] = useState(() => localStorage.getItem(`kone_robot_${simId}`) ?? DEFAULT_ROBOT_ID);
+  const [robots, setRobots] = useState<string[]>([DEFAULT_ROBOT_ID]); // the arms the simulation can run
+  const [swapping, setSwapping] = useState(false);
   const [autoTrain, setAutoTrain] = useState(false); // the Environment's "Start training" button was pressed
   const [chatBusy, setChatBusy] = useState(false);
   const [error, setError] = useState("");
@@ -124,6 +135,23 @@ export default function Studio({ simId, initialStage = "environment", initialPro
       if (push && to === next) history.pushState(null, "", url);
       else if (to !== next) history.replaceState(null, "", url);
     });
+  /** Put another arm in the scene. What was dragged is saved first, so the new revision keeps the layout. */
+  const swapRobot = (robot: Robot) =>
+    guard(async () => {
+      if (!scene || swapping || robot.id === (scene.robot?.model ?? DEFAULT_ROBOT_ID)) return;
+      setSwapping(true);
+      let saved: SceneBundle | undefined;
+      try {
+        const poses = moved.current ? viewport.current?.layout() : undefined;
+        if (poses && Object.keys(poses).length) saved = await api.saveLayout(scene.scene_id, poses);
+        open(await api.setRobot(scene.scene_id, robot.id));
+      } catch (e) {
+        if (saved) open(saved); // the swap failed after the layout was saved: keep the saved layout
+        throw e;
+      } finally {
+        setSwapping(false);
+      }
+    });
   const goRef = useRef(go);
   goRef.current = go;
 
@@ -135,6 +163,10 @@ export default function Studio({ simId, initialStage = "environment", initialPro
     window.addEventListener("popstate", () => goRef.current(STAGES.find((s) => `/studio/${simId}${s.path}` === location.pathname)?.id ?? "environment", false));
     guard(async () => setConfig(await api.config()));
     paid.current = query.get("training") === "1" ? "compute" : query.get("result") === "1" ? "result" : null;
+    api
+      .robots()
+      .then((r) => setRobots(r.robots))
+      .catch(() => {}); // an older backend: only the built-in arm
     if (query.get("job")) pollJob(query.get("job")!);
     if (query.get("credits")) guard(async () => setNotice(`Payment confirmed by Creem. You now have ${(await api.credits(accountId())).credits} layout-change credits.`));
     if (initialPrompt) return void readPrompt(initialPrompt);
@@ -264,6 +296,13 @@ export default function Studio({ simId, initialStage = "environment", initialPro
     });
   const buyCredits = () => guard(async () => void (location.href = (await api.creditsCheckout(accountId(), simId)).checkout_url));
   const unlock = (part: TrainingPart) => guard(async () => void (location.href = (await api.trainingCheckout(simId, accountId(), part)).checkout_url));
+  const bypass = (part: TrainingPart) =>
+    guard(async () => {
+      await api.trainingBypass(simId, accountId(), part);
+      setNotice(part === "compute" ? "Payment skipped (demo). Training is unlocked." : "Payment skipped (demo). You can now watch your robot run.");
+      if (part === "compute") setAutoTrain(true);
+      setAccessTry((n) => n + 1);
+    });
   const useCredit = () =>
     guard(async () => {
       const r = await api.retrain(accountId(), simId);
@@ -347,6 +386,13 @@ export default function Studio({ simId, initialStage = "environment", initialPro
           <span className="text-neutral-300">/</span>
           <span className="font-mono text-xs text-neutral-500">{simId}</span>
           <span className="label text-[10px] text-ink/45">{STAGES.find((x) => x.id === stage)!.label}</span>
+          <nav className="label ml-4 hidden items-center gap-4 text-[10px] text-ink/60 lg:flex">
+            {SITE_LINKS.map(([label, href]) => (
+              <a key={href} href={href} className="transition-colors hover:text-ink">
+                {label}
+              </a>
+            ))}
+          </nav>
         </div>
         <div className="label flex items-center gap-4 text-[10px] text-neutral-500">
           {live && mode && (
@@ -356,7 +402,13 @@ export default function Studio({ simId, initialStage = "environment", initialPro
             </span>
           )}
           {config && <span>{config.llm ? "Claude" : "rules"} · Keenable · Creem {config.creem_mode}</span>}
-          {signedInEmail() && <span className="max-w-[200px] truncate normal-case">{signedInEmail()}</span>}
+          {signedInEmail() ? (
+            <span className="max-w-[200px] truncate normal-case">{signedInEmail()}</span>
+          ) : (
+            <a href="/login" className="transition-colors hover:text-ink">
+              Log in
+            </a>
+          )}
         </div>
       </header>
 
@@ -366,18 +418,7 @@ export default function Studio({ simId, initialStage = "environment", initialPro
           {scene && <AssetMenu suggestFor={itemNames} />}
           {scene && (
             <div className="absolute left-3 top-[84px] z-30 max-w-[340px]">
-              <RobotPicker
-                value={robotId}
-                onChange={(r) => {
-                  setRobotId(r.id);
-                  localStorage.setItem(`kone_robot_${simId}`, r.id);
-                }}
-              />
-              {!ROBOTS.find((r) => r.id === robotId)?.in_sim && (
-                <p className="mt-1.5 rounded-[3px] bg-white/90 px-2.5 py-1.5 text-[11px] leading-snug text-ink/60 backdrop-blur">
-                  Selected for this bench. The 3D view still shows the SO-101-class arm: swapping the model in the simulation is not connected yet.
-                </p>
-              )}
+              <RobotPicker value={scene.robot?.model ?? DEFAULT_ROBOT_ID} available={robots} busy={swapping} onChange={swapRobot} />
             </div>
           )}
           {brief && (
@@ -421,12 +462,19 @@ export default function Studio({ simId, initialStage = "environment", initialPro
         </div>
       )}
 
-      {stage === "practice" && <PracticeStage sceneId={simId} revision={scene?.revision ?? 0} itemNames={itemNames} autoStart={autoTrain} access={access} accessFailed={accessFailed} onUnlock={unlock} onRetry={() => setAccessTry((n) => n + 1)} onBack={() => go("environment")} onNext={() => go("live")} alerts={alerts} />}
+      {stage === "practice" && (
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <PracticeStage sceneId={simId} revision={scene?.revision ?? 0} itemNames={itemNames} autoStart={autoTrain} access={access} accessFailed={accessFailed} onUnlock={unlock} onBypass={bypass} onRetry={() => setAccessTry((n) => n + 1)} onBack={() => go("environment")} onNext={() => go("live")} alerts={alerts} />
+        </div>
+      )}
 
       {stage === "live" && (
         <div className="relative grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]">
           {window3d}
           <div className="pointer-events-none absolute left-1/2 top-3 w-full max-w-[420px] -translate-x-1/2 space-y-1.5 px-3">{alerts}</div>
+          <div className="absolute left-3 top-3 z-30 max-h-[calc(100%-24px)] w-[380px] space-y-3 overflow-y-auto">
+            <PolicyPanel sceneId={simId} onError={setError} onPractice={() => go("practice")} />
+          </div>
           <TestPanel sceneId={simId} brief={brief} report={report} live={live} llm={config?.llm ?? null} onRetrain={() => {
               setAutoTrain(true);
               go("practice");

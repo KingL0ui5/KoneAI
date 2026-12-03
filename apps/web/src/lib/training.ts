@@ -1,3 +1,5 @@
+import { api, trainingUrls, type TrainingRun as BackendRun } from "@/lib/api";
+
 /**
  * Training metrics: the single integration point between the Practice screen and RL training.
  *
@@ -23,12 +25,17 @@ export type TrainingRun = {
   scalars: Scalars;
   /** True while the data is synthetic (no training backend connected). */
   placeholder: boolean;
+  /** Backend run status: starting (GPU machine being prepared) | queued | running | done | failed | stopped. */
+  phase?: string;
+  error?: string | null;
+  /** Full TensorBoard for this run (proxied by the backend). */
+  tensorboard_url?: string | null;
 };
 
 /** Charts shown on the Practice screen. The first two are the headline numbers. */
 export const TAGS: { tag: string; title: string; hint: string; better: "up" | "down" | "none" }[] = [
   { tag: "rollout/ep_rew_mean", title: "Mean episode reward", hint: "Average score per attempt", better: "up" },
-  { tag: "rollout/success_rate", title: "Success rate", hint: "Share of attempts that finish the task", better: "up" },
+  { tag: "eval/success_rate", title: "Success rate", hint: "Share of test attempts that reach the target", better: "up" },
   { tag: "rollout/ep_len_mean", title: "Episode length", hint: "Simulation steps per attempt", better: "down" },
   { tag: "eval/mean_reward", title: "Evaluation reward", hint: "Score with exploration switched off", better: "up" },
   { tag: "train/value_loss", title: "Value loss", hint: "Error of the reward prediction", better: "down" },
@@ -38,71 +45,83 @@ export const TAGS: { tag: string; title: string; hint: string; better: "up" | "d
 /** Base URL of a TensorBoard instance to link to, if one is configured. */
 export const TENSORBOARD_URL: string | null = (import.meta.env.PUBLIC_TENSORBOARD_URL as string | undefined) ?? null;
 
-const UPDATES = 60;
-const INTERVAL_MS = 400;
-const TOTAL_STEPS = 2_000_000;
-
-/** Deterministic noise in [-1, 1) seeded from a string (FNV-1a hash into mulberry32). */
-function noise(seed: string): () => number {
-  let a = 2166136261;
-  for (let i = 0; i < seed.length; i++) a = Math.imul(a ^ seed.charCodeAt(i), 16777619);
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return (((t ^ (t >>> 14)) >>> 0) / 4294967296) * 2 - 1;
-  };
-}
-
-/** Synthetic curve shapes over training progress p in (0, 1], with n = noise in [-1, 1). */
-const SHAPES: Record<string, (p: number, n: number) => number> = {
-  "rollout/ep_rew_mean": (p, n) => -40 + 130 * (1 - Math.exp(-4 * p)) + 8 * n,
-  "rollout/success_rate": (p, n) => Math.min(1, Math.max(0, 0.94 / (1 + Math.exp(-11 * (p - 0.35))) + 0.04 * n)),
-  "rollout/ep_len_mean": (p, n) => 200 - 110 * (1 - Math.exp(-3.5 * p)) + 6 * n,
-  "eval/mean_reward": (p, n) => -32 + 128 * (1 - Math.exp(-4 * p)) + 4 * n,
-  "train/value_loss": (p, n) => Math.abs(0.04 + 0.9 * Math.exp(-5 * p) + 0.03 * n),
-  "train/approx_kl": (p, n) => Math.abs(0.004 + 0.012 * Math.exp(-3 * p) + 0.002 * n),
-};
+const POLL_MS = 5000;
+const ACTIVE = new Set(["starting", "queued", "running"]);
 
 /**
- * Starts training for a scene and reports progress. Returns a function that stops the updates.
- *
- * PLACEHOLDER: no training runs. This replays synthetic curves (seeded from `sceneId`, so reloads look
- * the same) over about 25 seconds and marks them `placeholder: true`.
- *
- * To integrate real training, replace the body: ask the backend to start a run for `sceneId`, then on
- * an interval fetch, for each tag in TAGS, the TensorBoard scalars endpoint (or the backend's proxy of
- * it) `/data/plugin/scalars/scalars?run=<run>&tag=<tag>`, which already returns `ScalarPoint[]`, and
- * call `onUpdate` with the same shape and `placeholder: false`. `step` is the last step of
- * `rollout/ep_rew_mean`, `total_steps` is the config's `total_timesteps`; set `status: "done"` and
- * clear the interval when the run ends. Nothing else in the UI needs to change.
+ * Starts a practice run for a scene on the GPU worker (or follows the one already running for it) and reports
+ * progress every 5 s from the backend: run status (`/api/training/<run>`) and the curves the trainer logged
+ * (`/api/training/<run>/scalars`). Returns a function that stops the updates; with `true` it also stops the run on
+ * the worker (it keeps what it learned). Leaving the page only stops the updates: the run goes on.
  */
-export function startTraining(sceneId: string, onUpdate: (run: TrainingRun) => void): () => void {
-  const rand = noise(sceneId);
-  const t0 = Date.now() / 1000;
-  const series = TAGS.map(({ tag }) =>
-    Array.from({ length: UPDATES }, (_, i): ScalarPoint => {
-      const p = (i + 1) / UPDATES;
-      return [t0 + (i * INTERVAL_MS) / 1000, Math.round(p * TOTAL_STEPS), SHAPES[tag](p, rand())];
-    }),
-  );
-  let i = 0;
-  const emit = () => {
-    const done = i >= UPDATES;
+export function startTraining(sceneId: string, onUpdate: (run: TrainingRun) => void): (stopRun?: boolean) => void {
+  let stopped = false;
+  let runId: string | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const scalars: Scalars = {};
+  let lastStep = -1;
+
+  const report = (rec: BackendRun) => {
+    const p = rec.progress;
+    const total = p?.total_timesteps ?? rec.total_timesteps ?? 0;
+    const step = p?.timesteps ?? 0;
     onUpdate({
-      run: `PPO_${sceneId}`,
-      status: done ? "done" : "running",
-      step: Math.round((i / UPDATES) * TOTAL_STEPS),
-      total_steps: TOTAL_STEPS,
-      scalars: Object.fromEntries(TAGS.map(({ tag }, k) => [tag, series[k].slice(0, i)])),
-      placeholder: true,
+      run: rec.run_id,
+      status: ACTIVE.has(rec.status) ? "running" : "done",
+      step,
+      total_steps: Math.max(total, step, 1),
+      scalars: { ...scalars },
+      placeholder: false,
+      phase: rec.status,
+      error: rec.error ?? null,
+      tensorboard_url: trainingUrls(rec.run_id).tensorboard,
     });
-    if (done) clearInterval(timer);
-    i++;
   };
-  const timer = setInterval(emit, INTERVAL_MS);
-  emit();
-  return () => clearInterval(timer);
+
+  const poll = async () => {
+    if (stopped || !runId) return;
+    try {
+      const rec = await api.training(runId);
+      const fresh = rec.status === "starting" ? { series: {} } : await api.trainingScalars(runId, lastStep >= 0 ? lastStep : undefined);
+      const now = Date.now() / 1000;
+      for (const [tag, points] of Object.entries(fresh.series)) {
+        const list = (scalars[tag] ??= []);
+        for (const [step, value] of points) list.push([now, step, value]);
+        if (list.length > 500) list.splice(0, list.length - 500);
+        lastStep = Math.max(lastStep, ...points.map(([step]) => step));
+      }
+      if (stopped) return;
+      report(rec);
+      // keep polling while active, and until the results are copied home (the last curve points land then)
+      if (ACTIVE.has(rec.status) || !rec.local_dir) timer = setTimeout(poll, POLL_MS);
+    } catch {
+      if (!stopped) timer = setTimeout(poll, POLL_MS); // backend or GPU machine busy: try again
+    }
+  };
+
+  (async () => {
+    try {
+      const runs = await api.trainings(sceneId);
+      const active = runs.find((r) => ACTIVE.has(r.status));
+      const rec = active ?? (await api.startTraining(sceneId, "arm"));
+      if (stopped) {
+        if (!active) await api.stopTraining(rec.run_id).catch(() => undefined);
+        return;
+      }
+      runId = rec.run_id;
+      report(rec);
+      timer = setTimeout(poll, 1000);
+    } catch (e) {
+      if (!stopped)
+        onUpdate({ run: "", status: "idle", step: 0, total_steps: 1, scalars: {}, placeholder: false, phase: "failed", error: e instanceof Error ? e.message : String(e), tensorboard_url: null });
+    }
+  })();
+
+  return (stopRun = false) => {
+    stopped = true;
+    clearTimeout(timer);
+    if (stopRun && runId) void api.stopTraining(runId).catch(() => undefined); // SIGINT: the worker saves what it learned
+  };
 }
 
 /** TensorBoard-style smoothing: exponential moving average with debiasing of the zero start. */

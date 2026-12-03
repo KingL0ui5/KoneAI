@@ -19,6 +19,9 @@
 | Opentrons labware definitions | https://github.com/Opentrons/opentrons/tree/edge/shared-data/labware/definitions | Apache-2.0 | Well, tube and tip sizes behind the miss tolerances in `sim/kone_sim/pipette_cell.py` (numbers only, no files copied) |
 | PDF.js (pdfjs-dist 4.10.38, loaded from jsDelivr at run time) | https://github.com/mozilla/pdf.js | Apache-2.0 | Reads the text of a dropped paper in the browser (`apps/web/src/lib/paper.ts`) |
 | Creem API | https://docs.creem.io | service | Checkout and payment webhook, for the Robot Pack, credits and the Protocol Pack |
+| Verda Cloud API | https://docs.verda.com | service | GPU instances for practice runs (`integrations/verda.py`, endpoints as in the Apache-2.0 `verda` Python SDK) |
+| TensorBoard | https://github.com/tensorflow/tensorboard | Apache-2.0 | Training curves shown in the Practice stage |
+| Pillow | https://python-pillow.org | MIT-CMU | JPEG encoding of the policy playback stream |
 
 ## Robot models and images
 

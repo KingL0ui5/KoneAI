@@ -20,6 +20,10 @@ type BodyView = { group: THREE.Group; pos: THREE.Vector3 | null; quat: THREE.Qua
  * Draws the lab room scenery and the station streamed from the sim server, and sends drags back.
  * Everything under `root` is in MuJoCo coordinates (z up); `root` is the only place that converts to three's y-up.
  */
+/** Robot meshes already received, by "<robot>/<mesh>", and the robots they belong to. */
+const MESH_CACHE = new Map<string, THREE.BufferGeometry>();
+const MESHES_HELD = new Set<string>();
+
 const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ session, scenery, onStatus, onManifest, onDisconnect, onDrag }, ref) {
   const mount = useRef<HTMLDivElement>(null);
   const world = useRef<{
@@ -162,9 +166,11 @@ const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ s
   }, []);
 
   // Lab room scenery: drawn only, never simulated. Then fly from the open side of the room into the station.
+  // The room is the same for every scene, so it is built (and the camera flown in) once: rebuilding the scene,
+  // for example to swap the robot, leaves the view where the user put it.
   useEffect(() => {
     const w = world.current;
-    if (!w || !scenery) return;
+    if (!w || !scenery || w.scenery.children.length) return;
     w.scenery.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       o.geometry.dispose();
@@ -316,7 +322,7 @@ const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ s
   // Live session: geometry once (sim_manifest/v1), then poses (sim_state/v1).
   useEffect(() => {
     if (!session) return;
-    const ws = new WebSocket(`${session.wss_url}?token=${encodeURIComponent(session.token)}`);
+    const ws = new WebSocket(`${session.wss_url}?token=${encodeURIComponent(session.token)}&have=${[...MESHES_HELD].join(",")}`);
     socket.current = ws;
     sessionId.current = session.session_id;
     ws.onmessage = (ev) => {
@@ -324,22 +330,53 @@ const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ s
       const msg = JSON.parse(ev.data) as SimManifest | SimState;
       if (!w) return;
       if (msg.schema === "sim_manifest/v1") {
+        w.station.traverse((o) => {
+          if (!(o instanceof THREE.Mesh)) return;
+          if (!o.geometry.userData.cached) o.geometry.dispose();
+          (o.material as THREE.Material).dispose();
+        });
         w.station.clear();
         w.bodies.clear();
         w.draggable = new Set(msg.draggable);
+        // One geometry per mesh, kept for the life of the page: geoms that share a mesh share it, and going back
+        // to a robot that was shown before needs no mesh data from the sim (see `have` in the socket URL).
+        const robot = msg.robot ?? "";
+        const meshGeometry = (name: string | undefined) => {
+          if (!name) return null;
+          const key = `${robot}/${name}`;
+          let made = MESH_CACHE.get(key) ?? null;
+          const data = msg.meshes?.[name];
+          if (!made && data?.vertices?.length && data.faces?.length) {
+            made = new THREE.BufferGeometry();
+            made.setAttribute("position", new THREE.BufferAttribute(new Float32Array(data.vertices), 3));
+            made.setIndex(new THREE.BufferAttribute(data.vertices.length / 3 > 65535 ? new Uint32Array(data.faces) : new Uint16Array(data.faces), 1));
+            made.computeVertexNormals();
+            made.userData.cached = true;
+            MESH_CACHE.set(key, made);
+          }
+          return made;
+        };
+        if (robot && msg.meshes && Object.keys(msg.meshes).length) MESHES_HELD.add(robot);
         for (const [name, geoms] of Object.entries(msg.bodies)) {
           const group = new THREE.Group();
           group.visible = name === "world";
           for (const g of geoms) {
             const [a, b, c] = g.size;
-            let geometry: THREE.BufferGeometry;
+            let geometry: THREE.BufferGeometry | null;
             if (g.type === "box") geometry = new THREE.BoxGeometry(2 * a, 2 * b, 2 * c);
             else if (g.type === "sphere") geometry = new THREE.SphereGeometry(a, 24, 16);
-            else {
+            else if (g.type === "mesh") geometry = meshGeometry(g.mesh);
+            else if (g.type === "cylinder" || g.type === "capsule") {
               geometry = g.type === "cylinder" ? new THREE.CylinderGeometry(a, a, 2 * b, 32) : new THREE.CapsuleGeometry(a, 2 * b, 8, 16);
               geometry.rotateX(Math.PI / 2); // three's cylinders run along y, MuJoCo's along z
+            } else geometry = null;
+            if (!geometry) continue; // a geom type this viewport does not know, or a mesh the manifest did not send
+            const material = new THREE.MeshStandardMaterial({ color: new THREE.Color(g.rgba[0], g.rgba[1], g.rgba[2]), roughness: 0.6 });
+            if (g.type === "mesh" && g.rgba[3] < 1) {
+              material.transparent = true;
+              material.opacity = g.rgba[3];
             }
-            const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: new THREE.Color(g.rgba[0], g.rgba[1], g.rgba[2]), roughness: 0.6 }));
+            const mesh = new THREE.Mesh(geometry, material);
             mesh.position.set(...g.pos);
             mesh.quaternion.set(g.quat[1], g.quat[2], g.quat[3], g.quat[0]);
             mesh.castShadow = mesh.receiveShadow = true;
