@@ -173,12 +173,12 @@ const Token = ({ token, onDown, onRemove }: { token: Placed; onDown: Down; onRem
   </div>
 );
 
-const Section = ({ title, aside, assets, firstTag, onDown, onAdd, busyId }: { title: string; aside?: string; assets: Asset[]; firstTag?: string; onDown: Down; onAdd?: (asset: Asset) => void; busyId?: string | null }) => (
+const Section = ({ title, aside, assets, firstTag, onDown, onAdd, busyId }: { title?: string; aside?: string; assets: Asset[]; firstTag?: string; onDown: Down; onAdd?: (asset: Asset) => void; busyId?: string | null }) => (
   <section className="mt-4">
-    <div className="flex items-baseline justify-between">
+    {(title || aside) && <div className="flex items-baseline justify-between">
       <h3 className="label text-[10px] text-ink/70">{title}</h3>
       {aside && <span className="label text-[9px] text-accent">{aside}</span>}
-    </div>
+    </div>}
     <div className="mt-1.5 grid grid-cols-2 gap-1.5">
       {assets.map((a, i) => <Tile key={a.id} asset={a} tag={i === 0 ? firstTag : undefined} onDown={onDown} onAdd={onAdd} busy={!!a.spec && a.id === busyId} />)}
     </div>
@@ -378,7 +378,7 @@ export default function AssetMenu({ suggestFor, prompt = "", onImport, imported 
               />
             </form>
             <p aria-live="polite" className="label mt-1.5 h-3 text-[9px] text-accent">{searching ? "searching…" : "Search powered by Keenable"}</p>
-            {results && (results.length ? <Section title="Search results" aside={results.every((a) => a.spec?.confidence === "default") ? "standard size" : "read by Keenable"} assets={results} onDown={onDown} onAdd={onImport && ((a) => void add(a, null))} busyId={busyId} /> : <p className="mt-3 text-[12px] text-ink/50">{searchFailed ? "Search is unavailable right now." : "No results."}</p>)}
+            {results && (results.length ? <Section assets={results} onDown={onDown} onAdd={onImport && ((a) => void add(a, null))} busyId={busyId} /> : <p className="mt-3 text-[12px] text-ink/50">{searchFailed ? "Search is unavailable right now." : "No results."}</p>)}
             <Section title="Labware" assets={labware} onDown={onDown} onAdd={onImport && ((a) => void add(a, null))} busyId={busyId} />
           </div>
         </aside>
