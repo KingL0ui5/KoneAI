@@ -5,22 +5,23 @@ const menus = [
   {
     label: "Platform",
     items: [
-      { tag: "Studio", title: "Prompt to simulation", body: "Describe a robot, get a MuJoCo scene", href: "#how" },
-      { tag: "Compute", title: "GPU training", body: "One-click reinforcement learning", href: "#platform" },
-      { tag: "Deploy", title: "Sim-to-real", body: "Ship trained policies to hardware", href: "#demo" },
+      { tag: "Bench", title: "Describe your bench", body: "List the labware and arrange it in 3D", href: "#how" },
+      { tag: "Practice", title: "Practice in simulation", body: "The robot learns the task by trial and error", href: "#platform" },
+      { tag: "Live", title: "Watch and disturb", body: "Move a rack or plate and see it adapt", href: "#demo" },
+      { tag: "Robot Pack", title: "Test report and parts list", body: "Simulation results, suppliers, build steps", href: "#platform" },
     ],
   },
   {
     label: "Resources",
     items: [
-      { tag: "Docs", title: "Documentation", body: "Prompts, assets, training and export", href: "#" },
-      { tag: "Library", title: "Robot templates", body: "Quadrupeds, arms, humanoids, hoppers", href: "#how" },
-      { tag: "Notes", title: "Research blog", body: "What we learn training robots", href: "#" },
+      { tag: "Docs", title: "Documentation", body: "Bench setup, labware, practice and export", href: "#" },
+      { tag: "Library", title: "Labware library", body: "Tubes, plates, dishes and racks", href: "#how" },
+      { tag: "Notes", title: "Engineering notes", body: "What we learn teaching robots bench work", href: "#" },
     ],
   },
 ];
 const links = [
-  { label: "Deployments", href: "#demo" },
+  { label: "Preview", href: "#demo" },
   { label: "Company", href: "#company" },
   { label: "Pricing", href: "#pricing" },
   { label: "Security", href: "#security" },
@@ -42,7 +43,7 @@ const links = [
               </svg>
             </button>
             <div class="invisible absolute left-0 top-full pt-2 opacity-0 transition-all duration-150 group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100">
-              <div class="w-[340px] rounded-[4px] border border-line bg-white p-1.5 normal-case tracking-normal shadow-[0_18px_40px_-18px_rgb(7_9_16/0.3)]">
+              <div class="w-[340px] rounded-[4px] border border-line bg-white p-1.5 normal-case tracking-normal shadow-[0_18px_40px_-18px_rgb(12_33_38/0.3)]">
                 {m.items.map((i) => (
                   <a href={i.href} class="group/item flex items-center justify-between rounded-[3px] px-3 py-2.5 hover:bg-paper">
                     <span>

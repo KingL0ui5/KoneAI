@@ -1,28 +1,27 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { accountId, api, API_URL, words, type Bom, type Brief, type ChatMessage, type Config, type Credits, type Job, type Quote, type Report, type RobotCard, type Scene, type SceneBundle, type ServoSpec, type Session } from "@/lib/api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { accountId, api, words, type Bom, type Brief, type ChatMessage, type Config, type Credits, type Job, type Quote, type Report, type Scene, type SceneBundle, type ServoSpec, type Session } from "@/lib/api";
 import type { SimManifest, SimStatus } from "@/lib/sim";
 import { STAGES, type Stage } from "@/lib/stages";
+import AssetMenu from "./AssetMenu";
 import ChatPanel from "./ChatPanel";
 import LiveViewport, { type ViewportHandle } from "./LiveViewport";
-import { BomCard, BriefCard, Button, Card, CheckoutCard, JobCard, ReportCard, RobotCardView, SpecCard } from "./Panels";
-
-const DEMO_PROMPT = "I run a 2,000 m² warehouse. We pack phone cases (15×8×2 cm), cable reels (10 cm across) and small boxes (12×10×6 cm) into shipping cartons. Sometimes also large boxes (40×30×30 cm).";
+import { Button } from "./Panels";
+import PracticeStage from "./PracticeStage";
+import SummaryStage from "./SummaryStage";
+import TestPanel from "./TestPanel";
 
 type Live = SimStatus & { t: number };
-const Note = ({ children }: { children: ReactNode }) => <p className="mt-2 text-[12px] leading-relaxed text-neutral-500">{children}</p>;
 
 /**
- * The customer flow in four stages. Environment: describe the job and arrange the packing station while the robot
- * is parked. Practice: placeholder, training is not built. Live: watch the robot work on that layout, give feedback.
- * Robot Pack: parts, test report and checkout.
+ * The customer flow in four stages. Environment: the environment is built from the prompt and arranged while the
+ * robot is parked. Training: placeholder metrics, training is not built. Test: watch the robot work on that layout,
+ * add test cases and feedback. Summary: test report, Robot Pack and pricing.
  */
 export default function Studio({ simId, initialStage = "environment", initialPrompt }: { simId: string; initialStage?: Stage; initialPrompt?: string }) {
   const [stage, setStage] = useState<Stage>(initialStage);
-  const [prompt, setPrompt] = useState(initialPrompt ?? DEMO_PROMPT);
   const [config, setConfig] = useState<Config | null>(null);
   const [brief, setBrief] = useState<Brief | null>(null);
   const [scene, setScene] = useState<Scene | null>(null);
-  const [robot, setRobot] = useState<RobotCard | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [live, setLive] = useState<Live | null>(null);
   const [connected, setConnected] = useState(false);
@@ -35,7 +34,6 @@ export default function Studio({ simId, initialStage = "environment", initialPro
   const [credits, setCredits] = useState<Credits | null>(null);
   const [job, setJob] = useState<Job | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [feedback, setFeedback] = useState("");
   const [busy, setBusy] = useState(false);
   const [chatBusy, setChatBusy] = useState(false);
   const [error, setError] = useState("");
@@ -57,7 +55,6 @@ export default function Studio({ simId, initialStage = "environment", initialPro
   const open = useCallback((made: SceneBundle) => {
     moved.current = false;
     setScene(made.scene);
-    setRobot(made.robot_card);
     if (made.brief) setBrief(made.brief);
     setReport(null);
     setBom(null);
@@ -69,12 +66,15 @@ export default function Studio({ simId, initialStage = "environment", initialPro
       guard(async () => {
         setBusy(true);
         try {
-          setBrief(await api.brief(text));
+          const read = await api.brief(text);
+          setBrief(read);
+          // Straight to the environment: no separate page to read and confirm first.
+          if (read.items.some((i) => i.accepted)) open(await api.buildScene(read, simId));
         } finally {
           setBusy(false);
         }
       }),
-    [guard],
+    [guard, open, simId],
   );
 
   const build = useCallback(
@@ -219,13 +219,6 @@ export default function Studio({ simId, initialStage = "environment", initialPro
       const r = await api.retrain(accountId(), simId);
       pollJob(r.job_id);
     });
-  const sendFeedback = () =>
-    guard(async () => {
-      await api.feedback(simId, feedback);
-      setFeedback("");
-      setNotice("Feedback saved with this layout.");
-    });
-
   const onManifest = useCallback((m: SimManifest) => {
     setSpawnable(m.spawnable);
     setCarton(m.draggable.find((b) => b.startsWith("carton")) ?? null);
@@ -237,6 +230,7 @@ export default function Studio({ simId, initialStage = "environment", initialPro
     moved.current = false;
   };
 
+  const itemNames = brief?.items.filter((i) => i.accepted).map((i) => words(i.item_id)) ?? [];
   const alerts = (
     <>
       {error && <p className="rounded-[4px] bg-accent/10 px-3 py-2 text-[13px] text-accent">{error}</p>}
@@ -248,7 +242,7 @@ export default function Studio({ simId, initialStage = "environment", initialPro
       <LiveViewport ref={viewport} session={session} scenery={scene?.scenery ?? null} onStatus={setLive} onManifest={onManifest} onDisconnect={onDisconnect} onDrag={onDrag} />
       {!scene && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="rounded-xl border border-dashed border-black/15 px-6 py-4 text-center text-sm text-neutral-500">Your warehouse appears here once we have read your description</div>
+          <div className="rounded-[6px] border border-dashed border-ink/15 px-6 py-4 text-center text-sm text-neutral-500">{busy ? "Building your environment…" : "Describe the job below and your environment is built here"}</div>
         </div>
       )}
       {live && (
@@ -256,7 +250,7 @@ export default function Studio({ simId, initialStage = "environment", initialPro
           {mode === "edit" ? (
             <>
               <div className="text-[19px] tracking-tight">Arrange your station</div>
-              <div className="label mt-0.5 text-[10px] text-neutral-500">robot: parked and switched off</div>
+              <div className="label mt-0.5 text-[10px] text-neutral-500">robot: parked · drag items to arrange · drag empty space to orbit</div>
             </>
           ) : (
             <>
@@ -271,8 +265,8 @@ export default function Studio({ simId, initialStage = "environment", initialPro
           )}
         </div>
       )}
-      {live && (
-        <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center gap-1.5">
+      {live && mode === "live" && (
+        <div className="absolute bottom-3 left-3 right-[364px] flex flex-wrap items-center gap-1.5">
           {mode === "live" &&
             spawnable.map((id) => (
               <Button key={id} quiet onClick={() => viewport.current?.send([{ type: "spawn", item_id: id }])}>
@@ -285,7 +279,7 @@ export default function Studio({ simId, initialStage = "environment", initialPro
             </Button>
           )}
           <Button quiet onClick={reset}>
-            {mode === "edit" ? "Put everything back" : "Start again"}
+            Start again
           </Button>
           <span className="ml-auto text-[11px] text-neutral-500">drag an item or the carton · drag empty space to orbit · scroll to zoom</span>
         </div>
@@ -302,19 +296,8 @@ export default function Studio({ simId, initialStage = "environment", initialPro
           </a>
           <span className="text-neutral-300">/</span>
           <span className="font-mono text-xs text-neutral-500">{simId}</span>
+          <span className="label text-[10px] text-ink/45">{STAGES.find((x) => x.id === stage)!.label}</span>
         </div>
-        <nav className="label flex items-center gap-1 text-[10px]">
-          {STAGES.map((s, i) => (
-            <button
-              key={s.id}
-              onClick={() => go(s.id)}
-              disabled={!scene && s.id !== "environment"}
-              className={`flex items-center gap-2 rounded-[3px] px-3 py-1.5 disabled:opacity-40 ${s.id === stage ? "bg-ink text-white" : "text-ink/55 enabled:hover:bg-ink/[0.06]"}`}
-            >
-              <span className="opacity-60">0{i + 1}</span> {s.label}
-            </button>
-          ))}
-        </nav>
         <div className="label flex items-center gap-4 text-[10px] text-neutral-500">
           {live && mode && (
             <span>
@@ -327,114 +310,51 @@ export default function Studio({ simId, initialStage = "environment", initialPro
       </header>
 
       {stage === "environment" && (
-        <div className="grid min-h-0 flex-1 grid-cols-[400px_1fr_340px] grid-rows-[minmax(0,1fr)]">
-          <aside className="space-y-3 overflow-y-auto border-r border-black/10 p-3">
-            {!brief && (
-              <Card tag="Your job" title="Show us the job">
-                <textarea
-                  value={prompt}
-                  onChange={(e) => setPrompt(e.target.value)}
-                  rows={5}
-                  className="mt-2 block w-full resize-none rounded-[4px] border border-line bg-paper p-2.5 text-sm outline-none focus:border-ink/40"
-                  placeholder="Describe your warehouse and what you pack, with sizes."
-                />
-                <div className="mt-3">
-                  <Button onClick={() => readPrompt(prompt)} disabled={busy || !prompt.trim()}>
-                    {busy ? "Reading…" : "Read my description"}
-                  </Button>
-                </div>
-              </Card>
-            )}
-            {alerts}
-            {brief && <BriefCard brief={brief} built={!!scene} busy={busy} onBuild={() => build(brief)} />}
-            {robot && <RobotCardView card={robot} />}
-            {scene && (
-              <Card tag="Layout" title="Put things where they are in your station">
-                <Note>The robot is parked and switched off on this page. Drag the items and the shipping carton to where they sit on your packing table. The tote and the robot's base stay where they are for now.</Note>
-                <Note>Rebuilding the warehouse from the description or the copilot puts everything back in its starting place.</Note>
-                <div className="mt-3">
-                  <Button onClick={() => go("practice")}>Continue to practice</Button>
-                </div>
-              </Card>
-            )}
-          </aside>
+        <div className="relative grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]">
           {window3d}
-          <ChatPanel messages={messages} busy={chatBusy} enabled={!!brief} model={config?.llm ?? null} onSend={chat} />
-        </div>
-      )}
-
-      {stage === "practice" && (
-        <div className="flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-[640px] space-y-3 p-6">
-            {alerts}
-            <Card tag="Practice" title="Practice runs are not built yet" aside="placeholder">
-              <Note>
-                This is where your robot's brain will practise on the layout you just arranged{scene ? ` (layout version ${scene.revision}, ${brief?.items.filter((i) => i.accepted).length ?? 0} item types)` : ""}. That step does not exist yet, so nothing is trained here.
-              </Note>
-              <Note>On the next page the robot is driven by our scripted motion planner instead. We are already running the test suite on your layout; the test report is shown there.</Note>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Button quiet onClick={() => go("environment")}>
-                  Change the layout
+          {scene && <AssetMenu suggestFor={itemNames} />}
+          {brief && (
+            <div className="absolute right-3 top-3 flex max-w-[45%] flex-wrap justify-end gap-1.5">
+              {brief.items.map((i) => (
+                <span
+                  key={i.item_id}
+                  title={i.accepted ? `${Math.round(i.mass_kg * 1000)} g${i.mass_estimated ? " (estimated)" : ""}` : `Left out: ${i.reject_reason}`}
+                  className={`label rounded-[3px] bg-white/90 px-2 py-1 text-[9px] backdrop-blur ${i.accepted ? "text-ink/70" : "text-accent line-through"}`}
+                >
+                  {words(i.item_id)} · {i.size_m.map((x) => +(x * 100).toFixed(1)).join("×")} cm
+                </span>
+              ))}
+            </div>
+          )}
+          <div className="pointer-events-none absolute inset-x-0 top-3 mx-auto w-full max-w-[520px] space-y-1.5 px-3">{alerts}</div>
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-40 flex items-end justify-center gap-2 p-4">
+            <div className="pointer-events-auto flex w-[150px] justify-end">
+              {scene && (
+                <Button quiet onClick={reset}>
+                  Put back
                 </Button>
-                <Button onClick={() => go("live")}>Watch it work, live</Button>
-              </div>
-            </Card>
+              )}
+            </div>
+            <div className="pointer-events-auto flex min-w-0 flex-1 justify-center">
+              <ChatPanel messages={messages} busy={chatBusy || busy} ready={!!brief} model={config?.llm ?? null} onSend={brief ? chat : readPrompt} />
+            </div>
+            <div className="pointer-events-auto flex w-[150px]">{scene && <Button onClick={() => go("practice")}>Train</Button>}</div>
           </div>
         </div>
       )}
 
+      {stage === "practice" && <PracticeStage sceneId={simId} revision={scene?.revision ?? 0} itemNames={itemNames} onBack={() => go("environment")} onNext={() => go("live")} />}
+
       {stage === "live" && (
-        <div className="grid min-h-0 flex-1 grid-cols-[400px_1fr] grid-rows-[minmax(0,1fr)]">
-          <aside className="space-y-3 overflow-y-auto border-r border-black/10 p-3">
-            {alerts}
-            <Card tag="Live" title="Watch your robot work">
-              <Note>The robot packs your items on the layout you arranged. Drag an item away, drop in new ones or push the carton and it goes after them. It is driven by the scripted motion planner, with assisted grasping, not by a trained brain yet.</Note>
-            </Card>
-            <ReportCard report={report} />
-            <Card tag="Feedback" title="Tell us what should be better">
-              <textarea
-                value={feedback}
-                onChange={(e) => setFeedback(e.target.value)}
-                rows={3}
-                className="mt-2 block w-full resize-none rounded-[4px] border border-line bg-paper p-2.5 text-sm outline-none focus:border-ink/40"
-                placeholder="For example: it drops the cable reels too close to the edge of the carton."
-              />
-              <Note>Saved with this layout. Nothing acts on it yet: practice runs will read it once they exist.</Note>
-              <div className="mt-3">
-                <Button quiet onClick={sendFeedback} disabled={!feedback.trim()}>
-                  Send feedback
-                </Button>
-              </div>
-            </Card>
-            <Card tag="Next" title="Happy with it?">
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Button quiet onClick={() => go("environment")}>
-                  Change the layout
-                </Button>
-                <Button onClick={() => go("pack")}>Get the Robot Pack</Button>
-              </div>
-            </Card>
-          </aside>
+        <div className="relative grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]">
           {window3d}
+          <div className="pointer-events-none absolute left-1/2 top-3 w-full max-w-[420px] -translate-x-1/2 space-y-1.5 px-3">{alerts}</div>
+          <TestPanel sceneId={simId} brief={brief} report={report} live={live} llm={config?.llm ?? null} onRetrain={() => go("practice")} onNext={() => go("pack")} />
         </div>
       )}
 
       {stage === "pack" && (
-        <div className="flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-[640px] space-y-3 p-6">
-            {alerts}
-            {job && <JobCard job={job} downloadBase={API_URL} />}
-            <ReportCard report={report} />
-            {quote && credits && config && <CheckoutCard quote={quote} credits={credits} config={config} bom={bom} busy={busy} onBuy={buy} onBuyCredits={buyCredits} onUseCredit={useCredit} />}
-            {spec && <SpecCard spec={spec} />}
-            <BomCard bom={bom} />
-            <div>
-              <Button quiet onClick={() => go("live")}>
-                Back to the live robot
-              </Button>
-            </div>
-          </div>
-        </div>
+        <SummaryStage report={report} quote={quote} credits={credits} config={config} bom={bom} spec={spec} job={job} busy={busy} onBuy={buy} onBuyCredits={buyCredits} onUseCredit={useCredit} onBack={() => go("live")} alerts={alerts} />
       )}
     </div>
   );
