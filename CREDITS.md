@@ -13,5 +13,6 @@
 | ECB euro reference rates | https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml | public data | Currency conversion for the parts list |
 | FastAPI, Uvicorn, httpx | https://fastapi.tiangolo.com | MIT / BSD-3 | Backend and sim server |
 | Gymnasium, Stable-Baselines3, PyTorch | https://github.com/DLR-RM/stable-baselines3 | MIT / BSD | RL training template in `sim/` |
-| Keenable API | https://docs.keenable.ai | service | Supplier search, price and datasheet extraction for the BOM and motor check |
+| Keenable API | https://docs.keenable.ai | service | Supplier search, price and datasheet extraction for the BOM and motor check; labware search (web search and page reads for published dimensions) |
+| Labware dimension sources: en.wikipedia.org (Microplate), ariumlab.com, sibata.co.jp, harfington.com, haeberle-lab.de, scientificlabs.com, ecatalog.corning.com | page URLs in `services/api/kone_api/labware_defaults.py` | published product data | Standard labware sizes for the asset menu. Only published dimensions are used, each with its page URL; no files (CAD, meshes, images) are copied |
 | Creem API | https://docs.creem.io | service | Checkout and payment webhook |

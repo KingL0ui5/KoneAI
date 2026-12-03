@@ -44,6 +44,27 @@ export type Config = { llm: string | null; creem_mode: "off" | "test" | "live"; 
 export type Job = { job_id: string; status: string; error?: string; scene_id: string; payment: { status: string; method?: string }; download_url: string | null; validation_report: Report | null };
 export type Checkout = { job_id?: string; mode: string; checkout_url: string; note?: string };
 export type ChatMessage = { role: "user" | "assistant"; content: string; changed?: boolean };
+export type LabwareSpec = {
+  schema: string;
+  id: string;
+  name: string;
+  kind: "well_plate" | "tube_rack" | "tube" | "tip_box" | "dish" | "beaker" | "bottle" | "box";
+  size_m: [number, number, number];
+  grid: { rows: number; cols: number; pitch_m: number; hole_diameter_m: number | null; depth_m: number | null } | null;
+  source: { url: string | null; title: string | null; retrieved_at: string | null; method: "structured" | "text" | "default" };
+  confidence: "read" | "partial" | "default";
+};
+export type LabwareAsset = {
+  id: string;
+  kind: "labware";
+  name: string;
+  note: string;
+  glyph: "arm" | "arm_long" | "gantry" | "mobile" | "plate" | "rack" | "dish" | "tips" | "beaker" | "bottle" | "box";
+  placeholder: true;
+  source_url: string | null;
+  spec: LabwareSpec;
+};
+export type LabwareSearch = { query: string; assets: LabwareAsset[]; search_provider: string; searched: string[]; error?: string };
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
   const res = await fetch(API_URL + path, body === undefined ? undefined : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -72,6 +93,8 @@ export const api = {
   creditsCheckout: (account: string, scene_id: string) => call<Checkout>("/api/credits/checkout", { account, scene_id }),
   retrain: (account: string, scene_id: string) => call<{ job_id: string; credits: number }>("/api/retrain", { account, scene_id }),
   job: (job_id: string) => call<Job>(`/api/jobs/${job_id}`),
+  labwareSearch: (q: string) => call<LabwareSearch>(`/api/labware/search?q=${encodeURIComponent(q)}`),
+  labwareCatalog: () => call<{ assets: LabwareAsset[] }>("/api/labware/catalog"),
 };
 
 /** Anonymous account id kept in this browser; credits are attached to it. */

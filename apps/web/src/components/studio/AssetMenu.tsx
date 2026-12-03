@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { LABWARE, ROBOTS, searchAssets, suggestAssets, type Asset } from "@/lib/assets";
+import { LABWARE, ROBOTS, catalogAssets, dims, searchAssets, suggestAssets, type Asset } from "@/lib/assets";
 
 type Placed = { key: number; asset: Asset; x: number; y: number };
 /** Active drag: a new tile (no key) or an existing token (key), with the grab offset from its centre. */
@@ -98,8 +98,11 @@ const Tile = ({ asset, tag, onDown }: { asset: Asset; tag?: string; onDown?: Dow
     <Glyph glyph={asset.glyph} />
     {tag && <span className="label absolute left-2 top-2 rounded-[2px] bg-accent px-1 text-[8px] text-white">{tag}</span>}
     <p className="mt-1 truncate px-0.5 text-[12px] leading-tight">{asset.name}</p>
+    {asset.spec && <p className="label truncate px-0.5 text-[8px] normal-case text-ink/50">{dims(asset)}</p>}
   </div>
 );
+
+const SIZE_TAG = { read: "size from web", partial: "size from web", default: "standard size" } as const;
 
 const Token = ({ token, onDown, onRemove }: { token: Placed; onDown: Down; onRemove: () => void }) => (
   <div
@@ -110,7 +113,14 @@ const Token = ({ token, onDown, onRemove }: { token: Placed; onDown: Down; onRem
     <Glyph glyph={token.asset.glyph} className="h-11 w-[66px] shrink-0" />
     <div className="min-w-0">
       <p className="max-w-[120px] truncate text-[12px] leading-tight">{token.asset.name}</p>
-      <p className="label text-[8px] text-accent">placeholder</p>
+      {token.asset.spec && <p className="label text-[8px] normal-case text-ink/50">{dims(token.asset)}</p>}
+      <p className="label text-[8px] text-accent">
+        {token.asset.source_url ? (
+          <a href={token.asset.source_url} target="_blank" rel="noreferrer" onPointerDown={(e) => e.stopPropagation()} className="cursor-pointer underline underline-offset-2 hover:text-ink">
+            {token.asset.spec ? SIZE_TAG[token.asset.spec.confidence] : "placeholder"}
+          </a>
+        ) : token.asset.spec ? SIZE_TAG[token.asset.spec.confidence] : "placeholder"}
+      </p>
     </div>
     <button
       aria-label={`Remove ${token.asset.name}`}
@@ -145,6 +155,8 @@ export default function AssetMenu({ suggestFor }: { suggestFor: string[] }) {
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
   const [results, setResults] = useState<Asset[] | null>(null);
+  const [searchFailed, setSearchFailed] = useState(false);
+  const [labware, setLabware] = useState<Asset[]>(LABWARE);
   const [tokens, setTokens] = useState<Placed[]>([]);
   const [drag, setDrag] = useState<Drag | null>(null);
   const suggested = useMemo(() => suggestAssets(suggestFor), [suggestFor.join("|")]);
@@ -165,6 +177,14 @@ export default function AssetMenu({ suggestFor }: { suggestFor: string[] }) {
     const at = locate(e, { dx: 0, dy: 0 }, false);
     setDrag((live.current = { asset, key, dx: token ? at.x - token.x : 0, dy: token ? at.y - token.y : 0, x: at.x, y: at.y }));
   };
+
+  useEffect(() => {
+    let alive = true;
+    catalogAssets().then((assets) => alive && setLabware(assets));
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!dragging) return;
@@ -202,9 +222,10 @@ export default function AssetMenu({ suggestFor }: { suggestFor: string[] }) {
     if (!query.trim()) return;
     const run = ++searchRun.current;
     setSearching(true);
-    const found = await searchAssets(query).catch(() => []);
+    const found = await searchAssets(query).catch(() => null);
     if (run !== searchRun.current) return;
-    setResults(found);
+    setResults(found ?? []);
+    setSearchFailed(found === null);
     setSearching(false);
   };
 
@@ -242,10 +263,10 @@ export default function AssetMenu({ suggestFor }: { suggestFor: string[] }) {
               />
             </form>
             <p aria-live="polite" className="label mt-1 h-3 text-[9px] text-ink/50">{searching ? "searching…" : ""}</p>
-            {results && (results.length ? <Section title="Search results" aside="Placeholder" assets={results} onDown={onDown} /> : <p className="mt-3 text-[12px] text-ink/50">No results.</p>)}
+            {results && (results.length ? <Section title="Search results" aside={results.every((a) => a.spec?.confidence === "default") ? "standard size" : "read by Keenable"} assets={results} onDown={onDown} /> : <p className="mt-3 text-[12px] text-ink/50">{searchFailed ? "Search is unavailable right now." : "No results."}</p>)}
             <Section title="Suggested for your job" aside="AI-suggested" assets={suggested} onDown={onDown} />
             <Section title="Robots" assets={ROBOTS} firstTag="in scene" onDown={onDown} />
-            <Section title="Labware" assets={LABWARE} onDown={onDown} />
+            <Section title="Labware" assets={labware} onDown={onDown} />
           </div>
           <p className="label border-t border-line px-3 py-2 text-[9px] leading-relaxed text-ink/50">Placeholders. These are not in the simulation yet.</p>
         </aside>

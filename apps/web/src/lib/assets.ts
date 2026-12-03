@@ -1,3 +1,5 @@
+import { api, type LabwareSpec } from "@/lib/api";
+
 export type AssetKind = "robot" | "labware";
 export type Asset = {
   id: string;
@@ -6,7 +8,8 @@ export type Asset = {
   note: string;
   glyph: "arm" | "arm_long" | "gantry" | "mobile" | "plate" | "rack" | "dish" | "tips" | "beaker" | "bottle" | "box";
   placeholder: true;
-  source_url?: string;
+  source_url?: string | null;
+  spec?: LabwareSpec;
 };
 
 const asset = (kind: AssetKind, id: string, name: string, note: string, glyph: Asset["glyph"]): Asset => ({ id, kind, name, note, glyph, placeholder: true });
@@ -56,14 +59,32 @@ export function suggestAssets(itemNames: string[]): Asset[] {
 }
 
 /**
- * PLACEHOLDER for the Keenable-powered search. Replace the body with a call to
- * the backend's Keenable lookup; the returned shape stays the same. Until then
- * no source_url or dimensions are returned, because none are known.
+ * Labware search: the backend looks the query up on the web through Keenable
+ * and returns up to 4 assets with their dimensions and source page. Throws
+ * when the request fails, or when the lookup failed and nothing came back.
  */
 export async function searchAssets(query: string): Promise<Asset[]> {
   const q = query.trim();
   if (!q) return [];
-  await new Promise((resolve) => setTimeout(resolve, 600));
-  const slug = q.toLowerCase().replace(/[^a-z0-9]+/g, "_");
-  return [q, `${q} rack`, `${q} holder`].map((name, i) => asset("labware", `search_${slug}_${i}`, name, "Search placeholder", i === 1 ? "rack" : "box"));
+  const found = await api.labwareSearch(q);
+  if (found.error && !found.assets.length) throw new Error(found.error);
+  return found.assets;
+}
+
+/** The built-in labware with standard sizes from the backend's catalogue; the plain list when the backend is down. */
+export async function catalogAssets(): Promise<Asset[]> {
+  const catalog = await api.labwareCatalog().then((c) => c.assets).catch(() => []);
+  return LABWARE.map((a) => {
+    const hit = catalog.find((c) => c.id === a.id);
+    return hit ? { ...a, note: hit.note, spec: hit.spec, source_url: hit.source_url } : a;
+  });
+}
+
+const ROUND: LabwareSpec["kind"][] = ["tube", "dish", "beaker", "bottle"];
+
+/** Outer size in whole millimetres, "128 × 85 × 14 mm" or "Ø 90 × 15 mm" for round labware; null without a spec. */
+export function dims(asset: Asset): string | null {
+  if (!asset.spec) return null;
+  const [x, y, z] = asset.spec.size_m.map((m) => Math.round(m * 1000));
+  return ROUND.includes(asset.spec.kind) ? `Ø ${x} × ${z} mm` : `${x} × ${y} × ${z} mm`;
 }

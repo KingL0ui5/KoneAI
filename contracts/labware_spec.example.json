@@ -1,0 +1,25 @@
+{
+ "schema": "labware_spec/v1",
+ "id": "plate_96",
+ "name": "96-well plate",
+ "kind": "well_plate",
+ "size_m": [
+  0.12776,
+  0.08548,
+  0.01435
+ ],
+ "grid": {
+  "rows": 8,
+  "cols": 12,
+  "pitch_m": 0.009,
+  "hole_diameter_m": 0.00696,
+  "depth_m": null
+ },
+ "source": {
+  "url": "https://en.wikipedia.org/wiki/Microplate",
+  "title": "Microplate - Wikipedia (ANSI/SLAS footprint, height and well positions)",
+  "retrieved_at": null,
+  "method": "default"
+ },
+ "confidence": "default"
+}

@@ -15,10 +15,14 @@ services/api/kone_api/  FastAPI backend, the only holder of keys
   llm/                   prompts, prompt -> brief (Claude, rule parser fallback), chat edits to the brief
   integrations/          anthropic.py, keenable.py, creem.py (one module per outside service)
   bom.py sim_client.py   Keenable-sourced parts list + motor check; calls to the sim server
+  labware.py             labware search: Keenable pages -> labware_spec/v1 -> asset-menu tiles
+  labware_parse.py       regex reader of dimensions in page text
+  labware_defaults.py    standard sizes for nine labware items, each with its source page
   jobs/                  pricing.py (the only place prices are set), orders.py (payment -> job), pack.py (zip)
   routes/                brief, simulations, assets, billing, jobs
 sim/kone_sim/        scene.py (brief -> scene/v1 -> MJCF, the one scene compiler), station.py (live sim, scripted
                      controller, validation), server.py (WebSocket sim server), plus RL training templates
+  labware_gen.py       labware_spec/v1 -> MJCF from primitives only (not called by scene.py or server.py)
 contracts/           one example JSON per contract; scripts/make_contract_examples.py regenerates the offline ones
 ```
 
@@ -40,8 +44,10 @@ There are no stage tabs: each screen has one forward button. The landing page an
 
 ### Placeholders in the website (labelled as such in the UI; each has one integration point)
 
-- `src/lib/assets.ts`: the asset catalogue, `suggestAssets` (stands in for the LLM) and `searchAssets` (stands in for
-  Keenable). Assets dropped from the menu are 2D tokens over the viewport; they are not in the simulation.
+- `src/lib/assets.ts`: `suggestAssets` (keyword rules, stands in for the LLM) and the robot tiles are placeholders.
+  Real: `searchAssets` calls the backend, which searches through Keenable; `catalogAssets` gives the built-in Labware
+  tiles their standard sizes; tiles and dropped tokens show the size, and tokens link to the source page. Assets
+  dropped from the menu are still 2D tokens over the viewport; they are not in the simulation.
 - `src/lib/training.ts`: `startTraining` emits synthetic curves in TensorBoard's `[wall_time, step, value]` format
   with SB3 PPO tag names. Replace its body with polling of TensorBoard's scalars endpoint; set
   `PUBLIC_TENSORBOARD_URL` to show the "Open TensorBoard" link.
@@ -79,6 +85,28 @@ Node 24 is expected on PATH for `apps/web`.
 - Customer-facing copy: "your robot's brain", "practice runs", "test report"; never "safety certificate".
 - Add third-party code, models and services to `CREDITS.md` as you add them.
 
+## Labware specs
+
+- `labware_spec/v1` (`contracts/labware_spec.example.json`): `kind`, outer `size_m`, optional `grid` (rows, cols,
+  `pitch_m`, hole diameter, depth), `source` (url, title, `retrieved_at`, `method`) and `confidence`. The search
+  response is `contracts/labware_search.example.json`.
+- Routes (`routes/assets.py`): `GET /api/labware/search?q=` (up to 4 assets; 422 on an empty `q`; `refresh=true`
+  skips the cache) and `GET /api/labware/catalog` (the nine standard sizes in `labware_defaults.py`).
+- `source.method` says how a spec was filled: `structured` (Keenable's schema extraction, `LABWARE_SCHEMA`), `text`
+  (`labware_parse.parse_dimensions` over the page text) or `default` (the kind's standard size, used when no page
+  gives a usable outer size or the lookup fails; the response then also carries `error`).
+- `confidence`: `read` (size, and grid where the kind needs one, came from the page), `partial` (the page
+  gave no height, so the kind's default height is used, or no grid, so `grid` is null), `default` (nothing read from
+  a page).
+- Pages normally come back with structured fields and the text parser is the fallback. The keyless public endpoint
+  is unreliable at this: in some calls it returned page text only (`answer_error: summary_failed`), in others
+  structured fields. The keyed endpoint has not been exercised for labware.
+- Lookups are cached in the store's web cache through `bom.cached` under `labware:<query, lowercased>` for 6 hours
+  (`bom.WEB_TTL_S`); failed lookups are not cached.
+- Only dimensions and page URLs are taken from the web. No CAD or mesh files are downloaded or shipped.
+- `sim/kone_sim/labware_gen.py` (`labware_mjcf`, `slot_names`, `standalone_mjcf`) builds a spec from boxes, cylinders
+  and sites only. It is not wired into `scene.py` or the sim server yet.
+
 ## Known gaps (do not present these as done)
 
 - Training shows synthetic metrics only, and feedback and added test cases from the Test stage are only stored.
@@ -88,11 +116,16 @@ Node 24 is expected on PATH for `apps/web`.
 - The path after a real Creem payment (signed return, webhook, credit grant) has not been exercised.
 - No STL files, calibration wizard or ONNX export in the Robot Pack.
 - `DeploymentDemo` (a lab-bench animation) and `PlatformTabs` on the landing page are illustrative, not real deployments.
+- Labware found by search or dragged from the menu is not placed in the simulation; `labware_gen.py` is not wired
+  into the scene compiler.
+- The labware text parser is regex-based and can misread a page; sizes are shown with their source so they can be
+  checked. A few catalogue defaults are our own typical figures (see the comments in `labware_defaults.py`).
 
 ## Testing notes
 
-- `uv run pytest` covers the scene compiler, IK, sim contracts, controller episodes, the rule parser, pricing gates
-  and Creem signatures. Tests never call Claude, Keenable or Creem.
+- `uv run pytest` covers the scene compiler, IK, sim contracts, controller episodes, the rule parser, pricing gates,
+  Creem signatures and labware (`services/api/tests/test_labware.py`, `test_labware_parse.py`,
+  `test_labware_defaults.py`, `sim/tests/test_labware_gen.py`). Tests never call Claude, Keenable or Creem.
 - Browser checks so far were Playwright scripts driving the site headlessly (not in the repo).
 - On a Mac shell without `DISPLAY`, `kone_sim/__init__.py` sets `MUJOCO_GL=egl` and the import fails; run
   `MUJOCO_GL=cgl uv run pytest`.
