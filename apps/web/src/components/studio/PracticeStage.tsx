@@ -3,7 +3,7 @@ import { api, money, type TrainingAccess, type TrainingPart } from "@/lib/api";
 import { smooth, startTraining, TAGS, TENSORBOARD_URL, type ScalarPoint, type TrainingRun } from "@/lib/training";
 import { Button } from "./Panels";
 
-const IDLE: TrainingRun = { run: "", status: "idle", step: 0, total_steps: 2_000_000, scalars: {}, placeholder: true };
+const IDLE: TrainingRun = { run: "", status: "idle", step: 0, total_steps: 2_000_000, scalars: {}, placeholder: false };
 const card = "rounded-[6px] bg-white shadow-[0_0_0_1px_rgb(12_33_38/0.06)]";
 const tiny = "font-mono text-[9px] text-neutral-400";
 
@@ -72,6 +72,7 @@ type Props = {
 
 export default function PracticeStage({ sceneId, revision, itemNames, autoStart, access, accessFailed, onUnlock, onBypass, onRetry, onBack, onNext, alerts }: Props) {
   const [run, setRun] = useState<TrainingRun>(IDLE);
+  const wetlab = itemNames.some((n) => /plate|tube|rack|well|pipett|reservoir/i.test(n)); // a lab bench: the protocol is trained
   const [paying, setPaying] = useState(false);
   const unlocked = !!access?.compute.unlocked; // compute fee paid: training may run
   const canRun = !!access?.result.unlocked; // result fee paid: inference may run
@@ -125,7 +126,9 @@ export default function PracticeStage({ sceneId, revision, itemNames, autoStart,
               {itemNames.length > 0 && `: ${itemNames.join(", ")}`}
             </p>
             <p className="mt-1 max-w-[560px] text-[12px] leading-relaxed text-neutral-500">
-              Practice runs teach your robot's brain to pick up your items and place them, in your own scene with the layout you saved.
+              {wetlab
+                ? "Practice runs teach your robot's brain the pipetting protocol: aspirate from each tube, dispense into the plate's wells, with the bench moved, the arm pushed and the readings noisy."
+                : "Practice runs teach your robot's brain to pick up your items and place them, in your own scene with the layout you saved."}
             </p>
             {hardware && <p className="mt-1 font-mono text-[11px] text-neutral-400">Runs on {hardware}</p>}
           </div>
@@ -266,7 +269,7 @@ export default function PracticeStage({ sceneId, revision, itemNames, autoStart,
                   <span className="text-[30px] leading-none tracking-tight text-ink tabular-nums">{points.length ? fmt(smooth(points)[points.length - 1]) : "--"}</span>
                   {run.placeholder && points.length > 0 && <span className="label rounded-[3px] bg-ice px-1.5 py-0.5 text-[8px] text-neutral-500">placeholder</span>}
                 </p>
-                <p className="mt-1.5 text-[12px] text-neutral-500">{hint}</p>
+                <p className="mt-1.5 text-[12px] text-neutral-500">{wetlab && tag === "eval/success_rate" ? "Share of practice runs that complete the whole protocol" : wetlab && tag === "rollout/ep_rew_mean" ? "Average score per protocol attempt" : hint}</p>
               </div>
             );
           })}
@@ -274,7 +277,7 @@ export default function PracticeStage({ sceneId, revision, itemNames, autoStart,
 
         <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {TAGS.map(({ tag, hint, better }) => (
-            <Chart key={tag} tag={tag} hint={hint} better={better} points={run.scalars[tag] ?? []} maxStep={run.total_steps} />
+            <Chart key={tag} tag={tag} hint={wetlab && tag === "eval/success_rate" ? "Share of practice runs that complete the whole protocol" : hint} better={better} points={run.scalars[tag] ?? []} maxStep={run.total_steps} />
           ))}
         </div>
       </div>

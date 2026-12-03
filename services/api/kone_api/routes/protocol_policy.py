@@ -41,6 +41,18 @@ def _latest(scene_id: str) -> tuple[dict, Path, Path] | None:
 
 @router.get("/{scene_id}/protocol-run")
 async def protocol_run(scene_id: str):
+    # Report the policy the live session actually drives with (sim_client.protocol_policy), from its policy.json.
+    from kone_api.sim_client import protocol_policy
+    live = protocol_policy(scene_id)
+    if live:
+        p = Path(live["path"])
+        for f in ("best/policy.json", "policy.json"):
+            try:
+                meta = json.loads((p / f).read_text())
+            except (OSError, ValueError):
+                continue
+            return {"run_id": live["run_id"], "success_rate": meta.get("success_rate"), "timesteps": meta.get("timesteps"),
+                    "policy": "best" if f.startswith("best") else "final"}
     found = _latest(scene_id)
     if not found:
         raise HTTPException(404, "no trained protocol policy for this scene")

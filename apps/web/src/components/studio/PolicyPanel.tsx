@@ -11,6 +11,7 @@ const Note = ({ children }: { children: ReactNode }) => <p className="mt-2 text-
  */
 export default function PolicyPanel({ sceneId, onError, onPractice }: { sceneId: string; onError: (message: string) => void; onPractice: () => void }) {
   const [run, setRun] = useState<TrainingRun | null>(null);
+  const [imgFailed, setImgFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [playUrl, setPlayUrl] = useState("");
   const [score, setScore] = useState<Evaluation | null>(null);
@@ -77,17 +78,22 @@ export default function PolicyPanel({ sceneId, onError, onPractice }: { sceneId:
   );
   if (collapsed) return <Card tag="Your robot's brain" title={title} aside={aside} />;
 
+  const proto = run.env_id === "KoneProtocol-v0" || run.preset === "protocol_gpu";
   return (
     <Card tag="Your robot's brain" title={title} aside={aside}>
       {playUrl ? (
-        <img src={playUrl} alt="Your robot's brain picking and placing in your scene" className="mt-3 w-full rounded-[3px] bg-ink/[0.04]" />
+        imgFailed ? (
+          <p className="mt-3 rounded-[3px] bg-ink/[0.04] px-3 py-6 text-center text-[12px] text-neutral-500">Video preview unavailable right now.</p>
+        ) : (
+          <img src={playUrl} onError={() => setImgFailed(true)} alt={proto ? "Your robot's brain running the pipetting protocol" : "Your robot's brain picking and placing in your scene"} className="mt-3 w-full rounded-[3px] bg-ink/[0.04]" />
+        )
       ) : null}
       <Note>
-        Your robot's brain picking up and placing your items in your own scene{run.scene_revision ? ` (layout version ${run.scene_revision})` : ""}. Rendered on the GPU machine and streamed as video, so your
+        {proto ? "Your robot's brain running the pipetting protocol: aspirate from a tube, dispense into a well, again and again" : "Your robot's brain picking up and placing your items in your own scene"}{run.scene_revision ? ` (layout version ${run.scene_revision})` : ""}. Rendered on the GPU machine and streamed as video, so your
         computer does no simulation.
       </Note>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <Button quiet onClick={() => setPlayUrl(trainingUrls(run.run_id).play())}>
+        <Button quiet onClick={() => { setImgFailed(false); setPlayUrl(trainingUrls(run.run_id).play()); }}>
           Restart the video
         </Button>
         <Button quiet onClick={evaluate} disabled={busy}>
@@ -98,7 +104,7 @@ export default function PolicyPanel({ sceneId, onError, onPractice }: { sceneId:
         <div className="mt-3">
           {score.success_rate !== null && (
             <div className="text-[28px] leading-none tracking-tight">
-              {score.successes ?? Math.round(score.success_rate * score.episodes)} of {score.episodes} placed
+              {score.successes ?? Math.round(score.success_rate * score.episodes)} of {score.episodes} {proto ? "protocols completed" : "placed"}
             </div>
           )}
           <div className="mt-1 text-[12px] text-neutral-500">
