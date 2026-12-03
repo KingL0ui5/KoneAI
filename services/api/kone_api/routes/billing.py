@@ -1,15 +1,17 @@
-"""Quotes, Creem checkouts, credits and the three ways a payment is confirmed."""
+"""Quotes, Creem checkouts, credits, the training paywall and the three ways a payment is confirmed."""
 
 from __future__ import annotations
 
 import json
+from urllib.parse import quote as urlquote
 
+import httpx
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
 from kone_api import config
 from kone_api.integrations import creem
-from kone_api.jobs import orders
+from kone_api.jobs import orders, pricing
 from kone_api.jobs.pricing import make_quote
 from kone_api.routes.simulations import get_scene
 from kone_api.store import jobs, quotes, save, scenes, store
@@ -17,8 +19,8 @@ from kone_api.store import jobs, quotes, save, scenes, store
 router = APIRouter(prefix="/api")
 
 
-def _studio(scene_id: str | None, query: str) -> str:
-    return f"{config.WEB_URL}/studio/{scene_id}/pack?{query}" if scene_id else f"{config.WEB_URL}/?{query}"
+def _studio(scene_id: str | None, query: str, stage: str = "pack") -> str:
+    return f"{config.WEB_URL}/studio/{scene_id}/{stage}?{query}" if scene_id else f"{config.WEB_URL}/?{query}"
 
 
 @router.post("/quote")
@@ -84,6 +86,68 @@ async def retrain(body: dict):
     return {"job_id": job["job_id"], "credits": store["credits"][account]}
 
 
+def _training_due(scene: dict, part: str) -> int:
+    """What this part of the training costs for this studio right now, in cents. Raises when it cannot be bought."""
+    sid = scene["scene_id"]
+    if part not in orders.TRAINING_KINDS:
+        raise HTTPException(422, "part must be compute or result")
+    if orders.training_unlocked(sid, part):
+        raise HTTPException(409, "This is already paid for this studio.")
+    if part == "compute":
+        return pricing.compute_fee(scene)["price"]
+    if not orders.training_unlocked(sid, "compute"):
+        raise HTTPException(409, "Pay the compute fee and train first.")
+    fee = pricing.result_fee(scene)
+    if fee["status"] != "passed":
+        raise HTTPException(409, "The tests are still running." if fee["status"] == "testing" else
+                            "This layout has not passed its simulation tests, so there is no result fee to pay.")
+    return fee["price"]
+
+
+def _training_return(scene_id: str, part: str) -> str:
+    return _studio(scene_id, "training=1", "train") if part == "compute" else _studio(scene_id, "result=1", "live")
+
+
+@router.get("/training/access")
+async def training_access(scene_id: str, account: str | None = None):
+    """What this studio has paid for and what each part costs: the compute fee opens training, the result fee
+    (only for a passed test report) opens the live session."""
+    scene = get_scene(scene_id)
+    if creem.mode() != "off" and not orders.training_unlocked(scene_id, "result"):
+        await orders.confirm_training_with_creem(scene_id)
+    paid = store["training"].get(scene_id, {})
+    compute = {**pricing.compute_fee(scene), "unlocked": "compute" in paid, "method": paid.get("compute", {}).get("method")}
+    result = {**pricing.result_fee(scene), "unlocked": "result" in paid, "method": paid.get("result", {}).get("method"),
+              "range": [pricing.RESULT_FEE_MIN, pricing.RESULT_FEE_MAX]}
+    if "result" in paid:
+        result["price"] = paid["result"].get("amount")
+    return {"scene_id": scene_id, "creem_mode": creem.mode(), "compute": compute, "result": result}
+
+
+@router.post("/training/checkout")
+async def training_checkout(body: dict):
+    """Start paying one part. The amount is always calculated here, from the scene and its stored test report."""
+    scene, part, account = get_scene(body.get("scene_id")), body.get("part", "compute"), str(body.get("account") or "")[:64]
+    scene_id = scene["scene_id"]
+    if not account:
+        raise HTTPException(422, "account required")
+    amount = _training_due(scene, part)
+    if amount == 0:  # nothing to train: a policy for this arm already exists
+        orders.unlock_training(scene_id, part, account, "free", "cache_hit", 0)
+        return {"mode": "free", "checkout_url": _training_return(scene_id, part), "amount": 0}
+    if creem.mode() == "off":
+        return {"mode": "dev_simulated", "amount": amount,
+                "checkout_url": f"{config.API_URL}/api/dev/pay-training/{scene_id}?part={part}&account={urlquote(account, safe='')}",
+                "note": "No Creem key configured: this is a simulated payment, no Creem call was made."}
+    url = orders.open_training_checkout(part, scene_id, amount)
+    if not url:
+        try:
+            url = (await orders.start_checkout(orders.TRAINING_KINDS[part], {"scene_id": scene_id, "account": account}, amount))["checkout_url"]
+        except (RuntimeError, httpx.HTTPError) as e:
+            raise HTTPException(502, str(e)) from e
+    return {"mode": f"creem_{creem.mode()}", "checkout_url": url, "amount": amount}
+
+
 @router.get("/creem/return")
 async def creem_return(request: Request):
     """Creem sends the buyer back here. Nothing in the URL is trusted until the signature checks out, and then
@@ -97,6 +161,8 @@ async def creem_return(request: Request):
     ck = orders.settle(checkout_id, "signed_redirect+lookup")
     if not ck:
         raise HTTPException(404, "unknown checkout")
+    if ck["kind"] in orders.TRAINING_KINDS.values():
+        return RedirectResponse(_training_return(ck["scene_id"], "compute" if ck["kind"] == "training" else "result"))
     return RedirectResponse(_studio(ck.get("scene_id"), f"job={ck['job_id']}" if ck["kind"] == "robot_pack" else "credits=1"))
 
 
@@ -120,3 +186,12 @@ async def dev_pay(job_id: str):
     if job["status"] == "awaiting_payment":
         orders.start_job(job, method="dev_simulated")
     return RedirectResponse(_studio(job["scene"]["scene_id"], f"job={job_id}"))
+
+
+@router.get("/dev/pay-training/{scene_id}")
+async def dev_pay_training(scene_id: str, part: str = "compute", account: str | None = None):
+    """Simulated training payment, only when no Creem key is configured."""
+    if creem.mode() != "off" or scene_id not in scenes:
+        raise HTTPException(404)
+    orders.unlock_training(scene_id, part, account, "dev_simulated", "dev_simulated", _training_due(scenes[scene_id], part))
+    return RedirectResponse(_training_return(scene_id, part))

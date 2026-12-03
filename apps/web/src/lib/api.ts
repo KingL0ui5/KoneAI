@@ -13,7 +13,8 @@ export type Item = {
 };
 export type Brief = { schema: string; floor_area_m2: number; aisles: number; shelf_rows_per_aisle: number; items: Item[]; assumptions: string[]; source: string };
 export type Scenery = { floor_size_m: [number, number]; aisles: number; shelf_rows_per_aisle: number };
-export type Scene = { scene_id: string; revision: number; scenery: Scenery };
+/** `robot.model` is the id of the selected arm; absent means the built-in one ("robotstudio_so101"). */
+export type Scene = { scene_id: string; revision: number; scenery: Scenery; robot?: { model?: string } };
 export type RobotCard = { params: { upper_arm_length: number; forearm_length: number }; reason: string; reach_m: number };
 export type SceneBundle = { scene: Scene; brief: Brief | null; robot_card: RobotCard };
 export type SessionMode = "edit" | "live";
@@ -43,6 +44,15 @@ export type Credits = { credits: number; pack: { name: string; price: number; cu
 export type Config = { llm: string | null; creem_mode: "off" | "test" | "live"; keenable_key: boolean };
 export type Job = { job_id: string; status: string; error?: string; scene_id: string; payment: { status: string; method?: string }; download_url: string | null; validation_report: Report | null };
 export type Checkout = { job_id?: string; mode: string; checkout_url: string; note?: string };
+/** Training is paid in two parts: the compute fee before the run, the result fee after a passed test report. Prices in cents. */
+export type TrainingPart = "compute" | "result";
+type Paid = { unlocked: boolean; method: "creem" | "dev_simulated" | "free" | null };
+export type TrainingAccess = {
+  scene_id: string;
+  creem_mode: Config["creem_mode"];
+  compute: Paid & { price: number; currency: string; est_gpu_minutes: number; cache_hit: boolean };
+  result: Paid & { status: "testing" | "not_passed" | "passed"; price: number | null; currency: string; points_above: number | null; range: [number, number] };
+};
 export type ChatMessage = { role: "user" | "assistant"; content: string; changed?: boolean };
 export type LabwareSpec = {
   schema: string;
@@ -82,6 +92,8 @@ export const api = {
   buildScene: (brief: Brief, scene_id: string) => call<SceneBundle>("/api/scene", { brief, scene_id }),
   scene: (scene_id: string) => call<SceneBundle>(`/api/scene/${scene_id}`),
   saveLayout: (scene_id: string, poses: Record<string, Pose>) => call<SceneBundle>(`/api/scene/${scene_id}/layout`, { poses }),
+  robots: () => call<{ robots: string[]; default: string }>("/api/robots"),
+  setRobot: (scene_id: string, robot_id: string) => call<SceneBundle>(`/api/scene/${scene_id}/robot`, { robot_id }),
   feedback: (scene_id: string, text: string) => call<{ saved: number }>(`/api/scene/${scene_id}/feedback`, { text }),
   session: (scene_id: string, mode: SessionMode) => call<Session>("/api/session", { scene_id, mode }),
   validate: (scene_id: string) => call<{ status: "running" | "done"; report: Report | null }>("/api/validate", { scene_id }),
@@ -92,6 +104,8 @@ export const api = {
   credits: (account: string) => call<Credits>(`/api/credits?account=${account}`),
   creditsCheckout: (account: string, scene_id: string) => call<Checkout>("/api/credits/checkout", { account, scene_id }),
   retrain: (account: string, scene_id: string) => call<{ job_id: string; credits: number }>("/api/retrain", { account, scene_id }),
+  trainingAccess: (scene_id: string, account: string) => call<TrainingAccess>(`/api/training/access?scene_id=${scene_id}&account=${account}`),
+  trainingCheckout: (scene_id: string, account: string, part: TrainingPart) => call<Checkout>("/api/training/checkout", { scene_id, account, part }),
   job: (job_id: string) => call<Job>(`/api/jobs/${job_id}`),
   labwareSearch: (q: string) => call<LabwareSearch>(`/api/labware/search?q=${encodeURIComponent(q)}`),
   labwareCatalog: () => call<{ assets: LabwareAsset[] }>("/api/labware/catalog"),
