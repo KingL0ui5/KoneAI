@@ -119,6 +119,7 @@ export default function RunStage({ protocol, cats, onNext }: { protocol: Protoco
   const plan = protocol.plan;
   const steps = plan.steps;
   const [view, setView] = useState<"pipetting" | "arm">("pipetting");
+  const [armOpened, setArmOpened] = useState(false); // once opened the studio stays loaded, so switching views does not restart it
   const studio = `/studio/${protocol.protocol_id.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 30)}?prompt=${encodeURIComponent(STUDIO_PROMPT)}`;
   const pipettes = useMemo(() => choices(cats, ["pipette", "liquid_handler"], "systematic_error_pct"), [cats]);
   const arms = useMemo(() => choices(cats, ["robot_arm"], "repeatability_mm"), [cats]);
@@ -214,15 +215,20 @@ export default function RunStage({ protocol, cats, onNext }: { protocol: Protoco
                 ["arm", "3D arm studio"],
               ] as const
             ).map(([id, label]) => (
-              <button key={id} onClick={() => setView(id)} className={`label h-8 rounded-[3px] px-3 text-[10px] transition-colors ${view === id ? "bg-ink text-white" : "bg-ink/[0.06] text-ink hover:bg-ink hover:text-white"}`}>
+              <button key={id} onClick={() => { setView(id); if (id === "arm") setArmOpened(true); }} className={`label h-8 rounded-[3px] px-3 text-[10px] transition-colors ${view === id ? "bg-ink text-white" : "bg-ink/[0.06] text-ink hover:bg-ink hover:text-white"}`}>
                 {label}
               </button>
             ))}
           </div>
         </div>
-        {view === "arm" && (
-          <div className="mt-3">
-            <iframe src={studio} title="3D arm studio" className="h-[640px] w-full rounded-[6px] bg-paper shadow-[inset_0_0_0_1px_var(--color-line)]" />
+        {armOpened && (
+          <div className={view === "arm" ? "mt-3" : "hidden"}>
+            <div className="relative h-[640px] overflow-hidden rounded-[6px] bg-paper shadow-[inset_0_0_0_1px_var(--color-line)]">
+              <p className="absolute inset-0 flex items-center justify-center gap-3 text-[13px] text-neutral-500">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-accent" /> Opening the 3D studio. Claude reads the labware and the sim server builds the bench: about ten seconds.
+              </p>
+              <iframe src={studio} title="3D arm studio" className="relative h-full w-full" />
+            </div>
             <p className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] leading-relaxed text-neutral-400">
               <span>The main 3D simulation: a robot arm moves this protocol's plate and tube rack on the bench. It needs the sim server running.</span>
               <a href={studio} target="_blank" rel="noopener" className="label text-[10px] text-accent hover:underline">
