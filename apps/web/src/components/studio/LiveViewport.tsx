@@ -42,6 +42,7 @@ const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ s
     bodies: Map<string, BodyView>;
     draggable: Set<string>;
     fly: { t: number; from: THREE.Vector3; to: THREE.Vector3 } | null;
+    marker: THREE.Group;
   } | null>(null);
   const socket = useRef<WebSocket | null>(null);
   const [brain, setBrain] = useState<SimBrain | null>(null); // who drives the arm, from the latest manifest
@@ -102,7 +103,19 @@ const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ s
     root.add(sceneryGroup, station);
     scene.add(root);
     const bodies = new Map<string, BodyView>();
-    const w = { camera, canvas: renderer.domElement, scenery: sceneryGroup, station, bodies, draggable: new Set<string>(), fly: null as { t: number; from: THREE.Vector3; to: THREE.Vector3 } | null };
+    // Pipetting target marker (MuJoCo frame, under root): a ring and a short beam over the current well or tube.
+    const marker = new THREE.Group();
+    const markMat = new THREE.MeshBasicMaterial({ color: "#14a39a", transparent: true, opacity: 0.95, depthTest: false });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.008, 0.0013, 12, 48), markMat);
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.008, 32), new THREE.MeshBasicMaterial({ color: "#14a39a", transparent: true, opacity: 0.22, depthTest: false }));
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.0007, 0.0007, 0.05, 8), new THREE.MeshBasicMaterial({ color: "#14a39a", transparent: true, opacity: 0.45, depthTest: false }));
+    beam.rotation.x = Math.PI / 2;
+    beam.position.z = 0.025;
+    for (const m of [ring, disc, beam]) m.renderOrder = 10;
+    marker.add(ring, disc, beam);
+    marker.visible = false;
+    root.add(marker);
+    const w = { camera, canvas: renderer.domElement, scenery: sceneryGroup, station, bodies, draggable: new Set<string>(), fly: null as { t: number; from: THREE.Vector3; to: THREE.Vector3 } | null, marker };
     world.current = w;
 
     const resize = () => {
@@ -163,6 +176,11 @@ const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ s
         if (!b.pos) continue;
         b.group.position.lerp(b.pos, 0.4); // smooth between 25 Hz messages
         b.group.quaternion.slerp(b.quat, 0.4);
+      }
+      if (marker.visible) {
+        const k = 1 + 0.25 * Math.sin(performance.now() / 160);
+        ring.scale.setScalar(k);
+        disc.scale.setScalar(k);
       }
       if (w.fly) {
         w.fly.t = Math.min(w.fly.t + 0.01, 1);
@@ -422,6 +440,13 @@ const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ s
             b.group.quaternion.copy(b.quat);
             b.group.visible = true;
           }
+        }
+        const tp = msg.status?.protocol?.target_pos;
+        w.marker.visible = !!tp;
+        if (tp) {
+          w.marker.position.set(tp[0], tp[1], tp[2] + 0.002);
+          const c = msg.status.protocol!.kind === "tube" ? "#e8833a" : "#14a39a";
+          for (const m of w.marker.children) ((m as THREE.Mesh).material as THREE.MeshBasicMaterial).color.set(c);
         }
         callbacks.current.onStatus({ ...msg.status, t: msg.t });
       }

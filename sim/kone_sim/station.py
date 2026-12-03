@@ -573,7 +573,8 @@ class StationSim:
             return None
         site, lab, slot, well = self._protocol_target(P["i"])
         return {"k": P["i"] // 2, "n": P["i"] // 2 + 1, "kind": "well" if well else "tube", "slot": slot, "labware": lab,
-                "tip_error_mm": round(P["err"] * 1000, 1), "reached": P["reached"], "missed": P["missed"]}
+                "tip_error_mm": round(P["err"] * 1000, 1), "reached": P["reached"], "missed": P["missed"],
+                "target_pos": [round(float(x), 4) for x in self.data.site_xpos[site]]}  # the opening (marker in the viewport)
 
     def _fallback(self, note: str) -> None:
         self.policy, self.policy_note = None, note

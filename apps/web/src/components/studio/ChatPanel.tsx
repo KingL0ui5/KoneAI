@@ -67,7 +67,7 @@ export default function ChatPanel({ messages, busy, ready, model, onSend }: Prop
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder={ready ? "Change anything: add or remove items, sizes, weights, the room…" : "Describe what the robot should move, with sizes"}
+          placeholder={ready ? "Change anything: what is on the bench, sizes, weights, the room…" : "Describe what the robot should move, with sizes"}
           className="h-9 min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-neutral-400"
         />
         {ready && !model && <span className="label hidden text-[9px] text-neutral-400 sm:block">needs a Claude key</span>}

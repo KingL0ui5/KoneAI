@@ -21,7 +21,7 @@ export type SimManifest = SimBrain & {
   meshes?: Record<string, ManifestMesh>;
   labware?: Record<string, { name: string; kind: string; source_url: string | null }>;
 };
-export type ProtocolStatus = { k: number; n: number; kind: string; slot: string | null; labware: string | null; tip_error_mm: number | null; reached: number; missed: number };
+export type ProtocolStatus = { k: number; n: number; kind: string; slot: string | null; labware: string | null; tip_error_mm: number | null; reached: number; missed: number; target_pos?: [number, number, number] | null };
 export type SimStatus = SimBrain & { phase: string; items_packed: number; items_total: number; target: string | null; held: string | null; protocol?: ProtocolStatus | null };
 
 /** Customer-facing line for who drives the arm (copy rules: "your robot's brain", "practice run"). */
