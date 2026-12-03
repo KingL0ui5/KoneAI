@@ -35,6 +35,7 @@ export default function Studio({ simId, initialStage = "environment", initialPro
   const [job, setJob] = useState<Job | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [busy, setBusy] = useState(false);
+  const [autoTrain, setAutoTrain] = useState(false); // the Environment's "Start training" button was pressed
   const [chatBusy, setChatBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -327,8 +328,8 @@ export default function Studio({ simId, initialStage = "environment", initialPro
             </div>
           )}
           <div className="pointer-events-none absolute inset-x-0 top-3 mx-auto w-full max-w-[520px] space-y-1.5 px-3">{alerts}</div>
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-40 flex items-end justify-center gap-2 p-4">
-            <div className="pointer-events-auto flex w-[150px] justify-end">
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-40 flex items-end justify-center gap-2 px-4 pb-20">
+            <div className="pointer-events-auto flex w-[190px] justify-end">
               {scene && (
                 <Button quiet onClick={reset}>
                   Put back
@@ -338,18 +339,32 @@ export default function Studio({ simId, initialStage = "environment", initialPro
             <div className="pointer-events-auto flex min-w-0 flex-1 justify-center">
               <ChatPanel messages={messages} busy={chatBusy || busy} ready={!!brief} model={config?.llm ?? null} onSend={brief ? chat : readPrompt} />
             </div>
-            <div className="pointer-events-auto flex w-[150px]">{scene && <Button onClick={() => go("practice")}>Train</Button>}</div>
+            <div className="pointer-events-auto flex w-[190px]">
+              {scene && (
+                <Button
+                  onClick={() => {
+                    setAutoTrain(true);
+                    go("practice");
+                  }}
+                >
+                  Start training
+                </Button>
+              )}
+            </div>
           </div>
         </div>
       )}
 
-      {stage === "practice" && <PracticeStage sceneId={simId} revision={scene?.revision ?? 0} itemNames={itemNames} onBack={() => go("environment")} onNext={() => go("live")} />}
+      {stage === "practice" && <PracticeStage sceneId={simId} revision={scene?.revision ?? 0} itemNames={itemNames} autoStart={autoTrain} onBack={() => go("environment")} onNext={() => go("live")} />}
 
       {stage === "live" && (
         <div className="relative grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]">
           {window3d}
           <div className="pointer-events-none absolute left-1/2 top-3 w-full max-w-[420px] -translate-x-1/2 space-y-1.5 px-3">{alerts}</div>
-          <TestPanel sceneId={simId} brief={brief} report={report} live={live} llm={config?.llm ?? null} onRetrain={() => go("practice")} onNext={() => go("pack")} />
+          <TestPanel sceneId={simId} brief={brief} report={report} live={live} llm={config?.llm ?? null} onRetrain={() => {
+              setAutoTrain(true);
+              go("practice");
+            }} onNext={() => go("pack")} />
         </div>
       )}
 

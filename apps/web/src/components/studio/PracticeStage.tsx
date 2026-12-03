@@ -53,10 +53,9 @@ function Chart({ tag, hint, better, points, maxStep }: { tag: string; hint: stri
   );
 }
 
-export default function PracticeStage({ sceneId, revision, itemNames, onBack, onNext }: { sceneId: string; revision: number; itemNames: string[]; onBack: () => void; onNext: () => void }) {
+export default function PracticeStage({ sceneId, revision, itemNames, autoStart, onBack, onNext }: { sceneId: string; revision: number; itemNames: string[]; autoStart?: boolean; onBack: () => void; onNext: () => void }) {
   const [run, setRun] = useState<TrainingRun>(IDLE);
   const stopRef = useRef<(() => void) | null>(null);
-  useEffect(() => () => stopRef.current?.(), []);
 
   const start = () => {
     stopRef.current?.();
@@ -66,6 +65,12 @@ export default function PracticeStage({ sceneId, revision, itemNames, onBack, on
     stopRef.current?.();
     setRun((r) => ({ ...r, status: "idle" }));
   };
+  // Arriving from the "Start training" button begins the run straight away.
+  useEffect(() => {
+    if (autoStart) start();
+    return () => stopRef.current?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const status = run.status === "running" ? "Training" : run.status === "done" ? "Finished" : run.step ? "Stopped" : "Idle";
 
   return (
