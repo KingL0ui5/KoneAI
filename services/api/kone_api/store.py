@@ -9,8 +9,6 @@ from kone_api.config import STORE_FILE
 
 # scenes and briefs (by scene id), quotes, jobs, reports (by MJCF hash), credits (by account),
 # checkouts (by Creem checkout id), products (Creem ids), web (cached Keenable results), feedback (by scene id),
-# users (by email: account_id, salt, hash, created_at), auth (the token signing secret when AUTH_SECRET is not set),
-# training (paid unlocks, by scene id)
 store: dict[str, dict] = {k: {} for k in ("scenes", "briefs", "quotes", "jobs", "reports", "credits", "checkouts", "products", "web",
                                           "feedback", "users", "auth", "training")}
 if STORE_FILE.is_file():
