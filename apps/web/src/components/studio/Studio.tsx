@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { accountId, api, words, type Bom, type Brief, type ChatMessage, type Config, type Credits, type Job, type Quote, type Report, type Scene, type SceneBundle, type ServoSpec, type Session } from "@/lib/api";
 import type { SimManifest, SimStatus } from "@/lib/sim";
 import { STAGES, type Stage } from "@/lib/stages";
+import { DEFAULT_ROBOT_ID, ROBOTS } from "@/lib/robots";
 import AssetMenu from "./AssetMenu";
 import ChatPanel from "./ChatPanel";
 import LiveViewport, { type ViewportHandle } from "./LiveViewport";
 import { Button } from "./Panels";
 import PracticeStage from "./PracticeStage";
+import RobotPicker from "./RobotPicker";
 import SummaryStage from "./SummaryStage";
 import TestPanel from "./TestPanel";
 
@@ -35,6 +37,7 @@ export default function Studio({ simId, initialStage = "environment", initialPro
   const [job, setJob] = useState<Job | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [busy, setBusy] = useState(false);
+  const [robotId, setRobotId] = useState(() => localStorage.getItem(`kone_robot_${simId}`) ?? DEFAULT_ROBOT_ID);
   const [autoTrain, setAutoTrain] = useState(false); // the Environment's "Start training" button was pressed
   const [chatBusy, setChatBusy] = useState(false);
   const [error, setError] = useState("");
@@ -314,6 +317,22 @@ export default function Studio({ simId, initialStage = "environment", initialPro
         <div className="relative grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]">
           {window3d}
           {scene && <AssetMenu suggestFor={itemNames} />}
+          {scene && (
+            <div className="absolute left-3 top-[84px] z-30 max-w-[340px]">
+              <RobotPicker
+                value={robotId}
+                onChange={(r) => {
+                  setRobotId(r.id);
+                  localStorage.setItem(`kone_robot_${simId}`, r.id);
+                }}
+              />
+              {!ROBOTS.find((r) => r.id === robotId)?.in_sim && (
+                <p className="mt-1.5 rounded-[3px] bg-white/90 px-2.5 py-1.5 text-[11px] leading-snug text-ink/60 backdrop-blur">
+                  Selected for this bench. The 3D view still shows the SO-101-class arm: swapping the model in the simulation is not connected yet.
+                </p>
+              )}
+            </div>
+          )}
           {brief && (
             <div className="absolute right-3 top-3 flex max-w-[45%] flex-wrap justify-end gap-1.5">
               {brief.items.map((i) => (
