@@ -324,22 +324,52 @@ const LiveViewport = forwardRef<ViewportHandle, Props>(function LiveViewport({ s
       const msg = JSON.parse(ev.data) as SimManifest | SimState;
       if (!w) return;
       if (msg.schema === "sim_manifest/v1") {
+        w.station.traverse((o) => {
+          if (!(o instanceof THREE.Mesh)) return;
+          o.geometry.dispose();
+          (o.material as THREE.Material).dispose();
+        });
         w.station.clear();
         w.bodies.clear();
         w.draggable = new Set(msg.draggable);
+        // One geometry per mesh name: geoms that share a mesh share it.
+        const meshes = new Map<string, THREE.BufferGeometry | null>();
+        const meshGeometry = (name: string | undefined) => {
+          if (!name) return null;
+          let made = meshes.get(name);
+          if (made === undefined) {
+            const data = msg.meshes?.[name];
+            made = null;
+            if (data?.vertices?.length && data.faces?.length) {
+              made = new THREE.BufferGeometry();
+              made.setAttribute("position", new THREE.BufferAttribute(new Float32Array(data.vertices), 3));
+              made.setIndex(new THREE.BufferAttribute(data.vertices.length / 3 > 65535 ? new Uint32Array(data.faces) : new Uint16Array(data.faces), 1));
+              made.computeVertexNormals();
+            }
+            meshes.set(name, made);
+          }
+          return made;
+        };
         for (const [name, geoms] of Object.entries(msg.bodies)) {
           const group = new THREE.Group();
           group.visible = name === "world";
           for (const g of geoms) {
             const [a, b, c] = g.size;
-            let geometry: THREE.BufferGeometry;
+            let geometry: THREE.BufferGeometry | null;
             if (g.type === "box") geometry = new THREE.BoxGeometry(2 * a, 2 * b, 2 * c);
             else if (g.type === "sphere") geometry = new THREE.SphereGeometry(a, 24, 16);
-            else {
+            else if (g.type === "mesh") geometry = meshGeometry(g.mesh);
+            else if (g.type === "cylinder" || g.type === "capsule") {
               geometry = g.type === "cylinder" ? new THREE.CylinderGeometry(a, a, 2 * b, 32) : new THREE.CapsuleGeometry(a, 2 * b, 8, 16);
               geometry.rotateX(Math.PI / 2); // three's cylinders run along y, MuJoCo's along z
+            } else geometry = null;
+            if (!geometry) continue; // a geom type this viewport does not know, or a mesh the manifest did not send
+            const material = new THREE.MeshStandardMaterial({ color: new THREE.Color(g.rgba[0], g.rgba[1], g.rgba[2]), roughness: 0.6 });
+            if (g.type === "mesh" && g.rgba[3] < 1) {
+              material.transparent = true;
+              material.opacity = g.rgba[3];
             }
-            const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: new THREE.Color(g.rgba[0], g.rgba[1], g.rgba[2]), roughness: 0.6 }));
+            const mesh = new THREE.Mesh(geometry, material);
             mesh.position.set(...g.pos);
             mesh.quaternion.set(g.quat[1], g.quat[2], g.quat[3], g.quat[0]);
             mesh.castShadow = mesh.receiveShadow = true;

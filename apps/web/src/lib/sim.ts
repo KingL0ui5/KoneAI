@@ -2,8 +2,11 @@
 
 export type Vec3 = [number, number, number];
 export type Quat = [number, number, number, number];
-export type ManifestGeom = { type: "box" | "sphere" | "cylinder" | "capsule"; size: number[]; pos: Vec3; quat: Quat; rgba: [number, number, number, number] };
-export type SimManifest = { schema: "sim_manifest/v1"; mode: "edit" | "live"; bodies: Record<string, ManifestGeom[]>; draggable: string[]; spawnable: string[] };
+/** A geom of type "mesh" names its mesh in `mesh`; the geometry is in the manifest's `meshes`. */
+export type ManifestGeom = { type: "box" | "sphere" | "cylinder" | "capsule" | "mesh"; size: number[]; pos: Vec3; quat: Quat; rgba: [number, number, number, number]; mesh?: string };
+/** `vertices` is a flat x,y,z array in the mesh's own frame (metres); `faces` is a flat array of vertex indices, three per triangle. */
+export type ManifestMesh = { vertices: number[]; faces: number[] };
+export type SimManifest = { schema: "sim_manifest/v1"; mode: "edit" | "live"; bodies: Record<string, ManifestGeom[]>; draggable: string[]; spawnable: string[]; meshes?: Record<string, ManifestMesh> };
 export type SimStatus = { phase: string; items_packed: number; items_total: number; target: string | null; held: string | null };
 export type SimState = { schema: "sim_state/v1"; t: number; bodies: Record<string, { pos: Vec3; quat: Quat }>; status: SimStatus };
 export type SimEvent =

@@ -15,8 +15,12 @@ function Thumb({ src, className }: { src: string; className: string }) {
   );
 }
 
-/** Drop-down listing the robot arms that have a MuJoCo Menagerie model. Controlled: `value` is a robot id. */
-export default function RobotPicker({ value, onChange }: { value: string; onChange: (robot: Robot) => void }) {
+/**
+ * Drop-down listing the robot arms that have a MuJoCo Menagerie model. Controlled: `value` is a robot id.
+ * `available` is the ids the simulation can run: the others are listed after them and cannot be chosen.
+ * `busy` shows a spinner in the button and keeps the list closed.
+ */
+export default function RobotPicker({ value, onChange, available, busy = false }: { value: string; onChange: (robot: Robot) => void; available?: string[]; busy?: boolean }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -25,15 +29,17 @@ export default function RobotPicker({ value, onChange }: { value: string; onChan
   const list = useRef<HTMLUListElement>(null);
 
   const selected: Robot | undefined = ROBOTS.find((r) => r.id === value) ?? ROBOTS.find((r) => r.id === DEFAULT_ROBOT_ID) ?? ROBOTS[0];
+  const can = (r: Robot) => !available || available.includes(r.id);
+  const ordered = useMemo(() => (available ? [...ROBOTS.filter((r) => available.includes(r.id)), ...ROBOTS.filter((r) => !available.includes(r.id))] : ROBOTS), [available]);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q ? ROBOTS.filter((r) => r.name.toLowerCase().includes(q) || r.maker.toLowerCase().includes(q)) : ROBOTS;
-  }, [query]);
+    return q ? ordered.filter((r) => r.name.toLowerCase().includes(q) || r.maker.toLowerCase().includes(q)) : ordered;
+  }, [query, ordered]);
 
   useEffect(() => {
     if (!open) return;
     setQuery("");
-    setActive(Math.max(0, ROBOTS.findIndex((r) => r.id === selected?.id)));
+    setActive(Math.max(0, ordered.findIndex((r) => r.id === selected?.id)));
     input.current?.focus();
     const down = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
     document.addEventListener("pointerdown", down);
@@ -44,13 +50,25 @@ export default function RobotPicker({ value, onChange }: { value: string; onChan
     if (open) list.current?.children[active]?.scrollIntoView({ block: "nearest" });
   }, [open, active]);
 
-  const pick = (robot: Robot) => { onChange(robot); setOpen(false); };
+  useEffect(() => {
+    if (busy) setOpen(false);
+  }, [busy]);
+
+  const pick = (robot: Robot) => { if (!can(robot)) return; onChange(robot); setOpen(false); };
   const onKeyDown = (e: KeyboardEvent) => {
     if (!open) return;
     if (e.key === "Escape") { e.stopPropagation(); setOpen(false); root.current?.querySelector("button")?.focus(); return; }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      if (shown.length) setActive((i) => (Math.min(i, shown.length - 1) + (e.key === "ArrowDown" ? 1 : -1) + shown.length) % shown.length);
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      setActive((i) => {
+        let next = Math.min(i, shown.length - 1);
+        for (let n = 0; n < shown.length; n++) {
+          next = (next + step + shown.length) % shown.length;
+          if (can(shown[next])) return next;
+        }
+        return i;
+      });
     } else if (e.key === "Enter" && e.target === input.current) {
       e.preventDefault();
       const robot = shown[active];
@@ -61,16 +79,20 @@ export default function RobotPicker({ value, onChange }: { value: string; onChan
   if (!selected) return null;
   return (
     <div ref={root} className="relative inline-block" onKeyDown={onKeyDown}>
-      <button type="button" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}
+      <button type="button" aria-haspopup="listbox" aria-expanded={open} aria-busy={busy} disabled={busy} onClick={() => setOpen((o) => !o)}
         className={`flex h-9 items-center gap-2 pl-1 pr-2.5 text-left text-ink outline-none transition-colors hover:bg-white focus-visible:ring-1 focus-visible:ring-accent ${surface}`}>
         <Thumb src={selected.image} className="h-7 w-7 rounded-[4px]" />
         <span className="flex flex-col justify-center">
           <span className="label text-[9px] leading-none text-ink/45">Robot</span>
           <span className="mt-0.5 max-w-[160px] truncate text-[13px] leading-none">{selected.name}</span>
         </span>
-        <svg viewBox="0 0 10 10" aria-hidden="true" className={`ml-1 h-2.5 w-2.5 fill-none stroke-ink/50 transition-transform ${open ? "rotate-180" : ""}`}>
-          <path d="M2 3.5l3 3 3-3" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
+        {busy ? (
+          <span role="status" aria-label="Changing the robot" className="ml-1 h-3 w-3 shrink-0 animate-spin rounded-full border-[1.5px] border-ink/15 border-t-accent" />
+        ) : (
+          <svg viewBox="0 0 10 10" aria-hidden="true" className={`ml-1 h-2.5 w-2.5 fill-none stroke-ink/50 transition-transform ${open ? "rotate-180" : ""}`}>
+            <path d="M2 3.5l3 3 3-3" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        )}
       </button>
 
       {open && (
@@ -83,9 +105,10 @@ export default function RobotPicker({ value, onChange }: { value: string; onChan
           <ul ref={list} role="listbox" aria-label="Robot arms" className="min-h-0 flex-1 overflow-y-auto">
             {shown.map((r, i) => {
               const on = r.id === selected.id;
+              const usable = can(r);
               return (
-                <li key={r.id} role="option" aria-selected={on} onClick={() => pick(r)} onPointerMove={() => setActive(i)}
-                  className={`flex cursor-pointer gap-2.5 border-l-2 py-2 pl-2 pr-3 ${on ? "border-accent bg-ice" : `border-transparent hover:bg-paper ${i === active ? "bg-paper" : ""}`}`}>
+                <li key={r.id} role="option" aria-selected={on} aria-disabled={!usable} onClick={() => pick(r)} onPointerMove={() => usable && setActive(i)}
+                  className={`flex gap-2.5 border-l-2 py-2 pl-2 pr-3 ${usable ? "cursor-pointer" : "cursor-not-allowed opacity-45 grayscale"} ${on ? "border-accent bg-ice" : `border-transparent ${usable ? `hover:bg-paper ${i === active ? "bg-paper" : ""}` : ""}`}`}>
                   <Thumb src={r.image} className="h-12 w-16 rounded-[3px]" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline gap-1.5">
@@ -95,7 +118,11 @@ export default function RobotPicker({ value, onChange }: { value: string; onChan
                     <div className="label mt-0.5 flex flex-wrap gap-x-2 text-[9px] text-ink/45">
                       <span>{r.dof} DoF</span>
                       <span>{r.license}</span>
-                      <span className={r.in_sim ? "text-accent" : ""}>{r.in_sim ? "In simulation" : "Model available"}</span>
+                      {available ? (
+                        <span className={usable ? "text-accent" : ""}>{usable ? "In simulation" : "Not in the simulation yet"}</span>
+                      ) : (
+                        <span className={r.in_sim ? "text-accent" : ""}>{r.in_sim ? "In simulation" : "Model available"}</span>
+                      )}
                     </div>
                     <p className="mt-1 line-clamp-2 text-[12px] leading-snug text-ink/60">{r.description}</p>
                   </div>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { accountId, api, words, type Bom, type Brief, type ChatMessage, type Config, type Credits, type Job, type Quote, type Report, type Scene, type SceneBundle, type ServoSpec, type Session } from "@/lib/api";
 import type { SimManifest, SimStatus } from "@/lib/sim";
 import { STAGES, type Stage } from "@/lib/stages";
-import { DEFAULT_ROBOT_ID, ROBOTS } from "@/lib/robots";
+import { DEFAULT_ROBOT_ID, type Robot } from "@/lib/robots";
 import AssetMenu from "./AssetMenu";
 import ChatPanel from "./ChatPanel";
 import LiveViewport, { type ViewportHandle } from "./LiveViewport";
@@ -37,7 +37,8 @@ export default function Studio({ simId, initialStage = "environment", initialPro
   const [job, setJob] = useState<Job | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [busy, setBusy] = useState(false);
-  const [robotId, setRobotId] = useState(() => localStorage.getItem(`kone_robot_${simId}`) ?? DEFAULT_ROBOT_ID);
+  const [robots, setRobots] = useState<string[]>([DEFAULT_ROBOT_ID]); // the arms the simulation can run
+  const [swapping, setSwapping] = useState(false);
   const [autoTrain, setAutoTrain] = useState(false); // the Environment's "Start training" button was pressed
   const [chatBusy, setChatBusy] = useState(false);
   const [error, setError] = useState("");
@@ -113,6 +114,23 @@ export default function Studio({ simId, initialStage = "environment", initialPro
       setStage(next);
       if (push) history.pushState(null, "", `/studio/${simId}${STAGES.find((s) => s.id === next)!.path}`);
     });
+  /** Put another arm in the scene. What was dragged is saved first, so the new revision keeps the layout. */
+  const swapRobot = (robot: Robot) =>
+    guard(async () => {
+      if (!scene || swapping || robot.id === (scene.robot?.model ?? DEFAULT_ROBOT_ID)) return;
+      setSwapping(true);
+      let saved: SceneBundle | undefined;
+      try {
+        const poses = moved.current ? viewport.current?.layout() : undefined;
+        if (poses && Object.keys(poses).length) saved = await api.saveLayout(scene.scene_id, poses);
+        open(await api.setRobot(scene.scene_id, robot.id));
+      } catch (e) {
+        if (saved) open(saved); // the swap failed after the layout was saved: keep the saved layout
+        throw e;
+      } finally {
+        setSwapping(false);
+      }
+    });
   const goRef = useRef(go);
   goRef.current = go;
 
@@ -123,6 +141,10 @@ export default function Studio({ simId, initialStage = "environment", initialPro
     history.replaceState(null, "", location.pathname);
     window.addEventListener("popstate", () => goRef.current(STAGES.find((s) => `/studio/${simId}${s.path}` === location.pathname)?.id ?? "environment", false));
     guard(async () => setConfig(await api.config()));
+    api
+      .robots()
+      .then((r) => setRobots(r.robots))
+      .catch(() => {}); // an older backend: only the built-in arm
     if (query.get("job")) pollJob(query.get("job")!);
     if (query.get("credits")) guard(async () => setNotice(`Payment confirmed by Creem. You now have ${(await api.credits(accountId())).credits} layout-change credits.`));
     if (initialPrompt) return void readPrompt(initialPrompt);
@@ -319,18 +341,7 @@ export default function Studio({ simId, initialStage = "environment", initialPro
           {scene && <AssetMenu suggestFor={itemNames} />}
           {scene && (
             <div className="absolute left-3 top-[84px] z-30 max-w-[340px]">
-              <RobotPicker
-                value={robotId}
-                onChange={(r) => {
-                  setRobotId(r.id);
-                  localStorage.setItem(`kone_robot_${simId}`, r.id);
-                }}
-              />
-              {!ROBOTS.find((r) => r.id === robotId)?.in_sim && (
-                <p className="mt-1.5 rounded-[3px] bg-white/90 px-2.5 py-1.5 text-[11px] leading-snug text-ink/60 backdrop-blur">
-                  Selected for this bench. The 3D view still shows the SO-101-class arm: swapping the model in the simulation is not connected yet.
-                </p>
-              )}
+              <RobotPicker value={scene.robot?.model ?? DEFAULT_ROBOT_ID} available={robots} busy={swapping} onChange={swapRobot} />
             </div>
           )}
           {brief && (
