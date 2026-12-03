@@ -226,7 +226,8 @@ not a measurement. The robot arm rule (repeatability within 1 mm) is our own mar
   therefore priced on the scripted controller's test report and no GPU time is actually used), and its Creem path
   (checkout, signed return, lookup, webhook) has not been exercised with a real payment.
 - No STL files, calibration wizard or ONNX export in the Robot Pack.
-- `DeploymentDemo` (a lab-bench animation) and `PlatformTabs` on the landing page are illustrative, not real deployments.
+- `PlatformTabs` on the landing page is illustrative, not a real deployment. `DeploymentDemo` (a lab-bench animation) is
+  no longer on the page; the component file is unused.
 - Labware on the bench is scenery for the robot: it neither handles it nor avoids it. Rebuilding the scene from the
   brief (a chat edit, `POST /api/scene`) drops the labware, as it drops a saved layout.
 - The labware text parser is regex-based and can misread a page; sizes are shown with their source so they can be

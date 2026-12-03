@@ -7,7 +7,7 @@ const menus = [
     items: [
       { tag: "Bench", title: "Describe your bench", body: "List the labware and arrange it in 3D", href: "#how" },
       { tag: "Practice", title: "Practice in simulation", body: "The robot learns the task by trial and error", href: "#platform" },
-      { tag: "Live", title: "Watch and disturb", body: "Move a rack or plate and see it adapt", href: "#demo" },
+      { tag: "Live", title: "Watch and disturb", body: "Move a rack or plate and see it adapt", href: "#platform" },
       { tag: "Robot Pack", title: "Test report and parts list", body: "Simulation results, suppliers, build steps", href: "#platform" },
     ],
   },
@@ -21,10 +21,8 @@ const menus = [
   },
 ];
 const links = [
-  { label: "Preview", href: "#demo" },
   { label: "Company", href: "#company" },
   { label: "Pricing", href: "#pricing" },
-  { label: "Security", href: "#security" },
 ];
 // Away from the landing page (the studio) the section links lead back to it, and the bar is always opaque.
 const base = Astro.url.pathname === "/" ? "" : "/";

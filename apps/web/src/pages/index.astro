@@ -4,7 +4,6 @@ import Header from "@/components/landing/Header.astro";
 import Footer from "@/components/landing/Footer.astro";
 import PromptBox from "@/components/landing/PromptBox";
 import PlatformTabs from "@/components/landing/PlatformTabs";
-import DeploymentDemo from "@/components/landing/DeploymentDemo";
 
 const stack = ["MuJoCo", "Claude", "Keenable", "Creem", "Verda GPUs", "SO-101"];
 
@@ -152,21 +151,7 @@ const plans = [
       </div>
     </section>
 
-    <section id="demo" class="mx-auto max-w-[1320px] px-5 py-28 md:px-8">
-      <div class="mb-12 grid gap-6 md:grid-cols-[1fr_auto] md:items-end">
-        <div>
-          <p class="label text-ink/45">Preview</p>
-          <h2 class="mt-4 max-w-2xl text-[40px] font-normal leading-[1.02] tracking-[-0.04em] sm:text-[56px]">Described in a sentence. Practised on a virtual bench.</h2>
-          <p class="mt-5 max-w-xl text-ink/60">An illustrative animation of a bench arm moving labware. It is a preview of the idea, not a recording from a real lab.</p>
-        </div>
-        <a href="#top" data-focus-prompt class="label flex h-10 w-[190px] items-center justify-between rounded-[3px] bg-ink px-4 text-white hover:bg-accent">
-          Try your bench <span>→</span>
-        </a>
-      </div>
-      <DeploymentDemo client:visible />
-    </section>
-
-    <section id="company" class="mx-auto max-w-[1320px] px-5 pb-28 md:px-8">
+    <section id="company" class="mx-auto max-w-[1320px] px-5 py-28 md:px-8">
       <p class="label text-ink/45">Company</p>
       <h2 class="mt-4 max-w-4xl text-[32px] font-light leading-[1.15] tracking-[-0.03em] md:text-[44px]">
         We believe anyone who can describe a bench task should be able to hand it to a robot.<span class="text-ink/40"> Kone combines language models, physics simulation and reinforcement learning into one loop to make that possible.</span>
