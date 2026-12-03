@@ -147,13 +147,14 @@ export default function Studio({ simId, initialStage = "environment", initialPro
         setSwapping(false);
       }
     });
-  /** The suggestion for the job arrived: on a new scene its labware is put on the bench straight away (once), then
+  /** The suggestion for the job arrived: its labware is put on the empty bench straight away, then
    *  the suggested arm is offered. Pieces the bench has no room for are left in the menu. */
+  const placed = useRef(false); // the job's labware has been put on the bench during this page load
   const applySuggestion = async (found: Suggestion) => {
     const id = scene?.scene_id;
-    const key = `kone_labware_placed_${simId}`;
-    if (id && !localStorage.getItem(key) && !benchLabware.length) {
-      localStorage.setItem(key, "1");
+    // Once per page load, and only onto an empty bench: a scene rebuilt from its prompt starts empty again.
+    if (id && !placed.current && !benchLabware.length) {
+      placed.current = true;
       let last: SceneBundle | undefined;
       for (const a of found.assets) {
         if (!a.spec) continue;
