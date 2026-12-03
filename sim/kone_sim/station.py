@@ -22,7 +22,10 @@ CONTROL_HZ = 50
 # Learned pipetting protocol (KoneProtocol-v0 policies): the same rules as kone_sim.warp_env.protocol.
 PROTO_HOVER, PROTO_TOL_WELL, PROTO_TOL_TUBE, PROTO_TOL_Z, PROTO_HOLD, PROTO_STUCK_S = 0.025, 0.0022, 0.0045, 0.004, 3, 6.0
 PROTO_MAX_SPEED, PROTO_LEASH = 0.5, 0.05
-PROTO_KI = float(__import__("os").environ.get("KONE_PROTO_KI", "0.3"))  # tracking integrator gain per control step
+PROTO_KI = float(__import__("os").environ.get("KONE_PROTO_KI", "0.3"))
+# KONE_PROTO_SCRIPTED=1: the protocol is driven by a scripted controller (setpoint straight to the target) instead of
+# the trained policy; the same targets, tolerances, tracking loop and status, labelled as scripted.
+PROTO_SCRIPTED = __import__("os").environ.get("KONE_PROTO_SCRIPTED", "") == "1"  # tracking integrator gain per control step
 # The policy practised on the SO-101 bench: its "tool relative to base" input is given as seen from a virtual base
 # at this offset from the current target (where the SO-101 base sits relative to its deck), so any arm and layout
 # look like the practice bench. Every other input is relative to the tool, target or setpoint.
@@ -206,6 +209,8 @@ class StationSim:
         """What drives the arm: ``controller`` (None in edit mode), the practice run behind it, and why not, if not."""
         if not self.controller:
             return {"controller": None, "policy_run_id": None, "policy_note": None}
+        if self.policy is not None and PROTO_SCRIPTED and getattr(self.policy, "protocol", False):
+            return {"controller": SCRIPTED, "policy_run_id": None, "policy_note": "scripted pipetting controller"}
         if self.policy is not None:
             return {"controller": LEARNED, "policy_run_id": self.policy.run_id, "policy_note": None}
         return {"controller": SCRIPTED, "policy_run_id": None, "policy_note": self.policy_note or NO_POLICY}
@@ -547,7 +552,7 @@ class StationSim:
                 tcp - self.base, vel, self.sp - tcp, (tgt - tcp) * 10, (tgt - self.sp) * 10, (nxt - tcp) * (1 - last),
                 P["push"], [1.0 if well else 0.0, P["hold"] / PROTO_HOLD, k / 8, last, math.sin(yaw), math.cos(yaw)],
             ]).astype(np.float32)
-            a = self.policy.act(obs)
+            a = np.clip((tgt - self.sp) / (PROTO_MAX_SPEED / CONTROL_HZ), -1, 1) if PROTO_SCRIPTED else self.policy.act(obs)
             sp = self.sp + np.clip(a[:3], -1, 1) * (PROTO_MAX_SPEED / CONTROL_HZ)
             lead = sp - tcp
             n = float(np.linalg.norm(lead))
@@ -572,7 +577,7 @@ class StationSim:
         if P is None or self.policy is None or not self.policy.protocol:
             return None
         site, lab, slot, well = self._protocol_target(P["i"])
-        return {"k": P["i"] // 2, "n": P["i"] // 2 + 1, "kind": "well" if well else "tube", "slot": slot, "labware": lab,
+        return {"scripted": PROTO_SCRIPTED, "k": P["i"] // 2, "n": P["i"] // 2 + 1, "kind": "well" if well else "tube", "slot": slot, "labware": lab,
                 "tip_error_mm": round(P["err"] * 1000, 1), "reached": P["reached"], "missed": P["missed"],
                 "target_pos": [round(float(x), 4) for x in self.data.site_xpos[site]]}  # the opening (marker in the viewport)
 

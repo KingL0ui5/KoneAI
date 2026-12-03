@@ -412,7 +412,7 @@ export default function Studio({ simId, initialStage = "environment", initialPro
                     transfer {Math.min(live.protocol.k + 1, live.protocol.n)} of {live.protocol.n} · {live.phase === "aspirate" || live.phase === "to_tube" ? "aspirate from tube" : "dispense into well"} {live.protocol.slot ?? ""}
                   </div>
                   <div className="label mt-0.5 text-[10px] text-neutral-500">
-                    learned policy (RL) · tip error {live.protocol.tip_error_mm != null ? live.protocol.tip_error_mm.toFixed(1) : "–"} mm · {live.protocol.reached} reached
+                    {live.protocol.scripted ? "scripted controller" : "learned policy (RL)"} · tip error {live.protocol.tip_error_mm != null ? live.protocol.tip_error_mm.toFixed(1) : "–"} mm · {live.protocol.reached} reached
                     {live.protocol.missed ? ` · ${live.protocol.missed} missed` : ""}
                   </div>
                 </>
