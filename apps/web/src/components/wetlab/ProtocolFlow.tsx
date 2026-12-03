@@ -4,11 +4,13 @@ import { isPaper, paperText } from "@/lib/paper";
 import { CATEGORY_IDS, isProtocolText, isUrl, wetlab, type Bundle, type Category, type Found, type PackOrder, type PackQuote } from "@/lib/wetlab";
 import HardwareStage, { type CatState } from "./HardwareStage";
 import PackStage from "./PackStage";
+import ProtocolStage from "./ProtocolStage";
 import RunStage from "./RunStage";
 
-type StageId = "ask" | "run" | "hardware" | "pack";
+type StageId = "ask" | "protocol" | "run" | "hardware" | "pack";
 const STAGES: { id: StageId; label: string }[] = [
-  { id: "ask", label: "Protocol" },
+  { id: "ask", label: "Source" },
+  { id: "protocol", label: "Protocol" },
   { id: "run", label: "Robot run" },
   { id: "hardware", label: "Hardware" },
   { id: "pack", label: "Pack" },
@@ -70,7 +72,7 @@ export default function ProtocolFlow() {
   };
   const show = (b: Bundle) => {
     load(b);
-    setStage("run");
+    setStage("protocol");
     window.history.replaceState(null, "", `/protocol?id=${b.protocol.protocol_id}`);
   };
   const run = async (what: NonNullable<typeof busy>, job: () => Promise<unknown>) => {
@@ -94,7 +96,7 @@ export default function ProtocolFlow() {
       (id === "p_demo_qpcr" ? wetlab.demo() : wetlab.get(id))
         .then((b) => {
           load(b);
-          setStage(orderId ? "pack" : "run");
+          setStage(orderId ? "pack" : "protocol");
         })
         .catch(() => undefined);
     if (!orderId) return;
@@ -189,13 +191,13 @@ export default function ProtocolFlow() {
 
       {stage === "ask" && (
         <main className="lab-glow lab-dots relative isolate flex flex-1 flex-col items-center overflow-hidden px-5 pb-24 pt-[12vh]">
-          <p className="label text-ink/55">[ Ask → Watch the robot → Buy the plan ]</p>
+          <p className="label text-ink/55">[ Paper → Protocol → Robot run ]</p>
           <h1 className="mt-6 text-center text-[42px] font-normal leading-[0.98] tracking-[-0.045em] sm:text-[68px]">
             What should the
             <br />
             robot run?
           </h1>
-          <p className="mt-6 max-w-xl text-center text-lg text-ink/60">Name a protocol, ask a question, paste a link, or drop a paper here. Kone finds the method, checks every number against its source and runs it on a virtual bench.</p>
+          <p className="mt-6 max-w-xl text-center text-lg text-ink/60">Drop a paper, search for one, or type the protocol yourself. Kone writes the protocol out step by step, checks every number against the source, and the robot runs it on a virtual bench.</p>
 
           <div className="mt-10 w-full max-w-[700px]">
             <form
@@ -298,6 +300,7 @@ export default function ProtocolFlow() {
         </main>
       )}
 
+      {bundle && stage === "protocol" && <ProtocolStage protocol={bundle.protocol} onRun={() => setStage("run")} onBack={startOver} />}
       {bundle && stage === "run" && <RunStage protocol={bundle.protocol} cats={ready} onNext={() => setStage("hardware")} />}
       {bundle && stage === "hardware" && <HardwareStage protocol={bundle.protocol} cats={cats} onSearch={searchHardware} onNext={() => setStage("pack")} />}
       {bundle && stage === "pack" && (

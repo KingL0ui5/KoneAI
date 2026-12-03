@@ -125,7 +125,8 @@ async def shortlist(protocol_id: str, body: dict):
 
 @router.post("/protocol/{protocol_id}/simulate")
 async def simulate(protocol_id: str, body: dict):
-    """Run the plan's dilution series in the MuJoCo pipetting cell with the scripted controller (``pipetting_run/v1``)."""
+    """Run the plan in the MuJoCo pipetting cell with the scripted controller (``pipetting_run/v1``). ``phases`` picks
+    which parts of the protocol to run; without it, only the dilution series."""
     plan = orders.get_protocol(protocol_id)["plan"]
 
     def number(name: str, default: float, lo: float, hi: float) -> float:
@@ -140,7 +141,9 @@ async def simulate(protocol_id: str, body: dict):
         offset = (0.0, 0.0)
     if len(offset) != 2:
         offset = (0.0, 0.0)
-    return await asyncio.to_thread(simulate_plan, plan, speed_mm_s=number("speed_mm_s", 150, 20, 800), labware_offset_mm=offset,
+    wanted = body.get("phases") if isinstance(body.get("phases"), list) else []
+    phases = tuple(p for p in ("dilution_series", "master_mix", "template") if p in wanted) or ("dilution_series",)
+    return await asyncio.to_thread(simulate_plan, plan, phases=phases, speed_mm_s=number("speed_mm_s", 150, 20, 800), labware_offset_mm=offset,
                                    repeatability_mm=number("repeatability_mm", 0, 0, 5), systematic_pct=number("systematic_pct", 0, 0, 30),
                                    random_pct=number("random_pct", 0, 0, 30), seed=int(number("seed", 0, 0, 1e6)))
 

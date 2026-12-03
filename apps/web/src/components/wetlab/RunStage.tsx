@@ -2,7 +2,11 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button, Card } from "@/components/studio/Panels";
 import { num, wetlab, type Category, type PipettingRun, type Protocol } from "@/lib/wetlab";
 
-const PLAYBACK = 10; // times faster than the simulated clock
+const REPLAY_S = 30; // the whole run is replayed in about this many seconds
+const PHASES = ["dilution_series", "master_mix", "template"];
+const PHASE: Record<string, string> = { dilution_series: "Standard curve", master_mix: "Master mix into the plate", template: "Template into the plate" };
+/** The main studio: an arm handling this protocol's labware in the 3D simulation. */
+const STUDIO_PROMPT = "We move 96-well plates (12.8×8.5×1.4 cm) and 1.5 mL tube racks (9×6×4 cm) from the bench into a carrier in a 30 m² lab";
 const ROLE_FILL: Record<string, string> = { standard: "#0c9c8c", unknown: "#9cc8f5", no_template_control: "#ffffff" };
 const host = (url: string) => new URL(url).hostname.replace(/^www\./, "");
 const place = (p: { well: string }) => p.well.replace(/_/g, " ");
@@ -113,7 +117,9 @@ function Stage({ state, title, children }: { state: "done" | "active" | "todo" |
 
 export default function RunStage({ protocol, cats, onNext }: { protocol: Protocol; cats: Category[]; onNext: () => void }) {
   const plan = protocol.plan;
-  const steps = useMemo(() => plan.steps.filter((s) => s.phase === plan.robot_demo.phase), [plan]);
+  const steps = plan.steps;
+  const [view, setView] = useState<"pipetting" | "arm">("pipetting");
+  const studio = `/studio/${protocol.protocol_id.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 30)}?prompt=${encodeURIComponent(STUDIO_PROMPT)}`;
   const pipettes = useMemo(() => choices(cats, ["pipette", "liquid_handler"], "systematic_error_pct"), [cats]);
   const arms = useMemo(() => choices(cats, ["robot_arm"], "repeatability_mm"), [cats]);
   const [offset, setOffset] = useState(0);
@@ -133,6 +139,7 @@ export default function RunStage({ protocol, cats, onNext }: { protocol: Protoco
     try {
       setRun(
         await wetlab.simulate(protocol.protocol_id, {
+          phases: PHASES,
           labware_offset_mm: [offset, 0],
           systematic_pct: pipette >= 0 ? pipettes[pipette].value : 0,
           repeatability_mm: arm >= 0 ? arms[arm].value : 0,
@@ -153,8 +160,9 @@ export default function RunStage({ protocol, cats, onNext }: { protocol: Protoco
   useEffect(() => {
     if (!run) return;
     const began = performance.now();
+    const speed = Math.max(10, run.duration_s / REPLAY_S);
     const tick = (now: number) => {
-      const sim = ((now - began) / 1000) * PLAYBACK;
+      const sim = ((now - began) / 1000) * speed;
       setT(Math.min(sim, run.duration_s));
       if (sim < run.duration_s) frame.current = requestAnimationFrame(tick);
     };
@@ -197,11 +205,35 @@ export default function RunStage({ protocol, cats, onNext }: { protocol: Protoco
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <span className="label text-[10px] text-accent">Robot run · MuJoCo</span>
-            <h2 className="mt-1 text-[22px] tracking-tight text-ink">The dilution series on a virtual bench</h2>
+            <h2 className="mt-1 text-[22px] tracking-tight text-ink">Your protocol on a virtual bench</h2>
           </div>
-          <span className="label text-[10px] text-neutral-400">{run ? `${num(Math.round(t))} / ${num(Math.round(run.duration_s))} s · played ${PLAYBACK}× faster` : busy ? "starting the simulation…" : ""}</span>
+          <div className="flex gap-1">
+            {(
+              [
+                ["pipetting", "Pipetting"],
+                ["arm", "3D arm studio"],
+              ] as const
+            ).map(([id, label]) => (
+              <button key={id} onClick={() => setView(id)} className={`label h-8 rounded-[3px] px-3 text-[10px] transition-colors ${view === id ? "bg-ink text-white" : "bg-ink/[0.06] text-ink hover:bg-ink hover:text-white"}`}>
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="mt-3">
+        {view === "arm" && (
+          <div className="mt-3">
+            <iframe src={studio} title="3D arm studio" className="h-[640px] w-full rounded-[6px] bg-paper shadow-[inset_0_0_0_1px_var(--color-line)]" />
+            <p className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] leading-relaxed text-neutral-400">
+              <span>The main 3D simulation: a robot arm moves this protocol's plate and tube rack on the bench. It needs the sim server running.</span>
+              <a href={studio} target="_blank" rel="noopener" className="label text-[10px] text-accent hover:underline">
+                Open full screen ↗
+              </a>
+            </p>
+          </div>
+        )}
+        <div className={view === "pipetting" ? "" : "hidden"}>
+        <p className="label mt-2 text-[10px] text-neutral-400">{run ? `${num(Math.round(t))} / ${num(Math.round(run.duration_s))} s simulated · replayed in about ${REPLAY_S} s` : busy ? "starting the simulation…" : ""}</p>
+        <div className="mt-2">
           {run ? <Deck run={run} t={t} /> : <div className="flex aspect-[16/10] items-center justify-center rounded-[6px] bg-paper text-[13px] text-neutral-400">{error ?? "Starting the simulation…"}</div>}
         </div>
         <div className="mt-3 flex flex-wrap items-end gap-x-5 gap-y-3 text-[11px] text-neutral-500">
@@ -273,6 +305,7 @@ export default function RunStage({ protocol, cats, onNext }: { protocol: Protoco
             </div>
           </div>
         )}
+        </div>
         <p className="mt-3 text-[11px] leading-relaxed text-neutral-400">
           A pipetting head with a scripted controller, no learning yet. MuJoCo simulates the head's motion; liquid is tracked as numbers. Volume errors are a model, not a measurement.
         </p>
@@ -295,17 +328,19 @@ export default function RunStage({ protocol, cats, onNext }: { protocol: Protoco
               {plan.totals.transfers} transfers, {plan.totals.tips} tips, one 96-well plate
             </Stage>
             <Stage state={finished ? "done" : run ? "active" : "todo"} title="Robot run">
-              {!run ? "Starting…" : finished ? `${steps.length} dilution transfers done` : active ? `Transfer ${doneCount + 1} of ${steps.length}: ${num(active.volume_ul)} µL ${place(active.from)} → ${place(active.to)}` : "Moving…"}
+              {!run ? "Starting…" : finished ? `${steps.length} transfers done` : active ? `Transfer ${doneCount + 1} of ${steps.length}: ${num(active.volume_ul)} µL ${place(active.from)} → ${place(active.to)}` : "Moving…"}
             </Stage>
             <Stage state={!finished ? "todo" : run!.metrics.missed > 0 ? "warn" : "done"} title="Result">
               {finished ? `${run!.metrics.missed} missed · last standard ${last && last.simulated > 0 ? `${last.error_pct > 0 ? "+" : ""}${num(last.error_pct)}%` : "empty"}` : "After the run"}
             </Stage>
           </ol>
-          <div ref={list} className="relative mt-3 max-h-[190px] overflow-y-auto rounded-[4px] bg-paper p-1.5">
-            {steps.map((s) => {
+          <div ref={list} className="relative mt-3 max-h-[260px] overflow-y-auto rounded-[4px] bg-paper p-1.5">
+            {steps.map((s, k) => {
               const st = status(s.n);
               return (
-                <div key={s.n} data-n={s.n} className={`flex items-center gap-2 rounded-[3px] px-2 py-1 font-mono text-[11px] ${st === "active" ? "bg-white shadow-[0_0_0_1px_var(--color-accent)]" : ""} ${st === "todo" ? "text-neutral-400" : "text-ink"}`}>
+                <div key={s.n}>
+                  {(k === 0 || steps[k - 1].phase !== s.phase) && <div className="label px-2 pb-1 pt-2 text-[9px] text-neutral-400">{PHASE[s.phase] ?? s.phase}</div>}
+                <div data-n={s.n} className={`flex items-center gap-2 rounded-[3px] px-2 py-1 font-mono text-[11px] ${st === "active" ? "bg-white shadow-[0_0_0_1px_var(--color-accent)]" : ""} ${st === "todo" ? "text-neutral-400" : "text-ink"}`}>
                   <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${st === "done" ? "bg-accent" : st === "missed" ? "bg-[#d6402b]" : st === "active" ? "animate-pulse bg-accent" : "bg-neutral-300"}`} />
                   <span className="w-[52px] shrink-0 text-right">{num(s.volume_ul)} µL</span>
                   <span className="min-w-0 flex-1 truncate">
@@ -313,6 +348,7 @@ export default function RunStage({ protocol, cats, onNext }: { protocol: Protoco
                     {s.mix_after ? " · mix" : ""}
                   </span>
                   <span className="shrink-0 text-[10px] text-neutral-400">{st === "missed" ? "missed" : st === "active" ? "now" : st === "done" ? "✓" : ""}</span>
+                </div>
                 </div>
               );
             })}

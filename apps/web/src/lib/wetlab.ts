@@ -81,7 +81,7 @@ export const wetlab = {
   demo: () => call<Bundle>("/api/protocol/demo"),
   get: (id: string) => call<Bundle>(`/api/protocol/${id}`),
   hardware: (id: string, category: string, refresh = false) => call<Category>(`/api/protocol/${id}/hardware`, { category, refresh }),
-  simulate: (id: string, params: { labware_offset_mm?: [number, number]; systematic_pct?: number; random_pct?: number; repeatability_mm?: number; speed_mm_s?: number }) =>
+  simulate: (id: string, params: { labware_offset_mm?: [number, number]; systematic_pct?: number; random_pct?: number; repeatability_mm?: number; speed_mm_s?: number; phases?: string[] }) =>
     call<PipettingRun>(`/api/protocol/${id}/simulate`, params),
   quote: (id: string) => call<PackQuote>(`/api/protocol/${id}/quote`, {}),
   checkout: (quote_id: string, account: string) => call<PackCheckout>("/api/protocol/checkout", { quote_id, account }),

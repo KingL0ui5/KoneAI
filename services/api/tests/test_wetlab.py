@@ -205,6 +205,8 @@ def test_the_dilution_series_runs_in_the_pipetting_cell(client, protocol):
     bad = client.post("/api/protocol/p_test/simulate", json={"labware_offset_mm": [3, 0], "systematic_pct": "nonsense"}).json()
     assert bad["metrics"]["missed"] > 0 and bad["params"]["systematic_pct"] == 0  # a rack 3 mm off is missed; bad input is ignored
     assert client.post("/api/protocol/p_none/simulate", json={}).status_code == 404
+    whole = client.post("/api/protocol/p_test/simulate", json={"phases": ["template", "master_mix", "dilution_series", "nonsense"]}).json()
+    assert whole["phases"] == ["dilution_series", "master_mix", "template"] and whole["steps_run"] > run["steps_run"] and whole["metrics"]["missed"] == 0
 
 
 def test_a_dropped_paper_keeps_its_file_name_as_the_source():
