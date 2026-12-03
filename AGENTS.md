@@ -141,6 +141,8 @@ plate map), `RunStage.tsx` (robot run on the left, live pipeline and protocol on
 A dropped paper is read in the browser (`src/lib/paper.ts`): pdf.js is loaded from the jsDelivr CDN on first use, a long
 paper is cut to its first page plus the pages that talk most about the PCR set-up, and the text goes to
 `POST /api/protocol/read` as `text` with the file name as `title`. The file itself is never uploaded.
+A paper can also be attached (or dropped) in the landing page prompt bar (`components/landing/PromptBox.tsx`): on
+submit it is read the same way and the page opens `/protocol?id=...`. A typed prompt is ignored while a paper is attached.
 
 1. Find: `POST /api/protocol/find`. Claude turns the request into up to three searches, Keenable runs them, code ranks
    the pages. A link or pasted protocol text skips the search.
