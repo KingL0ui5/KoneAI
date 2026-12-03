@@ -136,7 +136,7 @@ export default function ProtocolFlow() {
             </span>
           </a>
           <span className="text-neutral-300">/</span>
-          <span className="font-mono text-xs text-neutral-500">{bundle ? bundle.protocol.protocol_id : "protocol"}</span>
+          <span className="max-w-[320px] truncate text-xs text-neutral-500" title={bundle?.protocol.title}>{bundle ? bundle.protocol.title : "Protocol"}</span>
           <nav className="label hidden items-center gap-2 whitespace-nowrap text-[10px] lg:flex">
             {STAGES.map((s, i) => (
               <span key={s.id} className="flex items-center gap-2">

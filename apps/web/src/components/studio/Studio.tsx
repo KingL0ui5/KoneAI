@@ -5,6 +5,7 @@ import type { Asset } from "@/lib/assets";
 import type { Suggestion } from "@/lib/assets";
 import type { SimManifest, SimStatus } from "@/lib/sim";
 import { STAGES, type Stage } from "@/lib/stages";
+import { wetlab } from "@/lib/wetlab";
 import { DEFAULT_ROBOT_ID, type Robot } from "@/lib/robots";
 import AssetMenu from "./AssetMenu";
 import ChatPanel from "./ChatPanel";
@@ -31,6 +32,10 @@ export default function Studio({ simId, initialStage = "environment", initialPro
   const [session, setSession] = useState<Session | null>(null);
   const [live, setLive] = useState<Live | null>(null);
   const [connected, setConnected] = useState(false);
+  const [protocolTitle, setProtocolTitle] = useState<string | null>(null); // a studio opened from a protocol links back to it by title
+  useEffect(() => {
+    if (simId.startsWith("p_")) wetlab.get(simId).then((b) => setProtocolTitle(b.protocol.title), () => {});
+  }, [simId]);
   const [headerSlot] = useState(() => document.getElementById("header-status")); // the site header shows the stage and the sim status
   const [spawnable, setSpawnable] = useState<string[]>([]);
   const [carton, setCarton] = useState<string | null>(null);
@@ -436,8 +441,8 @@ export default function Studio({ simId, initialStage = "environment", initialPro
         createPortal(
           <>
             {simId.startsWith("p_") && (
-              <a href={`/protocol?id=${simId}`} title="Back to the protocol and the robot run" className="font-mono normal-case tracking-normal hover:text-accent">
-                ← {simId}
+              <a href={`/protocol?id=${simId}`} title="Back to the protocol and the robot run" className="max-w-[260px] truncate normal-case tracking-normal hover:text-accent">
+                ← {protocolTitle ?? "Protocol"}
               </a>
             )}
             <span className="text-ink/60">{STAGES.find((x) => x.id === stage)!.label}</span>

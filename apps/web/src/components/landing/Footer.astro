@@ -1,36 +1,13 @@
 ---
 import Logo from "./Logo.astro";
-
-const columns = [
-  { title: "Platform", links: ["Bench", "Practice", "Live", "Robot Pack"] },
-  { title: "Resources", links: ["Docs", "Labware library", "Notes", "Changelog"] },
-  { title: "Company", links: ["About", "Careers", "Press", "Contact"] },
-  { title: "Legal", links: ["Privacy", "Terms", "Security"] },
-];
 ---
 
 <footer class="relative overflow-hidden border-t border-line">
-  <div class="mx-auto grid max-w-[1320px] gap-10 px-5 pt-16 md:grid-cols-[1.6fr_repeat(4,1fr)] md:px-8">
+  <div class="mx-auto grid max-w-[1320px] gap-10 px-5 pt-16 md:px-8">
     <div>
       <Logo />
       <p class="mt-4 max-w-60 text-sm text-neutral-500">See your lab robot do the task before you buy it.</p>
     </div>
-    {
-      columns.map((c) => (
-        <div>
-          <h4 class="label mb-4 text-neutral-400">{c.title}</h4>
-          <ul class="space-y-2.5 text-sm text-ink/80">
-            {c.links.map((l) => (
-              <li>
-                <a href="#" class="hover:text-accent">
-                  {l}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))
-    }
   </div>
 
   <div aria-hidden="true" class="pointer-events-none mt-10 select-none whitespace-nowrap text-center font-mono text-[19vw] font-medium leading-[0.8] tracking-[-0.06em] text-transparent [-webkit-text-stroke:1px_#c9d6d8] md:text-[17vw]">
@@ -40,7 +17,6 @@ const columns = [
   <div class="relative border-t border-line bg-paper">
     <div class="label mx-auto flex max-w-[1320px] flex-wrap justify-between gap-3 px-5 py-5 text-[10px] text-neutral-500 md:px-8">
       <span>{new Date().getFullYear()} © Kone AI</span>
-      <span>MuJoCo · Creem · Keenable</span>
       <a href="#top" class="hover:text-ink">Back to top ↑</a>
     </div>
   </div>
