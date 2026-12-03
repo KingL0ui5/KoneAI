@@ -20,12 +20,12 @@ const team = ["Your name", "Teammate", "Teammate", "Teammate"];
 
 // Mirrors the backend: the Creem catalogue (integrations/creem.py) and the training fees (jobs/pricing.py).
 const plans = [
-  { name: "Set up", price: "€0", unit: "", features: ["Describe your bench or attach a paper", "Your bench built in simulation", "Arrange the labware and pick the arm", "No card needed"], cta: "Start free" },
-  { name: "Training run", price: "€1.20", unit: "per GPU minute", features: ["Covers the GPU time of the practice runs", "About 15 minutes for a new bench: around €18", "Free when we already have practice runs for your arm", "Paid before training starts"], cta: "Describe your task", featured: true },
-  { name: "Training result", price: "€5–30", unit: "only if it passes", features: ["Charged only for a passed test report", "€5 at the pass marks, €1.50 per point above them", "Never more than €30", "Opens the live robot you can watch and disturb"], cta: "Describe your task" },
-  { name: "Robot Pack", price: "€49", unit: "one-off", features: ["Parts list with supplier links", "Build steps for your arm lengths", "Robot model for your bench", "Only sold if the tests pass"], cta: "Describe your task" },
-  { name: "Layout changes", price: "€29", unit: "3 credits", features: ["New labware or a new bench layout", "Re-tested in simulation", "Updated Robot Pack", "Credits never expire"], cta: "Describe your task" },
-  { name: "Protocol Pack", price: "€19", unit: "one-off", features: ["Your qPCR protocol as a pipetting plan", "Every transfer and every well", "Hardware shortlist with the makers' specifications", "The source and quote behind each number"], cta: "Attach a paper" },
+  { name: "Set up", price: "€0", unit: "", features: ["Describe your bench or attach a paper", "Your bench built in simulation", "Arrange the labware and pick the arm", "No card needed"] },
+  { name: "Training run", price: "€1.20", unit: "per GPU minute", features: ["Covers the GPU time of the practice runs", "About 15 minutes for a new bench: around €18", "Free when we already have practice runs for your arm", "Paid before training starts"], featured: true },
+  { name: "Training result", price: "€5–30", unit: "only if it passes", features: ["Charged only for a passed test report", "€5 at the pass marks, €1.50 per point above them", "Never more than €30", "Opens the live robot you can watch and disturb"] },
+  { name: "Robot Pack", price: "€49", unit: "one-off", features: ["Parts list with supplier links", "Build steps for your arm lengths", "Robot model for your bench", "Only sold if the tests pass"] },
+  { name: "Layout changes", price: "€29", unit: "3 credits", features: ["New labware or a new bench layout", "Re-tested in simulation", "Updated Robot Pack", "Credits never expire"] },
+  { name: "Protocol Pack", price: "€19", unit: "one-off", features: ["Your qPCR protocol as a pipetting plan", "Every transfer and every well", "Hardware shortlist with the makers' specifications", "The source and quote behind each number"] },
 ];
 ---
 
@@ -248,16 +248,6 @@ const plans = [
                     </li>
                   ))}
                 </ul>
-                <a
-                  href="#top"
-                  data-focus-prompt
-                  class:list={[
-                    "label mt-8 flex h-10 items-center justify-between rounded-[3px] px-4 transition-colors",
-                    p.featured ? "bg-white text-ink hover:bg-accent hover:text-white" : "bg-ink/[0.06] text-ink hover:bg-ink hover:text-white",
-                  ]}
-                >
-                  {p.cta} <span>→</span>
-                </a>
               </div>
             ))
           }
