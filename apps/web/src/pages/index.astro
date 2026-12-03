@@ -7,9 +7,6 @@ import PlatformTabs from "@/components/landing/PlatformTabs";
 
 const stack = ["MuJoCo", "Claude", "Keenable", "Creem", "Verda GPUs", "SO-101"];
 
-const statement =
-  "Moving tubes, plates and dishes around a bench is still done by hand, because automating a lab is a months-long integration project. We are turning that into a conversation: describe the task, watch a robot arm learn it in a virtual copy of your bench, and buy the parts list and the proof.";
-
 const steps = [
   { tag: "Describe", title: "Show us the bench", body: "“We move 50 mL tubes and 96-well plates from the rack into a transport box.” Kone reads the labware sizes and weights and tells you what the robot can handle.", visual: "prompt" },
   { tag: "Simulate", title: "Watch it learn", body: "Your bench appears in MuJoCo with an arm sized for it. The robot practises the task by reinforcement learning; drag labware away and refine by chat.", visual: "sim" },
@@ -32,16 +29,6 @@ const plans = [
 
   <main>
     <section id="top" class="lab-glow lab-dots relative isolate -mt-16 flex min-h-[100svh] flex-col items-center justify-center overflow-hidden px-5 pb-28 pt-40">
-      <div class="label vertical-label absolute left-7 top-[34%] hidden rotate-180 text-[10px] text-ink/45 xl:block">
-        Joint torque <span class="ml-2 text-ink" data-tick="torque">12.4 N·m</span>
-      </div>
-      <div class="label vertical-label absolute right-7 top-[22%] hidden text-[10px] text-ink/45 xl:block">
-        Mean reward <span class="ml-2 text-ink" data-tick="reward">0.941</span>
-      </div>
-      <div class="label vertical-label absolute bottom-[26%] right-14 hidden text-[10px] text-ink/45 xl:block">
-        Sim rate <span class="ml-2 text-ink">500 Hz</span>
-      </div>
-
       <p class="label text-ink/55">[ Describe → Watch → Buy the proof ]</p>
       <h1 class="mt-6 text-center text-[46px] font-normal leading-[0.98] tracking-[-0.045em] sm:text-[76px]">
         See your lab robot work<br />before you buy it
@@ -57,16 +44,6 @@ const plans = [
       <p class="label text-center text-[10px] text-ink/45">Built on</p>
       <div class="mx-auto mt-6 flex max-w-4xl flex-wrap items-center justify-center gap-x-14 gap-y-4 px-5 font-mono text-[17px] tracking-tight text-ink/45">
         {stack.map((s) => <span>{s}</span>)}
-      </div>
-    </section>
-
-    <section class="px-3">
-      <div class="lab-band relative mx-auto max-w-[1400px] overflow-hidden rounded-[6px] px-6 py-32 md:px-24">
-        <span class="label vertical-label absolute left-5 top-16 hidden rotate-180 text-[10px] text-ink/50 md:block">Bench setup · described in plain words</span>
-        <span class="label vertical-label absolute bottom-16 right-5 hidden text-[10px] text-ink/50 md:block">Practice runs · in simulation</span>
-        <p id="statement" class="max-w-4xl text-[32px] font-light leading-[1.15] tracking-[-0.025em] md:text-[48px]">
-          {statement.split(" ").map((w) => <span class="reveal-word">{w} </span>)}
-        </p>
       </div>
     </section>
 
@@ -158,45 +135,6 @@ const plans = [
       <h2 class="mt-4 max-w-4xl text-[32px] font-light leading-[1.15] tracking-[-0.03em] md:text-[44px]">
         We believe anyone who can describe a bench task should be able to hand it to a robot.<span class="text-ink/40"> Kone combines language models, physics simulation and reinforcement learning into one loop to make that possible.</span>
       </h2>
-
-      <div class="mt-14 grid auto-rows-[260px] gap-3 md:grid-cols-4">
-        <a href="#top" data-focus-prompt class="group relative flex flex-col justify-between overflow-hidden rounded-[6px] bg-ink p-6 text-white md:row-span-2">
-          <div>
-            <p class="label text-[10px] text-white/45">Now available</p>
-            <h3 class="mt-2 text-[28px] font-normal tracking-tight">Kone Studio</h3>
-            <p class="mt-1 text-sm text-white/55">Prompt-to-simulation bench editor with an AI copilot</p>
-          </div>
-          <div class="lab-panel absolute inset-x-0 bottom-0 h-1/2 opacity-80"></div>
-          <span class="label relative flex justify-between text-white">Open <span class="transition group-hover:translate-x-1">→</span></span>
-        </a>
-        <div class="relative flex flex-col justify-between overflow-hidden rounded-[6px] bg-[#123036] p-6 text-white">
-          <div>
-            <p class="label text-[10px] text-white/45">In development</p>
-            <h3 class="mt-2 text-[28px] font-normal tracking-tight">Policy training</h3>
-            <p class="mt-1 text-sm text-white/55">Reinforcement learning on your own bench layout</p>
-          </div>
-          <div class="h-1 w-full rounded bg-white/10"><div class="h-1 w-2/3 rounded bg-gradient-to-r from-sky to-aqua"></div></div>
-        </div>
-        <div id="security" class="flex flex-col justify-between rounded-[6px] bg-white p-6 shadow-[0_0_0_1px_rgb(7_9_16/0.06)]">
-          <p class="label text-[10px] text-ink/45">Security</p>
-          <div>
-            <h3 class="text-[22px] font-normal leading-tight tracking-tight">Your bench layouts and test reports stay yours</h3>
-            <p class="mt-2 text-sm text-ink/55">Export the robot model as standard MJCF, any time.</p>
-          </div>
-        </div>
-        <a href="#" class="lab-band group flex flex-col justify-between rounded-[6px] p-6">
-          <p class="label text-[10px] text-ink/55">Scope</p>
-          <span class="flex items-end justify-between text-[22px] font-normal leading-tight tracking-tight">
-            Light labware on a benchtop <span class="label text-ink transition group-hover:translate-x-1">→</span>
-          </span>
-        </a>
-        <a href="#" class="group flex flex-col justify-between rounded-[6px] bg-ink p-6 text-white md:col-span-3">
-          <p class="label text-[10px] text-white/45">Careers</p>
-          <span class="flex items-end justify-between text-[22px] font-normal leading-tight tracking-tight">
-            Build robots with us <span class="label transition group-hover:translate-x-1">→</span>
-          </span>
-        </a>
-      </div>
     </section>
 
     <section id="pricing" class="border-t border-line">
@@ -243,25 +181,3 @@ const plans = [
 
   <Footer />
 </Base>
-
-<script>
-  const words = [...document.querySelectorAll<HTMLElement>("#statement .reveal-word")];
-  const statement = document.getElementById("statement")!;
-  const reveal = () => {
-    const r = statement.getBoundingClientRect();
-    const progress = Math.min(1, Math.max(0, (window.innerHeight * 0.85 - r.top) / (r.height + window.innerHeight * 0.35)));
-    const lit = Math.round(progress * words.length);
-    words.forEach((w, i) => w.toggleAttribute("data-on", i < lit));
-  };
-  reveal();
-  window.addEventListener("scroll", reveal, { passive: true });
-
-  const torque = document.querySelector<HTMLElement>('[data-tick="torque"]');
-  const reward = document.querySelector<HTMLElement>('[data-tick="reward"]');
-  let t = 0;
-  setInterval(() => {
-    t += 1;
-    if (torque) torque.textContent = `${(12 + Math.sin(t / 3) * 1.6).toFixed(1)} N·m`;
-    if (reward) reward.textContent = Math.min(0.999, 0.9 + Math.log1p(t) * 0.012).toFixed(3);
-  }, 450);
-</script>
