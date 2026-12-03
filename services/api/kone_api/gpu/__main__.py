@@ -1,7 +1,7 @@
 """GPU worker operations from the terminal (the backend does the same things on its own when the website asks).
 
     uv run python -m kone_api.gpu balance            # Verda credit left
-    uv run python -m kone_api.gpu types              # instance types available now, cheapest first
+    uv run python -m kone_api.gpu types              # instance types available now, best ranked first
     uv run python -m kone_api.gpu up                 # start (or reconnect to) the worker; prints progress
     uv run python -m kone_api.gpu train --preset arm --steps 500000   # run a training job and follow it
     uv run python -m kone_api.gpu status             # worker, machine load and runs
@@ -43,20 +43,25 @@ async def cmd_types(args):
         for n in names:
             where.setdefault(n, []).append(loc)
     key = "spot_price" if args.spot else "price_per_hour"
-    rows = sorted(types, key=lambda t: float(t.get(key) or 0))
-    print(f"{'instance type':24} {'EUR/h':>7} {'vCPU':>5} {'GPUs':>4}  {'GPU':28} available in")
+    cap = verda.price_cap(types, config.VERDA_INSTANCE_TYPE, spot=args.spot)
+    preferred = [n.strip() for n in config.VERDA_INSTANCE_TYPE.split(",") if n.strip()]
+    rows = sorted(types, key=lambda t: (-verda.gpu_info(t)["score"], float(t.get(key) or 0)))
+    print(f"preferred: {', '.join(preferred)}; fallback: best score at or under {cap:.2f} EUR/h, GPU types only")
+    print("P = preferred, * = may be rented as a fallback, score = GPUs x units (integrations/verda.py GPU_TABLE)")
+    print(f"   {'instance type':24} {'EUR/h':>7} {'vCPU':>5} {'GPUs':>4} {'score':>6}  {'GPU':30} available in")
     for t in rows:
         locs = where.get(t["instance_type"], [])
         if locs or args.all:
-            gpu = (t.get("gpu") or {}).get("description", "") or t.get("model", "")
-            print(f"{t['instance_type']:24} {float(t.get(key) or 0):7.2f} {verda.vcpus(t):5} {verda.gpu_count(t):4}  "
-                  f"{str(gpu)[:28]:28} {', '.join(sorted(locs)) or '-'}")
+            mark = "P" if t["instance_type"] in preferred else (
+                "*" if verda.eligible(t, cap, spot=args.spot, min_vcpus=config.VERDA_MIN_VCPUS) else " ")
+            g = verda.gpu_info(t)
+            print(f"{mark}  {t['instance_type']:24} {float(t.get(key) or 0):7.2f} {verda.vcpus(t):5} {g['gpu_count']:4} "
+                  f"{g['score']:6.0f}  {verda.gpu_label(t)[:30]:30} {', '.join(sorted(locs)) or '-'}")
     try:
         chosen, loc = verda.choose_instance_type(
             types, available, wanted=config.VERDA_INSTANCE_TYPE, min_vcpus=config.VERDA_MIN_VCPUS,
-            max_price=config.VERDA_MAX_PRICE_PER_HOUR, need_gpu=config.VERDA_REQUIRE_GPU, spot=args.spot,
-            location=config.VERDA_LOCATION)
-        print(f"\n`up` would create: {chosen['instance_type']} in {loc}")
+            max_price=config.VERDA_MAX_PRICE_PER_HOUR, spot=args.spot, location=config.VERDA_LOCATION)
+        print(f"\n`up` would create: {chosen['instance_type']} ({verda.gpu_label(chosen)}) in {loc}")
     except verda.VerdaError as e:
         print(f"\n`up` would fail: {e}")
 

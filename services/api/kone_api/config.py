@@ -62,10 +62,14 @@ VERDA_CLIENT_ID = os.environ.get("VERDA_CLIENT_ID", "")
 VERDA_CLIENT_SECRET = os.environ.get("VERDA_CLIENT_SECRET", "")
 VERDA_SSH_KEY = Path(os.environ.get("VERDA_SSH_KEY", "~/.ssh/id_ed25519_verda")).expanduser()  # private key path
 VERDA_SSH_USER = os.environ.get("VERDA_SSH_USER", "root")
-VERDA_INSTANCE_TYPE = os.environ.get("VERDA_INSTANCE_TYPE", "")  # empty: cheapest available that meets the limits
+# Preferred type(s), "A,B": the first available wins; unset or empty: 8x RTX PRO 6000 96GB, 240 vCPU (FIN-03).
+# None available: the best-ranked GPU type (integrations/verda.py GPU_TABLE) no dearer than the first preferred type's
+# current Verda price, or than VERDA_MAX_PRICE_EUR_H when Verda does not list that type. Never a CPU-only type.
+VERDA_INSTANCE_TYPE = os.environ.get("VERDA_INSTANCE_TYPE") or "8RTXPRO6000.240V"
 VERDA_MIN_VCPUS = int(os.environ.get("VERDA_MIN_VCPUS", "16"))
-VERDA_MAX_PRICE_PER_HOUR = float(os.environ.get("VERDA_MAX_PRICE_PER_HOUR", "3.0"))  # EUR
-VERDA_REQUIRE_GPU = os.environ.get("VERDA_REQUIRE_GPU", "true").lower() not in ("0", "false", "no")
+VERDA_MAX_PRICE_PER_HOUR = float(os.environ.get("VERDA_MAX_PRICE_EUR_H")
+                                 or os.environ.get("VERDA_MAX_PRICE_PER_HOUR") or "22.63")  # EUR
+VERDA_REQUIRE_GPU = os.environ.get("VERDA_REQUIRE_GPU", "true").lower() not in ("0", "false", "no") # kept for callers: a CPU-only type is never rented
 VERDA_LOCATION = os.environ.get("VERDA_LOCATION", "")  # empty: any location where the type is available
 VERDA_IMAGE = os.environ.get("VERDA_IMAGE", "24.04.cuda13.4")  # missing for the chosen type: newest plain Ubuntu+CUDA
 VERDA_OS_VOLUME_GB = int(os.environ.get("VERDA_OS_VOLUME_GB", "100"))

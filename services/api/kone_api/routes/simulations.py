@@ -184,12 +184,14 @@ async def add_feedback(scene_id: str, body: dict):
 
 @router.post("/session")
 async def make_session(body: dict):
-    """"edit": the arm is parked while the customer arranges the station (free). "live": the controller runs (after the result fee)."""
+    """"edit": the arm is parked while the customer arranges the station (free). "live": the controller runs (after the
+    result fee): the scene's latest accepted pick-and-place practice run if there is one, else the scripted planner."""
     scene, mode = get_scene(body.get("scene_id")), "edit" if body.get("mode") == "edit" else "live"
     if mode == "live" and not orders.training_unlocked(scene["scene_id"], "result"):
         raise HTTPException(402, "Train your robot and pay the result fee first to watch it run.")
     try:
-        return await sim_client.create_session(f"sess_{uuid.uuid4().hex[:8]}", scene, mode)
+        policy = sim_client.accepted_policy(scene["scene_id"]) if mode == "live" else None
+        return await sim_client.create_session(f"sess_{uuid.uuid4().hex[:8]}", scene, mode, policy)
     except httpx.HTTPError as e:
         raise HTTPException(502, f"sim server unreachable: {e}") from e
 

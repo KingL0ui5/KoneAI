@@ -9,7 +9,7 @@ station, and buys a Robot Pack (parts list, build steps, test report). Product c
 ```
 apps/web/            Astro + React + Tailwind website (landing page, /studio/[simId]/[...stage]). Holds no secrets.
   src/lib/api.ts       typed client for the backend; src/lib/sim.ts: sim server wire types; src/lib/stages.ts: the stages
-  src/components/studio/  Studio (flow), LiveViewport (three.js), Panels (cards), ChatPanel (copilot), TrainingPanel
+  src/components/studio/  Studio (flow), LiveViewport (three.js), Panels (cards), ChatPanel (copilot), PolicyPanel
 services/api/kone_api/  FastAPI backend, the only holder of keys
   config.py store.py     settings + keys; JSON-file store (artifacts/store.json)
   llm/                   prompts, prompt -> brief (Claude, rule parser fallback), chat edits to the brief
@@ -46,10 +46,29 @@ There are no stage tabs: each screen has one forward button. The landing page an
 - Test: a "live" session plus `TestPanel.tsx` (scenarios from the brief, the real test report, added and suggested
   test cases, feedback via `POST /api/scene/{id}/feedback`, and a "retrain" button that returns to Training).
 - Summary: `SummaryStage.tsx` with the test report, Robot Pack (parts, motor check, download) and checkout.
-- Real practice runs (PPO, `kone-train`) on the GPU worker: `TrainingPanel.tsx` (progress, stop, live curves
+- Real practice runs (PPO, `kone-train`) on the GPU worker: `PracticeStage.tsx` (progress, stop, live curves
   polled every 5 s from `GET /api/training/{run}/scalars`, link to the full TensorBoard) and `PolicyPanel.tsx`
-  (MJPEG view of the policy, score on 5 attempts, keep / not good enough), both proxied by the backend from the
-  worker. The task is still the `arm` reach template, not the customer's scene.
+  (MJPEG view of the policy, "X of 5 placed", keep / not good enough), both proxied by the backend from the worker.
+- GPU practice runs (default preset `pick_place_gpu`, `trainer: rsl_rl`): `kone_sim/train_gpu.py` (rsl_rl 6 PPO,
+  adaptive KL lr, empirical obs normalisation) on `kone_sim/warp_env/pick_place.py::PickPlaceWarpEnv`, thousands of
+  copies of the customer's scene in MuJoCo Warp (CUDA graphs, per-world grasp weld and masses, start states from a
+  reset bank built with the CPU env's own reset code, blown-up worlds reset). `num_envs: auto` sizes from GPU memory;
+  `gpus: N|all` runs data-parallel under torchrun, one process per GPU (`agent.py` hands each run its own GPUs via
+  `CUDA_VISIBLE_DEVICES`, queues when none are free, falls back to the CPU `pick_place` preset without CUDA). Output:
+  `policy.pt` / `best/policy.pt` (TorchScript, raw obs -> action, normalisation baked in), `policy.json`,
+  `policy.onnx`, `model_<it>.pt`, the website's TensorBoard tags, `progress.json`; SIGINT/SIGTERM saves and exports.
+  `sim/tests/test_warp_pick_place.py` checks GPU/CPU parity (same bank states and actions -> same obs and rewards).
+  ~55k env steps/s on an RTX 4070 laptop with 4096 envs.
+- The practice-run task is `KonePickPlace-v0` (`sim/kone_sim/envs/pick_place.py`, preset `pick_place`): the
+  customer's own scene (stored scene with the saved layout, uploaded as `assets/scene.json`, `env_kwargs.scene_file`)
+  in a `StationSim(controller=False)`; pick one of `task.params.pick_objects`, place it in `place_zone`.
+  `observe` (34 arm-agnostic floats, `pick_place_obs/v1`) and `apply_action` (tool dx/dy/dz at <= 0.5 m/s + gripper,
+  grasp assist on an open->close transition) are shared by training and the live session; change them together
+  and bump `OBS_VERSION`. A scripted oracle through `apply_action` packs 100% of seeds (`sim/tests/test_pick_place.py`).
+- Inference ("live" session): `sim_client.accepted_policy` picks the scene's newest accepted `KonePickPlace-v0` run
+  copied to `artifacts/runs/<run_id>/`; the sim server loads it (`kone_sim/policy.py`) and drives `StationSim` with it.
+  No accepted run, a load error or a runtime error falls back to the scripted planner; manifest/state carry
+  `controller`, `policy_run_id`, `policy_note`, shown as a badge in `LiveViewport` and a line in `TestPanel`.
 - The test suite starts when the customer leaves Environment, not on every build.
 - Training paywall, two parts, both per scene id (the studio link is the key; accounts are only recorded):
   the compute fee (before training; est. GPU minutes x `GPU_CENTS_PER_MINUTE` x `COMPUTE_MARKUP`, free on a cache hit)
@@ -116,8 +135,11 @@ Node 24 is expected on PATH for `apps/web`.
 - Verda: `verda_client_id` / `verda_client_secret` in `.venv/api.yml` (or `VERDA_CLIENT_ID` / `VERDA_CLIENT_SECRET`)
   and the SSH key `~/.ssh/id_ed25519_verda`. Verda bills a running *or shut down* instance until it is deleted;
   `kone_api.gpu down` and the idle reaper delete the instance and its OS volume. Check `python -m kone_api.gpu
-  instances` for strays. The git-ignored `.env` sets `VERDA_INSTANCE_TYPE=8B300.240V` (8x B300, 240 vCPU,
-  ~€99/h): an idle machine costs ~€50 before the 30-minute reaper deletes it, and the reaper only runs while the
+  instances` for strays. `VERDA_INSTANCE_TYPE` defaults to `8RTXPRO6000.240V` (8x RTX PRO 6000 96 GB, 240 vCPU,
+  ~€22.63/h, FIN-03); when it is not available `verda.choose_instance_type` rents the best-ranked GPU type
+  (`GPU_TABLE` in `integrations/verda.py`) that costs no more per hour, never a CPU-only one (`kone_api.gpu types`
+  shows the ranking). The Training page names the worker's GPU (`hardware` in `GET /api/training/status`).
+  An idle machine costs ~€11 before the 30-minute reaper deletes it, and the reaper only runs while the
   backend runs (stopped backend: `kone_api.gpu down` yourself). The practice-run endpoint has no login: anyone who can reach the backend can start a run
   (capped by `GPU_MAX_ACTIVE_RUNS`, default 8).
 
@@ -212,14 +234,18 @@ not a measurement. The robot arm rule (repeatability within 1 mm) is our own mar
 - A scanned paper (no text layer) cannot be read, and a paper needs an internet connection the first time (pdf.js CDN).
 - The Protocol Pack has only been bought with the simulated payment; no Creem test or live checkout was made for it.
 - The protocol reader only understands qPCR set-ups, and the plan always lays out one 96-well plate with a standard curve.
-- `PracticeStage.tsx` shows synthetic metrics; real runs come from the GPU worker (`TrainingPanel.tsx`) and train
-  the `arm` reach template, not a task built from the customer's scene. Feedback and added test cases from the
+- No policy has learned the task yet: a 5M-step GPU run on the laptop stayed at 0% success; reward and exploration
+  still need tuning. The GPU path has never run on Verda or on several GPUs (torchrun path untested), and
+  `PickPlaceWarpEnv` supports the built-in SO-101 arm only. The CPU path has not run at full length either (nor with a
+  Menagerie arm: `sim/assets/menagerie` must be fetched before deploying). The policy keeps wrist roll at 0 (does
+  not turn items to the carton's yaw). Feedback and added test cases from the
   Test stage are only stored.
 - The Verda path has run for real (A100, then 8x RTX PRO 6000: training, curves and MJPEG through the backend).
-  SB3 PPO tops out near 9k steps/s however many cores or GPUs (one trainer process steps every env); the GPU only
-  does policy updates and rendering until a GPU-parallel trainer (e.g. mjlab) replaces it.
+  That was the CPU trainer: SB3 PPO tops out near 9k steps/s however many cores or GPUs. The GPU trainer
+  (`pick_place_gpu`, MuJoCo Warp + rsl_rl) has not run there yet.
 - Items cannot be added or removed in the Environment stage, and the tote and robot base cannot be moved.
-- The live packing station is driven by the scripted controller in `station.py`, not by a trained policy.
+- The live session uses the scripted controller until a `pick_place` practice run is accepted; the test report
+  always runs on the scripted controller.
 - Grasping uses a weld constraint ("grasp assist"); finger grip is not simulated.
 - The path after a real Creem payment (signed return, webhook, credit grant) has not been exercised.
 - The paid training is still a placeholder (synthetic curves, scripted controller afterwards; the result fee is

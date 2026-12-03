@@ -13,6 +13,9 @@
 | ECB euro reference rates | https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml | public data | Currency conversion for the parts list |
 | FastAPI, Uvicorn, httpx | https://fastapi.tiangolo.com | MIT / BSD-3 | Backend and sim server |
 | Gymnasium, Stable-Baselines3, PyTorch | https://github.com/DLR-RM/stable-baselines3 | MIT / BSD | RL training template in `sim/` |
+| MuJoCo Warp | https://github.com/google-deepmind/mujoco_warp | Apache-2.0 | GPU-parallel physics for practice runs (`sim/kone_sim/warp_env/`) |
+| NVIDIA Warp | https://github.com/NVIDIA/warp | Apache-2.0 | GPU kernels and CUDA graphs under MuJoCo Warp |
+| RSL-RL | https://github.com/leggedrobotics/rsl_rl | BSD-3-Clause | PPO for GPU practice runs (`sim/kone_sim/train_gpu.py`) |
 | Keenable API | https://docs.keenable.ai | service | Supplier search, price and datasheet extraction for the BOM and motor check; protocol search, page reads and hardware specification search for the protocol flow |
 | ANSI/SLAS microplate standards 1-2004 and 4-2004 | https://slas.org/SLAS/assets/File/public/standards/ANSI_SLAS_1-2004_FootprintDimensions.pdf | published standard | 96-well plate footprint and well positions used by the pipetting plan |
 | Sigma-Aldrich qPCR Efficiency Determination Protocol | https://sigmaaldrich.com/US/en/technical-documents/protocol/genomics/qpcr/qpcr-efficiency-determination | cited, short quotes only | Source of the saved qPCR example in `contracts/protocol.example.json` |

@@ -2,7 +2,8 @@
 
     uv run uvicorn kone_sim.server:app --port 8100
 
-A session is either "live" (the controller drives the arm) or "edit" (the arm is parked while the customer arranges
+A session is either "live" (the controller drives the arm: the customer's accepted practice run if the backend sends
+one, else the scripted planner) or "edit" (the arm is parked while the customer arranges
 the station). Sends ``sim_manifest/v1`` once (geometry of every body, and again after a spawn), then ``sim_state/v1`` at ~25 Hz.
 Accepts ``sim_input/v1``. Connections need a short-lived token signed by the backend with SIM_TOKEN_SECRET.
 """
@@ -18,6 +19,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 from fastapi import FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
 
+from kone_sim.policy import Policy, load_policy
 from kone_sim.station import CONTROL_HZ, StationSim, run_episode
 
 SECRET = os.environ.get("SIM_TOKEN_SECRET", "dev-secret-change-me")
@@ -75,6 +77,23 @@ async def _run(sid: str) -> None:
     sessions.pop(sid, None)
 
 
+def _load(spec: dict | None) -> tuple[Policy | None, str | None]:
+    """``spec`` {"run_id", "path"} from the backend -> (policy, None) or (None, why the scripted planner drives)."""
+    if not spec:
+        return None, None
+    run_id = str(spec.get("run_id") or "")
+    try:
+        path = os.path.realpath(str(spec["path"]))
+        key = (path, max((os.path.getmtime(os.path.join(dp, f)) for dp, _, fs in os.walk(path) for f in fs
+                          if f.endswith((".zip", ".pt"))), default=0.0))
+        if key not in _policies:
+            _policies.clear()  # keep one model in memory
+            _policies[key] = load_policy(path, run_id=run_id or None)
+        return _policies[key], None
+    except Exception as e:  # noqa: BLE001  (any failure: the scripted planner drives and the customer is told)
+        return None, f"practice run {run_id or '?'} could not be loaded ({type(e).__name__}: {e})"
+
+
 @app.post("/sessions")
 async def create_session(body: dict, x_internal_token: str | None = Header(None)):
     _internal(x_internal_token)
@@ -84,11 +103,12 @@ async def create_session(body: dict, x_internal_token: str | None = Header(None)
         sessions.pop(k, None)
     if len(sessions) >= MAX_SESSIONS:
         sessions.pop(min(sessions, key=lambda k: sessions[k]["expires"]))
-    sim = StationSim(body["scene"], session_id=sid, controller=body.get("mode") != "edit")
+    live = body.get("mode") != "edit"
+    policy, note = await asyncio.get_running_loop().run_in_executor(None, _load, body.get("policy")) if live else (None, None)
+    sim = StationSim(body["scene"], session_id=sid, controller=live, policy=policy, policy_note=note)
     sessions[sid] = {"sim": sim, "clients": set(), "inbox": [], "expires": now + SESSION_TTL_S, "manifest_rev": sim.manifest_revision}
     sessions[sid]["task"] = asyncio.create_task(_run(sid))
-    return {"session_id": sid, "expires": sessions[sid]["expires"],
-            "controller": "scripted_motion_planner_v1" if sim.controller else None}
+    return {"session_id": sid, "expires": sessions[sid]["expires"], **sim.brain()}
 
 
 @app.websocket("/ws/{sid}")
@@ -113,6 +133,7 @@ async def ws(websocket: WebSocket, sid: str, token: str = "", have: str = ""):
 
 TESTS = [("nominal", 0.85), ("item_mass_plus_20pct", 0.75), ("carton_shifted", 0.75), ("live_disturbance", 0.70)]
 _pool: ProcessPoolExecutor | None = None
+_policies: dict[tuple[str, float], Policy] = {}  # loaded policies by (folder, model mtime): sessions share them
 
 
 def validate(scene: dict, episodes: int, job_id: str = "local") -> dict:

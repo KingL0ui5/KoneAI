@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from kone_api import config, store
 from kone_api.integrations import creem
-from kone_api.jobs import orders
+from kone_api.jobs import orders, pricing
 from kone_api.llm.generate import finish_brief, rule_brief
 from kone_api.main import app
 from kone_sim.scene import brief_to_scene, mjcf_sha256
@@ -140,7 +140,10 @@ def test_training_is_locked_until_the_compute_fee_is_paid(client, scene):
     sid = scene["scene_id"]
     access = _access(client, sid)
     assert access["creem_mode"] == "off"
-    assert access["compute"] == {"price": 1800, "currency": "EUR", "est_gpu_minutes": 15, "cache_hit": False,
+    est = pricing.gpu_estimate()
+    fee = max(round(est["est_gpu_minutes"] * pricing.GPU_CENTS_PER_MINUTE * pricing.COMPUTE_MARKUP), pricing.CREEM_MIN_CENTS)
+    assert access["compute"] == {"price": fee, "currency": "EUR", "est_gpu_minutes": est["est_gpu_minutes"],
+                                 "cache_hit": False, "gpus": est["gpus"], "est_minutes": est["est_minutes"],
                                  "unlocked": False, "method": None}
     assert access["result"] == {"status": "testing", "price": None, "currency": "EUR", "points_above": None,
                                 "unlocked": False, "method": None, "range": [500, 3000]}
@@ -154,7 +157,7 @@ def test_training_is_locked_until_the_compute_fee_is_paid(client, scene):
 def test_compute_fee_then_result_fee_open_training_then_the_live_session(client, scene):
     sid = scene["scene_id"]
     order, paid = _pay(client, sid, "compute")
-    assert order["amount"] == 1800
+    assert order["amount"] == pricing.compute_fee(scene)["price"]
     assert paid.status_code == 307 and paid.headers["location"] == f"{config.WEB_URL}/studio/{sid}/train?training=1"
     assert _access(client, sid)["compute"]["unlocked"] and store.store["training"][sid]["compute"]["account"] == "acct_t"
     again = {"scene_id": sid, "account": "acct_t", "part": "compute"}
@@ -217,14 +220,15 @@ def test_training_checkouts_settle_once_and_a_repeat_click_reuses_the_open_check
     monkeypatch.setitem(store.store["products"], "training", "prod_t")
     try:
         body = {"scene_id": sid, "account": "acct_t", "part": "compute"}
+        fee = pricing.compute_fee(store.scenes[sid])["price"]
         first = client.post("/api/training/checkout", json=body).json()
-        assert first == {"mode": "creem_test", "checkout_url": "https://creem.test/ch_1", "amount": 1800}
-        assert client.post("/api/training/checkout", json=body).json() == first and calls == [1800]
+        assert first == {"mode": "creem_test", "checkout_url": "https://creem.test/ch_1", "amount": fee}
+        assert client.post("/api/training/checkout", json=body).json() == first and calls == [fee]
         assert client.get(f"/api/dev/pay-training/{sid}").status_code == 404  # no simulated payment with a key
         assert not _access(client, sid)["compute"]["unlocked"]
         assert orders.settle("ch_1", "webhook")["settled"]
         paid = dict(store.store["training"][sid]["compute"])
-        assert paid["method"] == "creem" and paid["proof"] == "webhook" and paid["amount"] == 1800
+        assert paid["method"] == "creem" and paid["proof"] == "webhook" and paid["amount"] == fee
         orders.settle("ch_1", "lookup")
         assert store.store["training"][sid]["compute"] == paid and "acct_t" not in store.store["credits"]
     finally:

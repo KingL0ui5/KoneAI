@@ -3,9 +3,13 @@
 A run record (``store.trainings[run_id]``)::
 
     status      starting (worker being prepared) | queued | running | done | failed | stopped
-    preset      a training config in sim/configs (arm, hopper, ...), config: overrides on top of it
+    preset      a training config in sim/configs (pick_place_gpu, pick_place, arm, ...), config: overrides on top.
+                pick_place_gpu (default: rsl_rl on the GPU simulation, TorchScript policy.pt) and pick_place (SB3
+                on CPU cores) train the customer's own scene: the scene (with the saved layout) is uploaded to the
+                worker as assets/scene.json and ``config.env_kwargs.scene_file`` is ``"scene.json"``.
+    trainer     rsl_rl | sb3, gpus: the GPUs the run holds, fallback: why a GPU run trains on the CPU instead
     progress    timesteps, steps/s, latest eval return (from the trainer's progress.json)
-    models      which policies exist on the worker: best (best eval so far), final
+    models      which policies exist on the worker: best (best eval so far), final (SB3 zip or policy.pt)
     local_dir   where the finished run was copied (artifacts/runs/<run_id>/): models, VecNormalize, TensorBoard logs
     decision    the customer's verdict after watching it: {"accept": bool, "note": str, "at": ...}
 """
@@ -14,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import json
 import shutil
 import sys
 import tarfile
@@ -26,7 +31,11 @@ from kone_api.store import now, save, store
 
 trainings: dict[str, dict] = store["trainings"]
 RUNS_DIR = config.ARTIFACTS / "runs"
-PRESETS = sorted(p.stem for p in (config.ROOT / "sim" / "configs").glob("*.yaml") if p.stem != "custom")
+ASSETS_DIR = config.ARTIFACTS / "run_assets"  # what each run uploads to the worker (scene.json, MJCF, meshes)
+SCENE_PRESETS = {"pick_place", "pick_place_gpu"}  # presets that train a customer's scene and need one
+DEFAULT_PRESET = "pick_place_gpu"  # rsl_rl on the GPU simulation; the worker falls back to pick_place without CUDA
+CONFIGS = config.ROOT / "sim" / "configs"
+PRESETS = sorted(p.stem for p in CONFIGS.glob("*.yaml") if p.stem != "custom")
 ACTIVE = {"starting", "queued", "running"}
 TERMINAL = {"done", "failed", "stopped"}
 MAX_TIMESTEPS = 50_000_000
@@ -35,6 +44,17 @@ _tasks: dict[str, asyncio.Task] = {}  # run_id -> its submit task (in memory: go
 
 class TrainingError(ValueError):
     pass
+
+
+def gpu_preset(preset: str) -> bool:
+    """A ``trainer: rsl_rl`` preset (kone_sim.train_gpu): sizes ``num_envs`` itself, takes no SB3 ``n_envs``."""
+    try:
+        for line in (CONFIGS / f"{preset}.yaml").read_text().splitlines():
+            if line.startswith("trainer:"):
+                return line.split(":", 1)[1].split("#")[0].strip().strip("'\"") == "rsl_rl"
+    except OSError:
+        pass
+    return False
 
 
 def public(rec: dict) -> dict:
@@ -46,25 +66,48 @@ def active_runs() -> list[dict]:
 
 
 def start(*, preset: str = "arm", config_overrides: dict | None = None, scene_id: str | None = None,
-          assets_dir: Path | None = None) -> dict:
-    """Queue a run. ``assets_dir``: MJCF + meshes to upload (``config_overrides.env_kwargs.xml_file`` is relative to it)."""
+          assets_dir: Path | None = None, scene: dict | None = None) -> dict:
+    """Queue a run.
+
+    ``assets_dir``: MJCF + meshes to upload (``config_overrides.env_kwargs.xml_file`` is relative to it).
+    ``scene``: a scene/v1 (layout applied) for the scene presets; written as scene.json into the run's assets and
+    named by ``env_kwargs.scene_file``.
+    """
     if preset not in PRESETS:
         raise TrainingError(f"unknown preset {preset!r}; one of {', '.join(PRESETS)}")
+    if preset in SCENE_PRESETS and scene is None:
+        raise TrainingError(f"preset {preset!r} trains a scene: give the scene to train in")
     if len(active_runs()) >= config.GPU_MAX_ACTIVE_RUNS:
         raise TrainingError("too many practice runs in progress; try again when one finishes")
-    overrides = {"n_envs": "auto", **(config_overrides or {})}
+    overrides = {**({} if gpu_preset(preset) else {"n_envs": "auto"}), **(config_overrides or {})}
     steps = overrides.get("total_timesteps")
     if steps is not None and not (1_000 <= int(steps) <= MAX_TIMESTEPS):
         raise TrainingError(f"total_timesteps must be between 1,000 and {MAX_TIMESTEPS:,}")
     run_id = f"run_{uuid.uuid4().hex[:12]}"
+    if scene is not None:
+        assets_dir = _scene_assets(run_id, scene, assets_dir)
+        overrides["env_kwargs"] = {**(overrides.get("env_kwargs") or {}), "scene_file": "scene.json"}
     trainings[run_id] = {"run_id": run_id, "scene_id": scene_id, "preset": preset, "config": overrides,
                          "assets_dir": str(assets_dir) if assets_dir else None, "status": "starting",
+                         "scene_revision": scene.get("revision") if scene else None,
                          "created_at": now(), "provider": config.GPU_PROVIDER, "progress": None,
                          "models": {"best": False, "final": False}, "log_tail": [], "error": None, "decision": None,
                          "local_dir": None}
     save()
     _spawn_submit(run_id)
     return trainings[run_id]
+
+
+def _scene_assets(run_id: str, scene: dict, extra: Path | None = None) -> Path:
+    """The run's upload: scene.json (plus any extra asset files). Menagerie arms are on the worker already (sim/)."""
+    dest = ASSETS_DIR / run_id
+    if dest.exists():
+        shutil.rmtree(dest)
+    if extra:
+        shutil.copytree(extra, dest)
+    dest.mkdir(parents=True, exist_ok=True)
+    (dest / "scene.json").write_text(json.dumps(scene))
+    return dest
 
 
 def _spawn_submit(run_id: str) -> asyncio.Task:
@@ -103,7 +146,8 @@ def _apply(rec: dict, agent: dict) -> None:
     status = agent.get("status")
     if status in ("queued", "running", *TERMINAL):
         rec["status"] = status
-    for key in ("progress", "models", "log_tail", "exit_code", "env_id", "n_envs", "total_timesteps"):
+    for key in ("progress", "models", "log_tail", "exit_code", "env_id", "n_envs", "total_timesteps", "trainer", "gpus",
+                "fallback"):
         if key in agent:
             rec[key] = agent[key]
     if status == "failed" and not rec.get("error"):

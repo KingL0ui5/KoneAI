@@ -755,6 +755,8 @@
    }
   ]
  },
+ "meshes": {},
+ "robot": "robotstudio_so101",
  "draggable": [
   "part_0",
   "part_1",
@@ -764,6 +766,8 @@
  "control_hz": 50,
  "mode": "live",
  "controller": "scripted_motion_planner_v1",
+ "policy_run_id": null,
+ "policy_note": "no practice run accepted yet",
  "grasp_assist": true,
  "spawnable": [
   "phone_case",

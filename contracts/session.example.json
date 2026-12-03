@@ -7,5 +7,7 @@
  "token": "<short-lived token>",
  "expires_at": "2026-12-03T11:26:50Z",
  "mode": "live",
- "policy": "scripted_motion_planner_v1"
+ "policy": "scripted_motion_planner_v1",
+ "policy_run_id": null,
+ "policy_note": "no practice run accepted yet"
 }

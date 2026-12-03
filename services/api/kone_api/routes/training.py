@@ -15,8 +15,9 @@ from fastapi.responses import Response, StreamingResponse
 from starlette.requests import ClientDisconnect
 
 from kone_api import config
-from kone_api.gpu import training, workers
+from kone_api.gpu import hardware, training, workers
 from kone_api.gpu.training import trainings
+from kone_api.store import scenes
 from kone_sim import scalars
 
 router = APIRouter(prefix="/api/training")
@@ -39,17 +40,29 @@ async def list_runs(scene_id: str | None = None):
 @router.get("/status")
 async def status():
     return {"provider": config.GPU_PROVIDER, "worker": workers.public(workers.record()), "presets": training.PRESETS,
-            "active_runs": len(training.active_runs()), "idle_minutes": config.GPU_IDLE_MINUTES}
+            "active_runs": len(training.active_runs()), "idle_minutes": config.GPU_IDLE_MINUTES,
+            "hardware": hardware.describe(workers.record())}
 
 
 @router.post("")
 async def start(body: dict):
+    """Body: ``{"scene_id", "preset"?: "pick_place_gpu", "total_timesteps"?}``.
+
+    The default preset trains pick-and-place in the customer's own scene, as stored (the saved layout is part of it).
+    Other presets (``arm``, ...) are the generic templates and ignore the scene.
+    """
     overrides = {}
     if body.get("total_timesteps") is not None:
         overrides["total_timesteps"] = int(body["total_timesteps"])
+    preset = str(body.get("preset") or training.DEFAULT_PRESET)
+    scene_id = body.get("scene_id")
+    scene = None
+    if preset in training.SCENE_PRESETS:
+        scene = scenes.get(scene_id or "")
+        if not scene:
+            raise HTTPException(404 if scene_id else 400, "unknown scene" if scene_id else "scene_id is required")
     try:
-        rec = training.start(preset=str(body.get("preset") or "arm"), config_overrides=overrides,
-                             scene_id=body.get("scene_id"))
+        rec = training.start(preset=preset, config_overrides=overrides, scene_id=scene_id, scene=scene)
     except training.TrainingError as e:
         raise HTTPException(400, str(e)) from e
     return training.public(rec)

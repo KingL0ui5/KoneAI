@@ -1,4 +1,5 @@
-"""Live packing-station simulation: MuJoCo physics + the scripted pick-and-place controller ("motion planner").
+"""Live packing-station simulation: MuJoCo physics + the scripted pick-and-place controller ("motion planner"), or a
+trained pick-and-place policy (``kone_sim.policy``) when the customer has accepted a practice run.
 
 The controller re-plans from every item's current pose at each 50 Hz control step, so it reacts to drags, pushes
 and spawned items. Grasping uses a weld constraint that switches on when the closed gripper is on the item
@@ -13,10 +14,14 @@ import math
 import mujoco
 import numpy as np
 
+from kone_sim.policy import Policy
 from kone_sim.scene import (ARMS, DEFAULT_ROBOT, JOINT_RANGE, LAYOUT_HI, LAYOUT_LO, TABLE_Z, arm_base, arm_feasible, arm_ik, arm_info,
                             check_item, item_object, robot_model, scene_model)
 
 CONTROL_HZ = 50
+SCRIPTED, LEARNED = "scripted_motion_planner_v1", "learned_policy_v1"
+NO_POLICY = "no practice run accepted yet"
+POLICY_TARGET_S = 20.0  # a policy gets this long per item before it is set aside for a while
 OPEN, CLOSED = 0.9, 0.0  # gripper joint targets
 JOINTS = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper")
 _CLIP_SCALES = sorted(np.linspace(0.3, 2.0, 69), key=lambda k: abs(k - 1.0))
@@ -35,11 +40,17 @@ def _wrap(a: float, period: float = 2 * math.pi) -> float:
 
 
 class StationSim:
-    def __init__(self, scene: dict, session_id: str = "local", seed: int = 0, controller: bool = True):
-        """``controller=False`` is the layout-edit mode: physics and drags work, the arm stays parked."""
+    def __init__(self, scene: dict, session_id: str = "local", seed: int = 0, controller: bool = True,
+                 policy: Policy | None = None, policy_note: str | None = None):
+        """``controller=False`` is the layout-edit mode: physics and drags work, the arm stays parked.
+        ``policy``: a trained pick-and-place policy drives the arm instead of the scripted planner (live mode only).
+        ``policy_note``: why there is no policy (shown to the customer), e.g. a run that failed to load."""
         self.scene = copy.deepcopy(scene)
         self.session_id = session_id
         self.controller = controller
+        self.policy = policy if controller else None
+        self.policy_note = policy_note
+        self._pp = None  # kone_sim.envs.pick_place, imported when a policy first acts
         self.rng = np.random.default_rng(seed)
         self.pushes: list[tuple[int, np.ndarray, float]] = []
         self.manifest_revision = 0
@@ -180,9 +191,16 @@ class StationSim:
                 "labware": {o["instance_id"]: {"name": o["params"].get("name") or o["params"]["spec"]["kind"],
                                                "kind": o["params"]["spec"]["kind"], "source_url": o["params"].get("source_url")}
                             for o in self.scene["objects"] if o["asset_id"] == "labware"},
-                "mode": "live" if self.controller else "edit",
-                "controller": "scripted_motion_planner_v1" if self.controller else None, "grasp_assist": True,
+                "mode": "live" if self.controller else "edit", **self.brain(), "grasp_assist": True,
                 "spawnable": [i["item_id"] for i in self.scene.get("items", []) if i.get("accepted")] if self.controller else []}
+
+    def brain(self) -> dict:
+        """What drives the arm: ``controller`` (None in edit mode), the practice run behind it, and why not, if not."""
+        if not self.controller:
+            return {"controller": None, "policy_run_id": None, "policy_note": None}
+        if self.policy is not None:
+            return {"controller": LEARNED, "policy_run_id": self.policy.run_id, "policy_note": None}
+        return {"controller": SCRIPTED, "policy_run_id": None, "policy_note": self.policy_note or NO_POLICY}
 
     # ------------------------------------------------------------------ kinematics
     def ik(self, tcp_world: np.ndarray, roll: float, grip: float) -> np.ndarray:
@@ -391,9 +409,55 @@ class StationSim:
     def packed(self) -> list[str]:
         return [n for n in self.items if self.is_packed(n)]
 
+    # ------------------------------------------------------------------ learned policy
+    def policy_control(self) -> None:
+        """One step of the trained policy: keep a target item until it is packed, out of reach or timed out, then
+        observe -> act -> ``apply_action`` (which writes ``data.ctrl`` and attaches/detaches the grasp assist).
+        Any error falls back to the scripted planner for the rest of the session (and says so in the manifest)."""
+        try:
+            if self._pp is None:
+                from kone_sim.envs import pick_place
+                self._pp = pick_place
+            t = self.data.time
+            tgt = self.target
+            if tgt is not None and self.held != tgt and (
+                    tgt not in self.items or self.is_packed(tgt) or not self.reachable(self.item_pos(tgt))):
+                tgt = None
+            if tgt is not None and self.held is None and t - self.phase_t > POLICY_TARGET_S:
+                self.skip[tgt] = t + 4.0
+                tgt = None
+            if tgt is None and self.held is not None:
+                tgt = self.held  # never let go of the target while carrying it
+            if tgt is None:
+                tgt = self._pp.choose_target(self)
+                if tgt is not None and self.skip.get(tgt, 0) >= t:  # set aside: prefer another item if there is one
+                    tgt = self._pick_target() or tgt
+                self.phase_t = t
+            self.target = tgt
+            if tgt is None:
+                self.phase = "idle"
+                return  # nothing to do: the actuators keep their last targets
+            self._pp.apply_action(self, self.policy.act(self._pp.observe(self, tgt)), tgt)
+            phase = "carry" if self.held else "approach"
+            if phase != self.phase:
+                self.phase_t = t  # picking up or letting go restarts the clock for this item
+            self.phase = phase
+        except Exception as e:  # noqa: BLE001  (a broken policy must not stop the session)
+            self._fallback(f"practice run {self.policy.run_id} stopped working ({type(e).__name__}: {e})")
+
+    def _fallback(self, note: str) -> None:
+        self.policy, self.policy_note = None, note
+        self._detach()
+        self.target = None
+        self.sp = self.tcp().copy()
+        self._set_phase("approach")
+        self.manifest_revision += 1  # clients learn from the new manifest that the scripted planner drives now
+
     def step(self) -> None:
         """One 50 Hz control step."""
-        if self.controller:
+        if self.policy is not None:
+            self.policy_control()
+        elif self.controller:
             self.control()
         self.data.xfrc_applied[:] = 0
         self.pushes = [p for p in self.pushes if p[2] > self.data.time]
@@ -410,6 +474,11 @@ class StationSim:
             bodies[name] = {"pos": [round(float(x), 4) for x in d.xpos[b]], "quat": [round(float(x), 4) for x in d.xquat[b]]}
         if not self.controller:
             return self._state("parked", bodies)
+        if self.policy is not None:
+            phase = self.phase if self.phase in ("approach", "carry") else "idle"
+            if phase == "idle" and len(self.packed()) < len(self.items):
+                phase = "item_out_of_reach"
+            return self._state(phase, bodies)
         if self.held and self.phase == "transport" and not self.reachable(self.carton_pos()):
             return self._state("waiting_for_carton", bodies)
         phase = "idle" if (self.target is None and self.held is None and self.phase == "approach") else self.phase
@@ -421,7 +490,7 @@ class StationSim:
         d = self.data
         return {"schema": "sim_state/v1", "session_id": self.session_id, "t": round(float(d.time), 3), "bodies": bodies,
                 "status": {"phase": phase, "items_packed": len(self.packed()), "items_total": len(self.items),
-                           "target": self.target, "held": self.held, "manifest_revision": self.manifest_revision}}
+                           "target": self.target, "held": self.held, "manifest_revision": self.manifest_revision, **self.brain()}}
 
     def apply_input(self, msg: dict) -> None:
         for ev in msg.get("events", []):
@@ -494,10 +563,11 @@ def randomise(scene: dict, rng: np.random.Generator, mass_scale: float = 1.0, sh
     return s
 
 
-def run_episode(scene: dict, seed: int, test: str = "nominal", max_s: float = 45.0) -> dict:
+def run_episode(scene: dict, seed: int, test: str = "nominal", max_s: float = 45.0, policy: Policy | None = None) -> dict:
+    """One test episode. The test report runs the scripted planner; pass ``policy`` to test a trained policy instead."""
     rng = np.random.default_rng(seed)
     sim = StationSim(randomise(scene, rng, mass_scale=1.2 if test == "item_mass_plus_20pct" else 1.0,
-                               shift_carton=test == "carton_shifted"), seed=seed)
+                               shift_carton=test == "carton_shifted"), seed=seed, policy=policy)
     disturb = test == "live_disturbance"
     next_d = 2.0
     limit_hits = 0
@@ -530,4 +600,4 @@ def run_episode(scene: dict, seed: int, test: str = "nominal", max_s: float = 45
             t_done = None
     packed = len(sim.packed())
     return {"success": packed == len(sim.items), "packed": packed, "total": len(sim.items), "t": float(sim.data.time),
-            "limit_hits": limit_hits}
+            "limit_hits": limit_hits, "controller": sim.brain()["controller"]}

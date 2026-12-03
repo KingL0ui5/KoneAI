@@ -1,5 +1,7 @@
 """Run a trained policy headless and render it: an MJPEG stream for the browser, or a quick evaluation.
 
+GPU runs (``trainer: rsl_rl``) act through their TorchScript ``policy.pt`` on the CPU env (``evaluate.load_run``).
+
 The GPU worker renders frames (MuJoCo offscreen, EGL) and the browser only shows JPEGs in an ``<img>`` tag, so a
 weak laptop can watch any robot, meshes included. Used by ``kone_sim.agent``.
 """
@@ -15,21 +17,22 @@ import numpy as np
 from PIL import Image
 from stable_baselines3.common.vec_env import VecNormalize
 
-from kone_sim.evaluate import load_run
+from kone_sim.evaluate import load_run, model_files
 
 BOUNDARY = "frame"
 
 
 def pick_model(run_dir: Path, which: str = "auto") -> str | None:
-    """``auto``: the final policy once training has finished, else the best one evaluated so far."""
-    have = {"final": (run_dir / "final_model.zip").is_file(), "best": (run_dir / "best" / "best_model.zip").is_file()}
+    """``auto``: the final policy once training has finished, else the best one evaluated so far.
+    SB3 runs: final_model.zip / best/best_model.zip; GPU runs: policy.pt / best/policy.pt (TorchScript)."""
+    have = {name: (run_dir / f).is_file() for name, f in model_files(run_dir).items()}
     if which in have:
         return which if have[which] else None
     return "final" if have["final"] else ("best" if have["best"] else None)
 
 
 def _base_env(env):
-    """The MujocoTemplateEnv inside VecNormalize -> DummyVecEnv -> Monitor/TimeLimit."""
+    """The MujocoTemplateEnv inside VecNormalize -> DummyVecEnv -> Monitor/TimeLimit (or evaluate.OneEnv)."""
     return (env.unwrapped.envs[0] if isinstance(env, VecNormalize) else env.envs[0]).unwrapped
 
 
@@ -47,9 +50,11 @@ def mjpeg_frames(run_dir: Path, which: str = "auto", fps: float = 25.0, max_seco
         raise FileNotFoundError(f"no trained policy in {run_dir} yet")
     _, env, model = load_run(run_dir, model_name, "rgb_array")
     base = _base_env(env)
-    base.width, base.height = width, height
-    every = max(1, round(base.metadata.get("render_fps", 50) / fps))  # render every n-th control step
-    dt = base.dt * every
+    if hasattr(base, "width") and hasattr(base, "height"):  # envs that build their renderer lazily take the size
+        base.width, base.height = width, height
+    env_fps = (base.metadata or {}).get("render_fps", 50)  # control steps per simulated second
+    every = max(1, round(env_fps / fps))  # render every n-th control step
+    dt = float(getattr(base, "dt", 1.0 / env_fps)) * every  # KonePickPlace-v0 has no dt: one step is 1/render_fps
     obs = env.reset()
     t_end = time.monotonic() + max_seconds
     nxt, step = time.monotonic(), 0
@@ -122,7 +127,8 @@ class FrameStream:
 
 
 def evaluate(run_dir: Path, which: str = "auto", episodes: int = 5, seed: int = 0) -> dict:
-    """Deterministic rollouts: mean return, episode length and success rate (if the env reports ``is_success``)."""
+    """Deterministic rollouts: mean return, episode length and successes (if the env reports ``info["is_success"]``,
+    as pick-and-place does: the item ended up in the carton)."""
     model_name = pick_model(run_dir, which)
     if model_name is None:
         raise FileNotFoundError(f"no trained policy in {run_dir} yet")
@@ -146,6 +152,7 @@ def evaluate(run_dir: Path, which: str = "auto", episodes: int = 5, seed: int = 
     finally:
         env.close()
     return {"env_id": cfg["env_id"], "model": model_name, "episodes": episodes,
+            "successes": sum(successes) if successes else None,
             "mean_return": round(float(np.mean(returns)), 3), "std_return": round(float(np.std(returns)), 3),
             "mean_length": round(float(np.mean(lengths)), 1),
             "success_rate": round(sum(successes) / len(successes), 3) if successes else None}

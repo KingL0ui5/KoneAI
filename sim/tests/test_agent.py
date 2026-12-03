@@ -76,3 +76,67 @@ def test_agent_scalars_endpoint_before_any_logs(monkeypatch, tmp_path):
     r = client.get("/runs/r1/scalars", headers={"X-Agent-Token": agent.TOKEN})
     assert r.status_code == 200 and r.json()["series"] == {} and r.json()["run_id"] == "r1"
     assert client.get("/runs/r1/scalars").status_code == 401
+
+
+def test_resolve_config_points_scene_file_into_the_runs_assets(tmp_path):
+    import pytest
+    from fastapi import HTTPException
+
+    req = {"preset": "arm", "config": {"env_kwargs": {"scene_file": "scene.json"}}}
+    with pytest.raises(HTTPException) as e:  # not uploaded yet: refused, not silently trained without a scene
+        agent.resolve_config(req, tmp_path)
+    assert e.value.status_code == 400
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets" / "scene.json").write_text("{}")
+    cfg = agent.resolve_config(req, tmp_path)
+    assert cfg["env_kwargs"]["scene_file"] == str((tmp_path / "assets" / "scene.json").resolve())
+    with pytest.raises(HTTPException):  # no escaping the assets directory
+        agent.resolve_config({"preset": "arm", "config": {"env_kwargs": {"scene_file": "../state.json"}}}, tmp_path)
+
+
+def test_copied_run_replays_from_its_own_assets(tmp_path):
+    from kone_sim.evaluate import _local_assets
+
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets" / "scene.json").write_text("{}")
+    worker_path = "/home/ubuntu/kone_work/runs/run_x/assets/scene.json"
+    kwargs = _local_assets(tmp_path / "out", {"scene_file": worker_path, "frame_skip": 4})
+    assert kwargs == {"scene_file": str((tmp_path / "assets" / "scene.json").resolve()), "frame_skip": 4}
+    here = str((tmp_path / "assets" / "scene.json").resolve())
+    assert _local_assets(tmp_path / "out", {"scene_file": here}) == {"scene_file": here}
+
+
+def test_play_evaluate_counts_successes(monkeypatch, tmp_path):
+    """Score on N attempts: successes come from info["is_success"] at the end of each episode (pick_place)."""
+    import numpy as np
+
+    from kone_sim import play
+
+    class Model:
+        def predict(self, obs, deterministic=True):
+            return np.zeros((1, 1)), None
+
+    class Env:
+        def __init__(self):
+            self.n = 0
+
+        def seed(self, s):
+            pass
+
+        def reset(self):
+            return np.zeros((1, 1))
+
+        def step(self, action):
+            self.n += 1
+            done = self.n % 3 == 0
+            info = {"is_success": self.n in (3, 9)} if done else {}
+            return np.zeros((1, 1)), np.array([1.0]), np.array([done]), [info]
+
+        def close(self):
+            pass
+
+    (tmp_path / "final_model.zip").write_text("")
+    monkeypatch.setattr(play, "load_run", lambda d, which, mode: ({"env_id": "KonePickPlace-v0"}, Env(), Model()))
+    out = play.evaluate(tmp_path, "auto", episodes=5)
+    assert out["env_id"] == "KonePickPlace-v0" and out["successes"] == 2 and out["success_rate"] == 0.4
+    assert out["mean_length"] == 3.0

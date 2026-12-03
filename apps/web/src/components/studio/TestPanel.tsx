@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { api, words, type Brief, type Report, type Test } from "@/lib/api";
 import { draftTestCases, iteration, loadCases, saveCases, scenariosFromBrief, type Scenario } from "@/lib/scenarios";
+import { brainLabel, type SimBrain } from "@/lib/sim";
 import { Button } from "./Panels";
 
-type Live = { items_packed: number; items_total: number; phase: string };
+type Live = SimBrain & { items_packed: number; items_total: number; phase: string };
 type Props = { sceneId: string; brief: Brief | null; report: Report | null; live: Live | null; llm: string | null; onRetrain: () => void; onNext: () => void };
 
 /** Plain-English names for the validation suite's test ids (TESTS in sim/kone_sim/server.py, run by station.run_episode). */
@@ -126,6 +127,9 @@ export default function TestPanel({ sceneId, brief, report, live, onRetrain, onN
         <p className="mt-1 text-[15px] tracking-tight text-ink" aria-live="polite">
           {live ? `${live.items_packed} of ${live.items_total} moved · ${words(live.phase)}` : "Connecting…"}
         </p>
+        {live && brainLabel(live) && (
+          <p className={`mt-1 font-mono text-[10px] ${live.controller === "learned_policy_v1" ? "text-accent" : "text-neutral-500"}`}>{brainLabel(live)}</p>
+        )}
         <p className={`mt-1 ${muted}`}>Drag an item away or drop new ones in to see how the robot copes.</p>
       </header>
       <LoopBar round={round} />

@@ -65,7 +65,11 @@ export type TrainingProgress = { timesteps: number; total_timesteps: number; ste
 export type TrainingRun = {
   run_id: string;
   scene_id: string | null;
+  /** "pick_place_gpu" (the default, GPU simulation) / "pick_place" (CPU): pick-and-place in the customer's own scene;
+   * "arm" etc.: generic templates. */
   preset: string;
+  /** The scene revision (layout version) the run practises in, for scene presets. */
+  scene_revision?: number | null;
   status: TrainingStatus;
   created_at: string;
   provider: "local" | "verda";
@@ -81,10 +85,12 @@ export type TrainingRun = {
   decision: { accept: boolean; note: string; at: string } | null;
 };
 export type GpuWorker = { provider: string; status: "starting" | "ready" | "error" | "deleted"; instance_type: string | null; price_per_hour: number | null; currency: string | null; location: string | null; error: string | null; log: string[] };
-export type TrainingInfo = { provider: "local" | "verda"; worker: GpuWorker | null; presets: string[]; active_runs: number; idle_minutes: number };
+/** What practice runs run on, e.g. label "8x NVIDIA RTX PRO 6000 (96 GB) on Verda" or "... on this machine". */
+export type GpuHardware = { provider: string; instance_type: string | null; gpu: string | null; gpu_count: number | null; gpu_memory_gb: number | null; label: string };
+export type TrainingInfo = { provider: "local" | "verda"; worker: GpuWorker | null; presets: string[]; active_runs: number; idle_minutes: number; hardware?: GpuHardware };
 /** Training curves: tag (e.g. "rollout/ep_rew_mean") -> [practice step, value] points, oldest first. */
 export type TrainingScalars = { run_id: string; series: Record<string, [number, number][]>; updated_at: number | string | null };
-export type Evaluation = { env_id: string; model: string; episodes: number; mean_return: number; std_return: number; mean_length: number; success_rate: number | null };
+export type Evaluation = { env_id: string; model: string; episodes: number; mean_return: number; std_return: number; mean_length: number; successes: number | null; success_rate: number | null };
 export type ChatMessage = { role: "user" | "assistant"; content: string; changed?: boolean };
 export type LabwareSpec = {
   schema: string;
@@ -142,7 +148,8 @@ export const api = {
   job: (job_id: string) => call<Job>(`/api/jobs/${job_id}`),
   trainingInfo: () => call<TrainingInfo>("/api/training/status"),
   trainings: (scene_id: string) => call<TrainingRun[]>(`/api/training?scene_id=${scene_id}`),
-  startTraining: (scene_id: string, preset = "arm", total_timesteps?: number) => call<TrainingRun>("/api/training", { scene_id, preset, total_timesteps }),
+  /** Without a preset the backend's default trains (pick_place_gpu: the GPU simulation, CPU fallback on the worker). */
+  startTraining: (scene_id: string, preset?: string, total_timesteps?: number) => call<TrainingRun>("/api/training", { scene_id, preset, total_timesteps }),
   training: (run_id: string) => call<TrainingRun>(`/api/training/${run_id}`),
   stopTraining: (run_id: string) => call<TrainingRun>(`/api/training/${run_id}/stop`, {}),
   decideTraining: (run_id: string, accept: boolean, note = "") => call<TrainingRun>(`/api/training/${run_id}/decision`, { accept, note }),
