@@ -1,0 +1,76 @@
+# Protocol (pipetting sequence) task on the studio scene's SO-101 arm, GPU (see warp_env/protocol.py).
+# Pick one item and place it in the place zone (KonePickPlace-v0), trained on the GPU: thousands of MuJoCo Warp worlds
+# per GPU (kone_sim.warp_env.PickPlaceWarpEnv) and rsl_rl's PPO, as Isaac Lab / mjlab train manipulation policies.
+#     uv run python -m kone_sim.train_gpu --config configs/pick_place_gpu.yaml --run-dir runs/pp_gpu
+# The exported policy (policy.pt, TorchScript, raw 34-value pick_place_obs/v1 observation in, clipped action out) runs
+# unchanged on the CPU PickPlaceEnv and in the live station (env_id below is the CPU env play/eval rebuild).
+trainer: rsl_rl
+env_class: kone_sim.warp_env.protocol:ProtocolWarpEnv
+env_id: KoneProtocol-v0
+env_kwargs: {hold_steps: 3}
+max_steps: 400          # 6 s episodes at 50 Hz, as on the CPU env
+seed: 0
+device: cuda:0          # with gpus > 1 every rank uses cuda:<local rank>
+
+# Data-parallel GPUs: 1, an int, or "all" (every visible GPU; the worker pins a run to its GPUs with
+# CUDA_VISIBLE_DEVICES). "all" because the target worker is one 8x RTX PRO 6000 machine that trains one customer's
+# scene at a time: one process per GPU (torchrun), each with its own num_envs worlds and seed, gradients averaged
+# (rsl_rl's built-in torch.distributed support). With gpus: all, `python -m kone_sim.train_gpu` re-launches itself
+# under torchrun; this is the same as
+#     python -m torch.distributed.run --standalone --nproc_per_node=8 -m kone_sim.train_gpu --config ... --run-dir ...
+gpus: 1
+
+# Worlds PER GPU. "auto" measures the bytes one world of this scene needs (two small probe envs) and fills ~75 % of the
+# free memory, rounded down to a multiple of 1024 and capped at num_envs_cap. An int is used as is.
+# Expected: ~4096 on an 8 GB laptop GPU, the cap on a 96 GB RTX PRO 6000.
+num_envs: 8192
+num_envs_cap: 8192     # per GPU. Beyond ~16k worlds the GPU is saturated (steps/s stops growing) and every extra
+                        # world only makes the batch bigger, i.e. fewer PPO updates for the same sample budget.
+mem_fraction: 0.75
+
+# Env steps summed over all GPUs. One iteration = gpus x num_envs x num_steps_per_env samples:
+# 8 GPUs x 16384 x 24 = 3.1M samples, so 2e9 steps = ~640 PPO iterations (Isaac Lab's cube lift uses ~1500 iterations
+# of 4096 x 24 = 98k samples; with 32x larger batches fewer, better-informed iterations suffice).
+# Wall time (estimate, to be measured on the target): ~94k env steps/s per 4096 worlds on an RTX 4070 laptop for the
+# physics alone; an RTX PRO 6000 at 16k worlds should do ~0.5-1M steps/s incl. PPO, i.e. 2e9 steps in ~5-8 min on
+# 8 GPUs, ~35-70 min on one. A single 8 GB GPU run of this length would take hours: lower total_timesteps there.
+total_timesteps: 120000000
+progress_every_s: 3.0   # progress.json rewrite period
+success_window: 5       # iterations pooled for success rate (best/policy.pt chooses on this)
+best_min_episodes: 200  # a new best needs at least this many finished episodes in the window
+random_episode_start: true  # worlds start at random points of the 300-step limit, so resets spread over iterations
+
+rsl_rl:
+  # Rollout length: 24 x 20 ms = 0.48 s of experience per world per update; with GAE(lambda 0.95, gamma 0.99) the
+  # effective horizon (~20-100 steps) is bootstrapped by the critic, and time-outs are bootstrapped (not terminal),
+  # so short rollouts on many worlds are fine (legged_gym / Isaac Lab use 24 too).
+  num_steps_per_env: 24
+  save_interval: 25     # model_<iter>.pt every 50 iterations (+ at the end / on stop)
+  check_for_nan: true
+  obs_groups: {actor: [policy], critic: [policy]}   # one observation group, the 34-value obs, for both
+  algorithm:
+    class_name: PPO
+    learning_rate: 1.0e-3    # starting point only: the adaptive schedule below moves it
+    schedule: adaptive       # scale lr by 1.5 to keep the per-update KL near desired_kl (robust at huge batches)
+    desired_kl: 0.01
+    num_learning_epochs: 5   # 5 epochs x 4 minibatches = 20 gradient steps per iteration; minibatches stay large
+    num_mini_batches: 4      # (16384 x 24 / 4 = 98k samples per GPU), so gradients are low-noise
+    clip_param: 0.2
+    gamma: 0.99              # 0.99^100 = 0.37: a ~2 s planning horizon, about one pick-and-place (~100 steps)
+    lam: 0.95
+    value_loss_coef: 1.0
+    use_clipped_value_loss: true
+    entropy_coef: 0.0      # some exploration pressure: the gripper bit (close/open) needs it to find the grasp
+    max_grad_norm: 1.0
+    normalize_advantage_per_mini_batch: false
+  actor:
+    class_name: MLPModel
+    hidden_dims: [256, 128, 64]   # small MLP: 34 inputs, 4 outputs; cheap enough for the CPU live station
+    activation: elu
+    obs_normalization: true       # empirical mean/std, baked into the exported policy.pt
+    distribution_cfg: {class_name: GaussianDistribution, init_std: 0.15, std_type: log}  # wide initial noise over [-1, 1]
+  critic:
+    class_name: MLPModel
+    hidden_dims: [256, 128, 64]
+    activation: elu
+    obs_normalization: true

@@ -5,6 +5,7 @@ import type { Asset } from "@/lib/assets";
 import type { Suggestion } from "@/lib/assets";
 import type { SimManifest, SimStatus } from "@/lib/sim";
 import { STAGES, type Stage } from "@/lib/stages";
+import { wetlab } from "@/lib/wetlab";
 import { DEFAULT_ROBOT_ID, type Robot } from "@/lib/robots";
 import AssetMenu from "./AssetMenu";
 import ChatPanel from "./ChatPanel";
@@ -31,6 +32,10 @@ export default function Studio({ simId, initialStage = "environment", initialPro
   const [session, setSession] = useState<Session | null>(null);
   const [live, setLive] = useState<Live | null>(null);
   const [connected, setConnected] = useState(false);
+  const [protocolTitle, setProtocolTitle] = useState<string | null>(null); // a studio opened from a protocol links back to it by title
+  useEffect(() => {
+    if (simId.startsWith("p_")) wetlab.get(simId).then((b) => setProtocolTitle(b.protocol.title), () => {});
+  }, [simId]);
   const [headerSlot] = useState(() => document.getElementById("header-status")); // the site header shows the stage and the sim status
   const [spawnable, setSpawnable] = useState<string[]>([]);
   const [carton, setCarton] = useState<string | null>(null);
@@ -320,11 +325,15 @@ export default function Studio({ simId, initialStage = "environment", initialPro
       setMessages(history);
       setChatBusy(true);
       try {
-        const out = await api.briefChat(brief, history);
+        const out = await api.briefChat(brief, history, scene?.scene_id);
         setMessages([...history, { role: "assistant", content: out.reply, changed: out.changed }]);
         if (out.changed) {
           setBrief(out.brief);
           if (out.brief.items.some((i) => i.accepted)) await build(out.brief);
+        } else if (out.scene) {
+          // The chat put labware on the bench: keep what was dragged, as changeLabware does.
+          const poses = moved.current ? viewport.current?.layout() : undefined;
+          open(poses && Object.keys(poses).length ? await api.saveLayout(out.scene.scene.scene_id, poses) : out.scene);
         }
       } catch (e) {
         setMessages([...history, { role: "assistant", content: `Something went wrong: ${e instanceof Error ? e.message : e}` }]);
@@ -424,7 +433,6 @@ export default function Studio({ simId, initialStage = "environment", initialPro
           <Button quiet onClick={reset}>
             Start again
           </Button>
-          <span className="ml-auto text-[11px] text-neutral-500">drag an item or the carton · drag empty space to orbit · scroll to zoom</span>
         </div>
       )}
     </div>
@@ -436,8 +444,8 @@ export default function Studio({ simId, initialStage = "environment", initialPro
         createPortal(
           <>
             {simId.startsWith("p_") && (
-              <a href={`/protocol?id=${simId}`} title="Back to the protocol and the robot run" className="font-mono normal-case tracking-normal hover:text-accent">
-                ← {simId}
+              <a href={`/protocol?id=${simId}`} title="Back to the protocol and the robot run" className="max-w-[260px] truncate normal-case tracking-normal hover:text-accent">
+                ← {protocolTitle ?? "Protocol"}
               </a>
             )}
             <span className="text-ink/60">{STAGES.find((x) => x.id === stage)!.label}</span>

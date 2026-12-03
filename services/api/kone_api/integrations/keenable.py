@@ -44,9 +44,9 @@ SERVO_SCHEMA = {
 LABWARE_SCHEMA = {
     "type": "object",
     "properties": {
-        "product_name": {"type": ["string", "null"], "description": "Name of the main piece of labware described on this page"},
+        "product_name": {"type": ["string", "null"], "description": "Name of the main piece of labware or lab instrument described on this page"},
         "manufacturer": {"type": ["string", "null"], "description": "Manufacturer or brand of that labware"},
-        "length_mm": {"type": ["number", "null"], "description": "Outer length (longest footprint side) in millimetres. null for round items."},
+        "length_mm": {"type": ["number", "null"], "description": "Outer length (longest footprint side) in millimetres; the overall length of a handheld pipette. null for round items."},
         "width_mm": {"type": ["number", "null"], "description": "Outer width (shorter footprint side) in millimetres. null for round items."},
         "height_mm": {"type": ["number", "null"], "description": "Overall outer height in millimetres"},
         "diameter_mm": {"type": ["number", "null"], "description": "Outer diameter in millimetres, for round items (tube, dish, beaker, bottle)"},
@@ -189,11 +189,17 @@ async def read_pages(urls: list[str], max_chars: int = 8000, max_age_hours: floa
     return out
 
 
-async def labware_pages(query: str, n: int = 4) -> dict:
+async def labware_pages(query: str, n: int = 8) -> dict:
     """Pages that may state a piece of labware's dimensions: {"pages": [{"url", "title", "structured", "content",
     "retrieved_at"}], "searched": [urls]}. Without an API key Keenable returns the page text instead of "structured"."""
-    results = [r for r in await search(f"{query} dimensions mm technical data", n + 1) if urlparse(r["url"]).netloc not in NOT_SUPPLIERS][:n]
-    read = await read_structured([r["url"] for r in results], LABWARE_SCHEMA) if results else []
+    results = [r for r in await search(f"{query} dimensions mm technical data", n + 2) if urlparse(r["url"]).netloc not in NOT_SUPPLIERS][:n]
+    urls = [r["url"] for r in results]
+
+    async def batch(part: list[str]) -> list[dict]:
+        async with _slots:
+            return await read_structured(part, LABWARE_SCHEMA)
+
+    read = [page for part in await asyncio.gather(*(batch(urls[i:i + 4]) for i in range(0, len(urls), 4))) for page in part]
     pages = []
     for res, page in zip(results, read):
         structured = page.get("structured") if isinstance(page.get("structured"), dict) else None

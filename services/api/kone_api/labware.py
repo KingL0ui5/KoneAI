@@ -15,14 +15,21 @@ from kone_api.labware_parse import parse_dimensions
 ROUND_KINDS = ("tube", "dish", "beaker", "bottle")
 GRID_KINDS = ("well_plate", "tube_rack", "tip_box", "box")
 NEEDS_GRID = ("well_plate", "tube_rack", "tip_box")
+OTHER_KINDS = ("pipette", "instrument")  # no grid, not round: a pipette upright in its stand, a benchtop machine as a solid box
 GLYPHS = {"well_plate": "plate", "tube_rack": "rack", "tube": "bottle", "tip_box": "tips", "dish": "dish", "beaker": "beaker",
-          "bottle": "bottle", "box": "box"}
+          "bottle": "bottle", "box": "box", "pipette": "pipette", "instrument": "instrument"}
 KEYWORDS = [  # first match wins: "tip" and "rack" come before "tube" so "tip box" and "tube rack" land on the right kind
-    ("tip_box", r"\btips?\b"), ("well_plate", r"plate|(?<![a-z])wells?\b"), ("tube_rack", r"\bracks?\b"),
+    ("tip_box", r"\btips?\b"), ("pipette", r"pipett(e|or)s?\b"),
+    ("instrument", r"centrifuge(?!\s+(conical\s+)?tubes?\b)|vortex|thermo ?cycler|thermal ?cycler|pcr (machine|instrument|system)|plate reader|"
+                   r"heat(ing)? block|\bbalance\b|shaker|incubator"),
+    ("well_plate", r"plate|(?<![a-z])wells?\b"), ("tube_rack", r"\bracks?\b"),
     ("tube", r"\btubes?\b|falcon|conical|centrifuge"), ("dish", r"\bdish(es)?\b|petri"), ("beaker", r"beaker"),
     ("bottle", r"bottle|flask"),
 ]
-MIN_MM, MAX_MM, MAX_ASSETS = 2.0, 1000.0, 4
+MIN_MM, MAX_MM, MAX_ASSETS, MIN_ASSETS = 2.0, 1000.0, 8, 3
+PIPETTE_HEIGHT_MM, PIPETTE_FOOT_MM, PIPETTE_MIN_FOOT_MM = (100.0, 400.0), 60.0, 50.0  # it stands upright in a small stand
+INSTRUMENT_MIN_MM = 40.0
+INSTRUMENT_DEFAULTS = [("centrifuge_mini", r"centrifuge"), ("thermocycler", r"cycler|pcr"), ("vortex", r"vortex")]
 
 
 def classify(text: str) -> str:
@@ -77,7 +84,13 @@ def spec_from_fields(name: str, kind: str, fields: dict, source: dict) -> dict |
     """``labware_spec/v1`` from dimensions read off a page (``parse_dimensions`` key names), or None without a usable outer size."""
     default = DEFAULTS[KIND_DEFAULT[kind]]
     height, confidence, grid = _num(fields.get("height_mm")), "read", None
-    if kind in ROUND_KINDS:
+    if kind == "pipette":
+        dims = sorted((v for k in ("length_mm", "width_mm", "height_mm") if (v := _num(fields.get(k)))), reverse=True)
+        if not dims or not PIPETTE_HEIGHT_MM[0] <= dims[0] <= PIPETTE_HEIGHT_MM[1]:
+            return None
+        foot = [max(v, PIPETTE_MIN_FOOT_MM) for v in dims[1:]] if len(dims) == 3 else [PIPETTE_FOOT_MM, PIPETTE_FOOT_MM]
+        size, confidence = [*foot, dims[0]], "read" if len(dims) == 3 else "partial"
+    elif kind in ROUND_KINDS:
         diameter = _num(fields.get("diameter_mm")) or _num(fields.get("length_mm"))
         if not (diameter and height):
             return None
@@ -89,7 +102,7 @@ def spec_from_fields(name: str, kind: str, fields: dict, source: dict) -> dict |
         if not height:
             height, confidence = float(default["size_mm"][2]), "partial"
         size = [*sides, height]
-    if not all(MIN_MM <= v <= MAX_MM for v in size):
+    if not all((INSTRUMENT_MIN_MM if kind == "instrument" else MIN_MM) <= v <= MAX_MM for v in size):
         return None
     if kind in GRID_KINDS:
         grid = _read_grid(fields, size[0], size[1])
@@ -111,7 +124,7 @@ def to_asset(spec: dict) -> dict:
     if grid:
         parts.append(f"{grid['rows']} × {grid['cols']}, {_mm(grid['pitch_m'], 2)} mm pitch")
     if spec["confidence"] == "partial":
-        parts.append("layout or height not stated")
+        parts.append("stand footprint not stated" if spec["kind"] == "pipette" else "layout or height not stated")
     parts.append("standard size" if spec["confidence"] == "default" else urlparse(url or "").netloc.removeprefix("www.") or "web")
     return {"id": spec["id"], "kind": "labware", "name": spec["name"], "note": " · ".join(parts), "glyph": GLYPHS[spec["kind"]],
             "placeholder": True, "source_url": url, "spec": spec}
@@ -120,7 +133,9 @@ def to_asset(spec: dict) -> dict:
 def _page_spec(query: str, page: dict) -> dict | None:
     structured = page.get("structured") or {}
     name = " ".join(str(structured.get("product_name") or page.get("title") or query).split())[:80]
-    kind = classify(f"{query} {name}")
+    kind = classify(query)
+    if kind not in OTHER_KINDS:  # a search for a pipette or a machine stays one, whatever else the page's name mentions
+        kind = classify(f"{query} {name}")
     reads = [("structured", {k: v for k, v in structured.items() if v is not None}), ("text", parse_dimensions(page.get("content") or ""))]
     for method, fields in reads:
         source = {"url": page["url"], "title": page.get("title"), "retrieved_at": page.get("retrieved_at"), "method": method}
@@ -129,8 +144,17 @@ def _page_spec(query: str, page: dict) -> dict | None:
     return None
 
 
+def _default_keys(query: str) -> list[str]:
+    """The catalogue entries that stand for a query: every standard size of its kind, for a machine only the ones it names."""
+    kind, low = classify(query), query.lower()
+    if kind == "instrument":
+        return [k for k, pattern in INSTRUMENT_DEFAULTS if re.search(pattern, low)] or [KIND_DEFAULT[kind]]
+    return [KIND_DEFAULT[kind], *(k for k, d in DEFAULTS.items() if d["kind"] == kind and k != KIND_DEFAULT[kind])]
+
+
 async def search(query: str, refresh: bool = False) -> dict:
-    """Labware matching a query, sized from the pages Keenable finds; the kind's standard size when no page states one."""
+    """Labware matching a query, sized from the pages Keenable finds, topped up with the kind's standard sizes when
+    fewer than three pages state one."""
     q = " ".join(query.split())
     web = await bom.cached(f"labware:{q.lower()}", lambda: keenable.labware_pages(q), refresh)
     specs: dict[str, dict] = {}
@@ -138,7 +162,10 @@ async def search(query: str, refresh: bool = False) -> dict:
         spec = _page_spec(q, page)
         if spec and spec["id"] not in specs:
             specs[spec["id"]] = spec
-    return {"query": q, "assets": [to_asset(s) for s in list(specs.values())[:MAX_ASSETS]] or [to_asset(default_spec(classify(q)))],
+    found = list(specs.values())[:MAX_ASSETS]
+    if len(found) < MIN_ASSETS:
+        found += [default_spec(k) for k in _default_keys(q)]
+    return {"query": q, "assets": [to_asset(s) for s in found],
             "search_provider": "Keenable" + ("" if keenable.keyed() else " (keyless public endpoint)"),
             "searched": web.get("searched", []), **({"error": web["error"]} if web.get("error") else {})}
 

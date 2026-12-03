@@ -16,6 +16,7 @@ export default function PolicyPanel({ sceneId, onError, onPractice }: { sceneId:
   const [score, setScore] = useState<Evaluation | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
 
   const guard = useCallback(
     async (work: () => Promise<void>) => {
@@ -44,9 +45,15 @@ export default function PolicyPanel({ sceneId, onError, onPractice }: { sceneId:
   }, [sceneId]);
 
   if (!loaded) return null;
+  const toggle = (
+    <button type="button" onClick={() => setCollapsed(!collapsed)} aria-expanded={!collapsed} className="label text-[9px] text-neutral-400 hover:text-ink">
+      {collapsed ? "Show" : "Hide"}
+    </button>
+  );
   if (!run) {
+    if (collapsed) return <Card tag="Your robot's brain" title="No trained brain yet" aside={toggle} />;
     return (
-      <Card tag="Your robot's brain" title="No trained brain yet">
+      <Card tag="Your robot's brain" title="No trained brain yet" aside={toggle}>
         <Note>Start a practice run in Training first: your robot's brain learns to pick up your items and place them, in your own scene. It appears here once the practice run has its first result.</Note>
         <div className="mt-3">
           <Button quiet onClick={onPractice}>
@@ -61,8 +68,17 @@ export default function PolicyPanel({ sceneId, onError, onPractice }: { sceneId:
   const evaluate = () => guard(async () => setScore(await api.evaluateTraining(run.run_id, 5)));
   const decide = (accept: boolean) => guard(async () => setRun(await api.decideTraining(run.run_id, accept, note)));
 
+  const title = run.decision ? (run.decision.accept ? "You kept this brain" : "You asked for another try") : "Is it good enough?";
+  const aside = (
+    <span className="flex items-center gap-3">
+      {run.models.final ? "final brain" : "best so far"}
+      {toggle}
+    </span>
+  );
+  if (collapsed) return <Card tag="Your robot's brain" title={title} aside={aside} />;
+
   return (
-    <Card tag="Your robot's brain" title={run.decision ? (run.decision.accept ? "You kept this brain" : "You asked for another try") : "Is it good enough?"} aside={run.models.final ? "final brain" : "best so far"}>
+    <Card tag="Your robot's brain" title={title} aside={aside}>
       {playUrl ? (
         <img src={playUrl} alt="Your robot's brain picking and placing in your scene" className="mt-3 w-full rounded-[3px] bg-ink/[0.04]" />
       ) : null}

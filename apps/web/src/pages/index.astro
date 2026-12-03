@@ -7,25 +7,20 @@ import PlatformTabs from "@/components/landing/PlatformTabs";
 
 const stack = ["MuJoCo", "Claude", "Keenable", "Creem", "Verda GPUs", "SO-101"];
 
-const statement =
-  "Moving tubes, plates and dishes around a bench is still done by hand, because automating a lab is a months-long integration project. We are turning that into a conversation: describe the task, watch a robot arm learn it in a virtual copy of your bench, and buy the parts list and the proof.";
-
 const steps = [
   { tag: "Describe", title: "Show us the bench", body: "“We move 50 mL tubes and 96-well plates from the rack into a transport box.” Kone reads the labware sizes and weights and tells you what the robot can handle.", visual: "prompt" },
   { tag: "Simulate", title: "Watch it learn", body: "Your bench appears in MuJoCo with an arm sized for it. The robot practises the task by reinforcement learning; drag labware away and refine by chat.", visual: "sim" },
   { tag: "Prove", title: "Buy the proof", body: "Simulated test runs on your labware, free. Then the Robot Pack: priced parts list with sources, build steps and the test report.", visual: "train" },
 ];
 
-const team = ["Your name", "Teammate", "Teammate", "Teammate"];
-
 // Mirrors the backend: the Creem catalogue (integrations/creem.py) and the training fees (jobs/pricing.py).
 const plans = [
-  { name: "Set up", price: "€0", unit: "", features: ["Describe your bench or attach a paper", "Your bench built in simulation", "Arrange the labware and pick the arm", "No card needed"], cta: "Start free" },
-  { name: "Training run", price: "€1.20", unit: "per GPU minute", features: ["Covers the GPU time of the practice runs", "About 15 minutes for a new bench: around €18", "Free when we already have practice runs for your arm", "Paid before training starts"], cta: "Describe your task", featured: true },
-  { name: "Training result", price: "€5–30", unit: "only if it passes", features: ["Charged only for a passed test report", "€5 at the pass marks, €1.50 per point above them", "Never more than €30", "Opens the live robot you can watch and disturb"], cta: "Describe your task" },
-  { name: "Robot Pack", price: "€49", unit: "one-off", features: ["Parts list with supplier links", "Build steps for your arm lengths", "Robot model for your bench", "Only sold if the tests pass"], cta: "Describe your task" },
-  { name: "Layout changes", price: "€29", unit: "3 credits", features: ["New labware or a new bench layout", "Re-tested in simulation", "Updated Robot Pack", "Credits never expire"], cta: "Describe your task" },
-  { name: "Protocol Pack", price: "€19", unit: "one-off", features: ["Your qPCR protocol as a pipetting plan", "Every transfer and every well", "Hardware shortlist with the makers' specifications", "The source and quote behind each number"], cta: "Attach a paper" },
+  { name: "Set up", price: "€0", unit: "", features: ["Describe your bench or attach a paper", "Your bench built in simulation", "Arrange the labware and pick the arm", "No card needed"] },
+  { name: "Training run", price: "€1.20", unit: "per GPU minute", features: ["Covers the GPU time of the practice runs", "About 15 minutes for a new bench: around €18", "Free when we already have practice runs for your arm", "Paid before training starts"], featured: true },
+  { name: "Training result", price: "€5–30", unit: "only if it passes", features: ["Charged only for a passed test report", "€5 at the pass marks, €1.50 per point above them", "Never more than €30", "Opens the live robot you can watch and disturb"] },
+  { name: "Robot Pack", price: "€49", unit: "one-off", features: ["Parts list with supplier links", "Build steps for your arm lengths", "Robot model for your bench", "Only sold if the tests pass"] },
+  { name: "Layout changes", price: "€29", unit: "3 credits", features: ["New labware or a new bench layout", "Re-tested in simulation", "Updated Robot Pack", "Credits never expire"] },
+  { name: "Protocol Pack", price: "€19", unit: "one-off", features: ["Your qPCR protocol as a pipetting plan", "Every transfer and every well", "Hardware shortlist with the makers' specifications", "The source and quote behind each number"] },
 ];
 ---
 
@@ -34,16 +29,6 @@ const plans = [
 
   <main>
     <section id="top" class="lab-glow lab-dots relative isolate -mt-16 flex min-h-[100svh] flex-col items-center justify-center overflow-hidden px-5 pb-28 pt-40">
-      <div class="label vertical-label absolute left-7 top-[34%] hidden rotate-180 text-[10px] text-ink/45 xl:block">
-        Joint torque <span class="ml-2 text-ink" data-tick="torque">12.4 N·m</span>
-      </div>
-      <div class="label vertical-label absolute right-7 top-[22%] hidden text-[10px] text-ink/45 xl:block">
-        Mean reward <span class="ml-2 text-ink" data-tick="reward">0.941</span>
-      </div>
-      <div class="label vertical-label absolute bottom-[26%] right-14 hidden text-[10px] text-ink/45 xl:block">
-        Sim rate <span class="ml-2 text-ink">500 Hz</span>
-      </div>
-
       <p class="label text-ink/55">[ Describe → Watch → Buy the proof ]</p>
       <h1 class="mt-6 text-center text-[46px] font-normal leading-[0.98] tracking-[-0.045em] sm:text-[76px]">
         See your lab robot work<br />before you buy it
@@ -59,16 +44,6 @@ const plans = [
       <p class="label text-center text-[10px] text-ink/45">Built on</p>
       <div class="mx-auto mt-6 flex max-w-4xl flex-wrap items-center justify-center gap-x-14 gap-y-4 px-5 font-mono text-[17px] tracking-tight text-ink/45">
         {stack.map((s) => <span>{s}</span>)}
-      </div>
-    </section>
-
-    <section class="px-3">
-      <div class="lab-band relative mx-auto max-w-[1400px] overflow-hidden rounded-[6px] px-6 py-32 md:px-24">
-        <span class="label vertical-label absolute left-5 top-16 hidden rotate-180 text-[10px] text-ink/50 md:block">Bench setup · described in plain words</span>
-        <span class="label vertical-label absolute bottom-16 right-5 hidden text-[10px] text-ink/50 md:block">Practice runs · in simulation</span>
-        <p id="statement" class="max-w-4xl text-[32px] font-light leading-[1.15] tracking-[-0.025em] md:text-[48px]">
-          {statement.split(" ").map((w) => <span class="reveal-word">{w} </span>)}
-        </p>
       </div>
     </section>
 
@@ -160,58 +135,6 @@ const plans = [
       <h2 class="mt-4 max-w-4xl text-[32px] font-light leading-[1.15] tracking-[-0.03em] md:text-[44px]">
         We believe anyone who can describe a bench task should be able to hand it to a robot.<span class="text-ink/40"> Kone combines language models, physics simulation and reinforcement learning into one loop to make that possible.</span>
       </h2>
-
-      <div class="mt-14 grid auto-rows-[260px] gap-3 md:grid-cols-4">
-        <a href="#top" data-focus-prompt class="group relative flex flex-col justify-between overflow-hidden rounded-[6px] bg-ink p-6 text-white md:row-span-2">
-          <div>
-            <p class="label text-[10px] text-white/45">Now available</p>
-            <h3 class="mt-2 text-[28px] font-normal tracking-tight">Kone Studio</h3>
-            <p class="mt-1 text-sm text-white/55">Prompt-to-simulation bench editor with an AI copilot</p>
-          </div>
-          <div class="lab-panel absolute inset-x-0 bottom-0 h-1/2 opacity-80"></div>
-          <span class="label relative flex justify-between text-white">Open <span class="transition group-hover:translate-x-1">→</span></span>
-        </a>
-        <div class="relative flex flex-col justify-between overflow-hidden rounded-[6px] bg-[#123036] p-6 text-white">
-          <div>
-            <p class="label text-[10px] text-white/45">In development</p>
-            <h3 class="mt-2 text-[28px] font-normal tracking-tight">Policy training</h3>
-            <p class="mt-1 text-sm text-white/55">Reinforcement learning on your own bench layout</p>
-          </div>
-          <div class="h-1 w-full rounded bg-white/10"><div class="h-1 w-2/3 rounded bg-gradient-to-r from-sky to-aqua"></div></div>
-        </div>
-        <div class="flex flex-col justify-between rounded-[6px] bg-white p-6 shadow-[0_0_0_1px_rgb(7_9_16/0.06)] md:col-span-2">
-          <p class="label text-[10px] text-ink/45">Team</p>
-          <div class="grid grid-cols-4 gap-3">
-            {
-              team.map((n, i) => (
-                <div>
-                  <div class="aspect-square rounded-[4px]" style={`background: radial-gradient(circle at ${30 + i * 15}% 70%, #0c9c8c, #6fd6c8 35%, #c5f0e6 60%, #9cc8f5)`} />
-                  <p class="mt-2 text-sm">{n}</p>
-                </div>
-              ))
-            }
-          </div>
-        </div>
-        <div id="security" class="flex flex-col justify-between rounded-[6px] bg-white p-6 shadow-[0_0_0_1px_rgb(7_9_16/0.06)]">
-          <p class="label text-[10px] text-ink/45">Security</p>
-          <div>
-            <h3 class="text-[22px] font-normal leading-tight tracking-tight">Your bench layouts and test reports stay yours</h3>
-            <p class="mt-2 text-sm text-ink/55">Export the robot model as standard MJCF, any time.</p>
-          </div>
-        </div>
-        <a href="#" class="lab-band group flex flex-col justify-between rounded-[6px] p-6">
-          <p class="label text-[10px] text-ink/55">Scope</p>
-          <span class="flex items-end justify-between text-[22px] font-normal leading-tight tracking-tight">
-            Light labware on a benchtop <span class="label text-ink transition group-hover:translate-x-1">→</span>
-          </span>
-        </a>
-        <a href="#" class="group flex flex-col justify-between rounded-[6px] bg-ink p-6 text-white">
-          <p class="label text-[10px] text-white/45">Careers</p>
-          <span class="flex items-end justify-between text-[22px] font-normal leading-tight tracking-tight">
-            Build robots with us <span class="label transition group-hover:translate-x-1">→</span>
-          </span>
-        </a>
-      </div>
     </section>
 
     <section id="pricing" class="border-t border-line">
@@ -221,7 +144,7 @@ const plans = [
             <div class="flex flex-wrap items-center gap-3">
               <p class="label text-ink/45">Pricing</p>
               <a href="https://www.creem.io" target="_blank" rel="noopener" class="label flex h-8 items-center gap-2 rounded-[3px] bg-accent px-3 text-[11px] text-white transition-colors hover:bg-ink">
-                <span class="h-1.5 w-1.5 rounded-full bg-white"></span> Payments powered by Creem
+                <span class="h-1.5 w-1.5 rounded-full bg-white"></span> Payment powered by Creem
               </a>
             </div>
             <h2 class="mt-4 text-[40px] font-normal leading-[1.02] tracking-[-0.04em] sm:text-[56px]">Set up free.<br />Pay for the proof.</h2>
@@ -248,16 +171,6 @@ const plans = [
                     </li>
                   ))}
                 </ul>
-                <a
-                  href="#top"
-                  data-focus-prompt
-                  class:list={[
-                    "label mt-8 flex h-10 items-center justify-between rounded-[3px] px-4 transition-colors",
-                    p.featured ? "bg-white text-ink hover:bg-accent hover:text-white" : "bg-ink/[0.06] text-ink hover:bg-ink hover:text-white",
-                  ]}
-                >
-                  {p.cta} <span>→</span>
-                </a>
               </div>
             ))
           }
@@ -268,25 +181,3 @@ const plans = [
 
   <Footer />
 </Base>
-
-<script>
-  const words = [...document.querySelectorAll<HTMLElement>("#statement .reveal-word")];
-  const statement = document.getElementById("statement")!;
-  const reveal = () => {
-    const r = statement.getBoundingClientRect();
-    const progress = Math.min(1, Math.max(0, (window.innerHeight * 0.85 - r.top) / (r.height + window.innerHeight * 0.35)));
-    const lit = Math.round(progress * words.length);
-    words.forEach((w, i) => w.toggleAttribute("data-on", i < lit));
-  };
-  reveal();
-  window.addEventListener("scroll", reveal, { passive: true });
-
-  const torque = document.querySelector<HTMLElement>('[data-tick="torque"]');
-  const reward = document.querySelector<HTMLElement>('[data-tick="reward"]');
-  let t = 0;
-  setInterval(() => {
-    t += 1;
-    if (torque) torque.textContent = `${(12 + Math.sin(t / 3) * 1.6).toFixed(1)} N·m`;
-    if (reward) reward.textContent = Math.min(0.999, 0.9 + Math.log1p(t) * 0.012).toFixed(3);
-  }, 450);
-</script>

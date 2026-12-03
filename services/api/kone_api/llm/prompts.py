@@ -38,6 +38,8 @@ REFINE_TOOL = {
         "reply": {"type": "string", "description": "one or two plain sentences for the customer: what changed, or the answer to their question"},
         "changed": {"type": "boolean", "description": "false when the brief is returned unchanged"},
         "brief": {"type": "object", "required": BRIEF_TOOL["input_schema"]["required"], "properties": _BRIEF_PROPS},
+        "add_labware": {"type": "array", "maxItems": 3, "items": {"type": "string"},
+                        "description": "only when the customer asks to find or add labware for the bench: one short web search query per piece, e.g. \"96-well PCR plate\""},
     }},
 }
 
@@ -58,4 +60,9 @@ REFINE_SYSTEM = _RULES + """
 
 The customer already has a brief and now asks for a change or asks a question. Apply the change to the brief and
 return the whole brief. You can add, remove or resize items, change weights and change the warehouse size. You
-cannot change the robot, the task or prices: if asked, say so in the reply and return the brief unchanged."""
+cannot change the robot, the task or prices: if asked, say so in the reply and return the brief unchanged.
+
+If the customer asks to find, add or place a piece of labware on the bench (a rack, plate, tube, dish, bottle, pipette,
+tip box, reservoir), put one search query per piece in add_labware, return the brief unchanged with changed false, and
+say in the reply that you are looking for it. Do not say it was added: our code searches, places it and reports the
+result after your reply."""

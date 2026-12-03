@@ -8,7 +8,8 @@ tinted patch covers the slot area.
 
 Collision models: well plates and tip boxes are one solid box; tube racks and boxes are an open-top shell (floor and
 four walls) plus, for grids of up to MAX_DIVIDERS partitions, the partitions between slots, so a tube dropped into a
-slot stays upright in it; tubes, dishes and beakers are one solid cylinder; a bottle is two (body and neck).
+slot stays upright in it; tubes, dishes and beakers are one solid cylinder; a bottle is two (body and neck); a
+pipette on its stand is two boxes (base plate and the column above it); an instrument is one solid box.
 """
 
 from __future__ import annotations
@@ -17,18 +18,20 @@ import math
 
 GRID_KINDS = ("well_plate", "tube_rack", "tip_box", "box")
 ROUND_KINDS = ("tube", "dish", "beaker", "bottle")
+OTHER_KINDS = ("pipette", "instrument")
 MAX_DRAWN_SLOTS = 400
 MAX_DIVIDERS = 24  # most partitions (rows - 1 + cols - 1) a rack or box gets
 MIN_SIZE, MAX_SIZE = 0.001, 1.0  # allowed range of each outer dimension, metres
 EPS = 0.0002  # a face that slot cylinders show through stops this far below their tops
 DISH_H = 0.015  # a "dish" of 30 mm or taller is drawn as a stack of dishes about this high
 DENSITY = {"well_plate": 250.0, "tube_rack": 100.0, "tip_box": 150.0, "box": 100.0,  # kg per m3 of outer volume
-           "tube": 250.0, "dish": 150.0, "beaker": 300.0, "bottle": 300.0}
+           "tube": 250.0, "dish": 150.0, "beaker": 300.0, "bottle": 300.0, "pipette": 2200.0, "instrument": 60.0}
 WALL = 0.003  # wall of racks and boxes
 PLATE = 0.004  # floor and top plate of racks and boxes
 TIP_BOX_FILL = 0.8  # share of a tip box's height that is solid; the tips stand above it
 WHITE, CLEAR, WELL, DARK, TIP = "0.93 0.94 0.95 1", "0.80 0.90 0.95 0.35", "0.45 0.66 0.80 1", "0.12 0.13 0.15 1", "0.97 0.84 0.35 1"
 GREY, CAP, GLASS = "0.42 0.45 0.50 1", "0.16 0.38 0.72 1", "0.75 0.86 0.92 0.7"
+SHAFT, CASE, GO = "0.80 0.82 0.85 1", "0.86 0.87 0.89 1", "0.20 0.70 0.45 1"
 ROUND_RGBA = {"tube": "0.80 0.90 0.95 0.45", "dish": "0.85 0.92 0.95 0.35", "beaker": "0.80 0.90 0.95 0.3", "bottle": "0.70 0.50 0.25 0.6"}
 
 
@@ -71,9 +74,9 @@ def _row_name(r: int) -> str:
 
 
 def _checked(spec: dict) -> tuple[str, float, float, float, dict | None]:
-    """Validated (kind, L, W, H, grid); the grid is dropped for round kinds."""
+    """Validated (kind, L, W, H, grid); the grid is kept only for grid kinds."""
     sid, kind, size, grid = spec.get("id") or spec.get("name") or "?", spec.get("kind"), spec.get("size_m"), spec.get("grid")
-    if kind not in GRID_KINDS + ROUND_KINDS:
+    if kind not in GRID_KINDS + ROUND_KINDS + OTHER_KINDS:
         raise ValueError(f"labware {sid}: unknown kind {kind!r}")
     if (not isinstance(size, (list, tuple)) or len(size) != 3
             or not all(isinstance(x, (int, float)) and math.isfinite(x) and x > 0 for x in size)):
@@ -81,7 +84,7 @@ def _checked(spec: dict) -> tuple[str, float, float, float, dict | None]:
     l, w, h = (float(x) for x in size)
     if min(l, w, h) < MIN_SIZE or max(l, w, h) > MAX_SIZE:
         raise ValueError(f"labware {sid}: every size_m value must be between {MIN_SIZE:g} m and {MAX_SIZE:g} m, got {size!r}")
-    if kind in ROUND_KINDS or not grid:
+    if kind not in GRID_KINDS or not grid:
         return kind, l, w, h, None
     rows, cols, pitch = grid.get("rows"), grid.get("cols"), grid.get("pitch_m")
     if not (isinstance(rows, int) and isinstance(cols, int) and rows >= 1 and cols >= 1
@@ -136,9 +139,38 @@ def _round_geoms(n: str, kind: str, r: float, h: float) -> list[str]:
             _cyl(n, "col", r, 0, 0.7 * h), _cyl(n, "col_neck", 0.55 * r, 0.7 * h, h)]
 
 
+def _pipette_geoms(n: str, l: float, w: float, h: float) -> list[str]:
+    """A single-channel pipette hanging tip-down from the arm of a stand: base plate, post, arm, then the pipette."""
+    tb, r, x, xp, tp = min(0.012, 0.08 * h), min(0.22 * min(l, w), 0.05 * h), 0.1 * l, -0.32 * l, 0.1 * l
+    at = (x, 0.0)
+    return [_box(n, "base", l, w, 0, tb, GREY), _box(n, "post", tp, 0.25 * w, tb, 0.86 * h, GREY, (xp, 0)),
+            _box(n, "arm", x - xp, 0.25 * w, 0.80 * h, 0.83 * h, GREY, ((x + xp) / 2, 0)),
+            _cyl(n, "tip_end", 0.1 * r, tb + 0.02 * h, 0.13 * h, TIP, at), _cyl(n, "tip", 0.2 * r, 0.13 * h, 0.22 * h, TIP, at),
+            _cyl(n, "shaft_0", 0.3 * r, 0.22 * h, 0.36 * h, SHAFT, at), _cyl(n, "shaft_1", 0.5 * r, 0.36 * h, 0.46 * h, SHAFT, at),
+            _cyl(n, "shaft_2", 0.75 * r, 0.46 * h, 0.52 * h, SHAFT, at), _cyl(n, "handle", r, 0.52 * h, 0.9 * h, WHITE, at),
+            _box(n, "hook", 2.2 * r, r, 0.83 * h, 0.86 * h, WHITE, (x - 1.1 * r, 0)),
+            _box(n, "display", 0.3 * r, 1.1 * r, 0.66 * h, 0.76 * h, DARK, (x + 0.9 * r, 0)),
+            _cyl(n, "stem", 0.3 * r, 0.9 * h, 0.95 * h, GREY, at), _cyl(n, "button", 0.6 * r, 0.95 * h, h, CAP, at),
+            _box(n, "col", l, w, 0, tb), _box(n, "col_column", x + r - xp + tp / 2, 2 * r, tb, h, None, ((x + r + xp - tp / 2) / 2, 0))]
+
+
+def _instrument_geoms(n: str, l: float, w: float, h: float) -> list[str]:
+    """A benchtop machine: case on four feet, darker lid, and a display and two buttons on the front (the -y face)."""
+    hf, rf, lid, inset, p = min(0.006, 0.05 * h), min(0.008, 0.08 * min(l, w)), 0.77 * h, 0.02 * min(l, w), min(0.0003, 0.02 * w)
+    front = lambda name, x, lx, z0, z1, rgba: _box(n, name, lx, 2 * p, z0, z1, rgba, (x, -w / 2))  # noqa: E731
+    return [*(_cyl(n, f"foot_{i}", rf, 0, hf, DARK, (a * (l / 2 - 1.5 * rf), b * (w / 2 - 1.5 * rf)))
+              for i, (a, b) in enumerate((a, b) for a in (-1, 1) for b in (-1, 1))),
+            _box(n, "body", l, w, hf, lid, CASE), _box(n, "lid", l - 2 * inset, w - 2 * inset, lid, h, GREY),
+            front("display", -0.15 * l, 0.4 * l, 0.42 * h, 0.68 * h, DARK),
+            front("button_0", 0.2 * l, 0.06 * l, 0.52 * h, 0.52 * h + 0.06 * l, CAP),
+            front("button_1", 0.32 * l, 0.06 * l, 0.52 * h, 0.52 * h + 0.06 * l, GO), _box(n, "col", l, w, 0, h)]
+
+
 def _geoms(n: str, kind: str, l: float, w: float, h: float, grid: dict | None, slots: list) -> list[str]:
     if kind in ROUND_KINDS:
         return _round_geoms(n, kind, min(l, w) / 2, h)
+    if kind in OTHER_KINDS:
+        return _pipette_geoms(n, l, w, h) if kind == "pipette" else _instrument_geoms(n, l, w, h)
     edge = min(l - (grid["cols"] - 1) * grid["pitch_m"], w - (grid["rows"] - 1) * grid["pitch_m"]) / 2 if grid else 0.0
     spread = 0.48 * grid["pitch_m"] if grid and len(slots) > 1 else edge  # holes never overlap their neighbours or the outline
 
@@ -180,14 +212,15 @@ def labware_mjcf(spec: dict, instance_id: str, pos=(0.0, 0.0, 0.0), quat=(1.0, 0
     parts = []
     if movable:
         r = min(l, w) / 2
-        m = min(max(DENSITY[kind] * (math.pi * r * r if kind in ROUND_KINDS else l * w) * h, 0.002), 2.0)
-        inertia = (m * (w * w + h * h) / 12, m * (l * l + h * h) / 12, m * (l * l + w * w) / 12)
+        m = min(max(DENSITY[kind] * (math.pi * r * r if kind in ROUND_KINDS else l * w) * h, 0.5 if kind == "instrument" else 0.002), 2.0)
+        hm = 0.2 * h if kind == "pipette" else h  # a pipette stand's mass sits in its base: a low box of this height
+        inertia = (m * (w * w + hm * hm) / 12, m * (l * l + hm * hm) / 12, m * (l * l + w * w) / 12)
         if kind in ROUND_KINDS:
             inertia = (m * (3 * r * r + h * h) / 12, m * (3 * r * r + h * h) / 12, m * r * r / 2)
-        parts += [f'<freejoint name="{n}/free"/>', f'<inertial pos="{_v((0, 0, h / 2))}" mass="{m:.5g}" diaginertia="{_v(inertia)}"/>']
+        parts += [f'<freejoint name="{n}/free"/>', f'<inertial pos="{_v((0, 0, hm / 2))}" mass="{m:.5g}" diaginertia="{_v(inertia)}"/>']
     parts += _geoms(n, kind, l, w, h, grid, slots)
-    points = slots if kind in GRID_KINDS else [("opening", 0.0, 0.0)]
-    parts += [f'<site name="{n}/{s if kind in ROUND_KINDS else "slot_" + s}" pos="{_v((x, y, h))}" size="0.001" rgba="1 0 0 0.5" group="4"/>'
+    points = slots if kind in GRID_KINDS else [("top" if kind in OTHER_KINDS else "opening", 0.0, 0.0)]
+    parts += [f'<site name="{n}/{"slot_" + s if kind in GRID_KINDS else s}" pos="{_v((x, y, h))}" size="0.001" rgba="1 0 0 0.5" group="4"/>'
               for s, x, y in points]
     nl = "\n      "
     return f'<body name="{n}" pos="{_v(pos)}" quat="{_v(quat)}">{nl}{nl.join(parts)}\n    </body>'

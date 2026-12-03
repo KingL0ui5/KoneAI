@@ -97,7 +97,7 @@ export type LabwareSpec = {
   schema: string;
   id: string;
   name: string;
-  kind: "well_plate" | "tube_rack" | "tube" | "tip_box" | "dish" | "beaker" | "bottle" | "box";
+  kind: "well_plate" | "tube_rack" | "tube" | "tip_box" | "dish" | "beaker" | "bottle" | "box" | "pipette" | "instrument";
   size_m: [number, number, number];
   grid: { rows: number; cols: number; pitch_m: number; hole_diameter_m: number | null; depth_m: number | null } | null;
   source: { url: string | null; title: string | null; retrieved_at: string | null; method: "structured" | "text" | "default" };
@@ -108,7 +108,7 @@ export type LabwareAsset = {
   kind: "labware";
   name: string;
   note: string;
-  glyph: "arm" | "arm_long" | "gantry" | "mobile" | "plate" | "rack" | "dish" | "tips" | "beaker" | "bottle" | "box";
+  glyph: "arm" | "arm_long" | "gantry" | "mobile" | "plate" | "rack" | "dish" | "tips" | "beaker" | "bottle" | "box" | "pipette" | "instrument";
   placeholder: true;
   source_url: string | null;
   spec: LabwareSpec;
@@ -127,7 +127,8 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 export const api = {
   config: () => call<Config>("/api/config"),
   brief: (prompt: string) => call<Brief>("/api/brief", { prompt }),
-  briefChat: (brief: Brief, messages: ChatMessage[]) => call<{ reply: string; changed: boolean; brief: Brief }>("/api/brief/chat", { brief, messages }),
+  briefChat: (brief: Brief, messages: ChatMessage[], scene_id?: string) =>
+    call<{ reply: string; changed: boolean; brief: Brief; scene?: SceneBundle }>("/api/brief/chat", { brief, messages, scene_id }),
   buildScene: (brief: Brief, scene_id: string, prompt?: string) => call<SceneBundle>("/api/scene", { brief, scene_id, prompt }),
   scene: (scene_id: string) => call<SceneBundle>(`/api/scene/${scene_id}`),
   saveLayout: (scene_id: string, poses: Record<string, Pose>) => call<SceneBundle>(`/api/scene/${scene_id}/layout`, { poses }),
